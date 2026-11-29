@@ -1,0 +1,32 @@
+# GNU release tarballs are build inputs only, never implementation references.
+# Signatures bind the source bytes; the mutable keyring digest is observed.
+[environment]
+image = "docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b"
+snapshot = "20261129T000000Z"
+glibc_line = "ldd (Ubuntu GLIBC 2.39-0ubuntu8.12) 2.39"
+LC_ALL = "C"
+TZ = "UTC"
+umask = "022"
+
+[tar]
+version = "1.35"
+version_line = "tar (GNU tar) 1.35"
+url = "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz"
+mirror = "https://mirrors.kernel.org/gnu/tar/tar-1.35.tar.xz"
+sha256 = "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16"
+signing_fingerprint = "325F650C4C2B6AD58807327A3602B07F55D0C732"
+configure = ["--prefix=/opt/hoard-oracle/tar", "--disable-nls", "--with-posix-acls", "--with-xattrs", "--with-selinux"]
+binary_sha256 = "8b88798e77b4b277d54bbd0799ff6ed2bf27da6a6ef430b03ba850ed76446f9c"
+
+[gzip]
+version = "1.13"
+version_line = "gzip 1.13"
+url = "https://ftp.gnu.org/gnu/gzip/gzip-1.13.tar.xz"
+mirror = "https://mirrors.kernel.org/gnu/gzip/gzip-1.13.tar.xz"
+sha256 = "7454eb6935db17c6655576c2e1b0fabefd38b4d0936e0f87f48cd062ce91a057"
+signing_fingerprint = "155D3FC500C834486D1EEA677FD9FCCB000BEEEE"
+configure = ["--prefix=/opt/hoard-oracle/gzip"]
+binary_sha256 = "e5c1d92ae0a5a0ca9677d6079be2d4a98faf89ca7a96a0208165be85c0c6cf83"
+
+[keyring]
+url = "https://ftp.gnu.org/gnu/gnu-keyring.gpg"
