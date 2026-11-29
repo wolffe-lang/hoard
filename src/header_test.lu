@@ -7,7 +7,7 @@ fn repeated(value: byte, count: int) -> List[byte] {
     out
 }
 
-fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {invalid, range, path, link, checksum} {
+fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {invalid, number_range, path, link, checksum} {
     var value = header.regular("f".bytes())
     value.uid = uid
     value.size = size
@@ -35,11 +35,13 @@ fn long_link_refused() -> bool {
     bytes.len == 0
 }
 
-fn main() -> () ! {invalid, range, path, link, checksum} {
+fn main() -> () ! {invalid, number_range, path, link, checksum} {
     check_roundtrip(header.USTAR, 0, 4, 1700000000)?
     check_roundtrip(header.GNU, 2097152, 8589934592, 0 - 1)?
     print("PASS header-numeric-roundtrip")
-    let basic = header.block(header.regular("f".bytes()), header.USTAR)?
+    var basic_value = header.regular("f".bytes())
+    basic_value.size = 4
+    let basic = header.block(basic_value, header.USTAR)?
     assert(basic.len == 512)
     assert(header.field(basic, 148, 8) == [48 as byte,48 as byte,54 as byte,49 as byte,53 as byte,49 as byte,0 as byte,32 as byte])
     assert(bad_checksum())
