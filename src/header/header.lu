@@ -1,22 +1,28 @@
 //! member: true
 //! Byte fields from POSIX.1-2024 pax (ustar Header Block), GNU tar 1.35's
 //! installed manual and black-box output. No GNU implementation source used.
+
 use std.fmt
 use std.bytes as byteops
 
 /// POSIX ustar interchange format.
 pub const USTAR: int = 0
+
 /// POSIX pax local extended headers over ustar main headers.
 pub const PAX: int = 1
+
 /// GNU base-256 numbers and L/K name extensions.
 pub const GNU: int = 2
 
 /// Invalid metadata, an unrepresentable number, or an overlong ustar name/link.
 /// No output is returned on failure.
 pub error EncodeErrors = {invalid, number_range, path, link}
+
 /// Invalid framing/numeric syntax, signed-integer overflow, or checksum mismatch.
 pub error DecodeErrors = {invalid, number_range, checksum}
+
 const MAX_INT: int = 9223372036854775807
+
 const MAX_META: int = 1048576
 
 /// Logical member metadata. Names are raw bytes; times use floor seconds plus
@@ -45,10 +51,26 @@ pub struct Header {
 /// An empty regular member, mode 0644, numeric identity zero and fixed mtime.
 /// Callers replace size and metadata from their recorded input snapshot.
 pub fn regular(name: List[byte]) -> Header {
-    Header { name: field(name,0,name.len), mode: 0o644, uid: 0, gid: 0, size: 0,
-        mtime: 1700000000, mtime_ns: 0, kind: 48, linkname: [],
-        uname: [], gname: [], major: 0, minor: 0, times: false,
-        atime: 0, atime_ns: 0, ctime: 0, ctime_ns: 0 }
+    Header {
+        name: field(name, 0, name.len),
+        mode: 0o644,
+        uid: 0,
+        gid: 0,
+        size: 0,
+        mtime: 1700000000,
+        mtime_ns: 0,
+        kind: 48,
+        linkname: [],
+        uname: [],
+        gname: [],
+        major: 0,
+        minor: 0,
+        times: false,
+        atime: 0,
+        atime_ns: 0,
+        ctime: 0,
+        ctime_ns: 0,
+    }
 }
 
 /// A zero-filled framing buffer; callers keep n bounded to one record or less.
@@ -63,14 +85,14 @@ pub fn zeros(n: int) -> List[byte] {
 pub fn field(b: List[byte], start: int, n: int) -> List[byte] {
     var out: List[byte] = []
     if start < 0 || n < 0 || start > b.len || n > b.len - start { return out }
-    for i in start..start+n { (mut out).push(b[i]) }
+    for i in start..start + n { (mut out).push(b[i]) }
     out
 }
 
 fn string_field(b: List[byte], start: int, n: int) -> List[byte] {
     var end = start
-    while end < start+n && b[end] != 0 as byte { end += 1 }
-    field(b, start, end-start)
+    while end < start + n && b[end] != 0 as byte { end += 1 }
+    field(b, start, end - start)
 }
 
 /// Append one bounded field or framing buffer; never pass member data here.
@@ -81,61 +103,61 @@ pub fn append(mut out: List[byte], value: List[byte]) {
 fn put(mut b: List[byte], start: int, n: int, value: List[byte]) {
     var count = value.len
     if count > n { count = n }
-    for i in 0..count { b[start+i] = value[i] }
+    for i in 0..count { b[start + i] = value[i] }
 }
 
 fn number(mut b: List[byte], start: int, n: int, value: int, binary: bool) -> () ! {number_range} {
     var ceiling = 1
-    for _ in 0..n-1 {
+    for _ in 0..n - 1 {
         if ceiling > MAX_INT / 8 { ceiling = MAX_INT; break }
         ceiling *= 8
     }
     if value >= 0 && value < ceiling {
         var left = value
-        var at = start+n-1
+        var at = start + n - 1
         while at > start {
             at -= 1
             b[at] = (48 + left % 8) as byte
             left /= 8
         }
-        b[start+n-1] = 0 as byte
+        b[start + n - 1] = 0 as byte
         return
     }
     if !binary { return number_range }
     var left = if value < 0 { 0 - (value + 1) } else { value }
-    var at = start+n
+    var at = start + n
     while at > start {
         at -= 1
         let digit = left % 256
-        b[at] = (if value < 0 { 255-digit } else { digit }) as byte
+        b[at] = (if value < 0 { 255 - digit } else { digit }) as byte
         left /= 256
     }
     if left != 0 { return number_range }
-    b[start] = ((b[start] as int) | 128) as byte
+    b[start] = (b[start] as int | 128) as byte
 }
 
 fn parsed_number(b: List[byte], start: int, n: int) -> int ! {invalid, number_range} {
-    if ((b[start] as int) & 128) != 0 {
-        let negative = ((b[start] as int) & 64) != 0
-        var value = if negative { 127-((b[start] as int)&127) } else { (b[start] as int)&127 }
-        for i in start+1..start+n {
-            let digit = if negative { 255-(b[i] as int) } else { b[i] as int }
-            if value > (MAX_INT-digit)/256 { return number_range }
-            value = value*256+digit
+    if b[start] as int & 128 != 0 {
+        let negative = b[start] as int & 64 != 0
+        var value = if negative { 127 - (b[start] as int & 127) } else { b[start] as int & 127 }
+        for i in start + 1..start + n {
+            let digit = if negative { 255 - b[i] as int } else { b[i] as int }
+            if value > (MAX_INT - digit) / 256 { return number_range }
+            value = value * 256 + digit
         }
-        return if negative { 0-value-1 } else { value }
+        return if negative { 0 - value - 1 } else { value }
     }
     var value = 0
     var ended = false
     var began = false
-    for i in start..start+n {
+    for i in start..start + n {
         let digit = b[i] as int
         if digit == 0 || digit == 32 {
             if began { ended = true }
         } else {
             if ended || digit < 48 || digit > 55 { return invalid }
-            if value > (MAX_INT-(digit-48))/8 { return number_range }
-            value = value*8+digit-48
+            if value > (MAX_INT - (digit - 48)) / 8 { return number_range }
+            value = value * 8 + digit - 48
             began = true
         }
     }
@@ -146,42 +168,83 @@ fn parsed_number(b: List[byte], start: int, n: int) -> int ! {invalid, number_ra
 /// placeholders; member() supplies the overriding records. Errors return no
 /// header: invalid metadata, numeric overflow, or an unrepresentable ustar path/link.
 pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
-    if format < USTAR || format > GNU || h.name.len == 0 || h.size < 0 || h.mode < 0 || h.mode > 0o7777 { return invalid }
+    if format < USTAR ||
+        format > GNU ||
+        h.name.len == 0 ||
+        h.size < 0 ||
+        h.mode < 0 ||
+        h.mode > 0o7777 {
+        return invalid
+    }
     if h.name.len > MAX_META || h.linkname.len > MAX_META { return invalid }
     var name = h.name
     var prefix: List[byte] = []
     if format == USTAR && name.len > 100 {
-        var split = 0-1
+        var split = 0 - 1
         var i = name.len
         while i > 0 {
             i -= 1
-            if name[i] == 47 as byte && i <= 155 && name.len-i-1 <= 100 && name.len-i-1 > 0 { split = i; break }
+            if name[i] == 47 as byte &&
+                i <= 155 &&
+                name.len - i - 1 <= 100 &&
+                name.len - i - 1 > 0 {
+                split = i
+                break
+            }
         }
         if split < 0 { return path }
-        prefix = field(name,0,split)
-        name = field(name,split+1,name.len-split-1)
+        prefix = field(name, 0, split)
+        name = field(name, split + 1, name.len - split - 1)
     }
     if format == USTAR && h.linkname.len > 100 { return link }
     var out = zeros(512)
-    put(mut out,0,100,name)
-    number(mut out,100,8,h.mode,false)?
-    number(mut out,108,8,if format == PAX && h.uid > 2097151 { 0 } else { h.uid },format == GNU)?
-    number(mut out,116,8,if format == PAX && h.gid > 2097151 { 0 } else { h.gid },format == GNU)?
-    number(mut out,124,12,if format == PAX && h.size > 8589934591 { 0 } else { h.size },format == GNU)?
-    number(mut out,136,12,if format == PAX && (h.mtime < 0 || h.mtime > 8589934591) { 0 } else { h.mtime },format == GNU)?
+    put(mut out, 0, 100, name)
+    number(mut out, 100, 8, h.mode, false)?
+    number(
+        mut out,
+        108,
+        8,
+        if format == PAX && h.uid > 2097151 { 0 } else { h.uid },
+        format == GNU,
+    )?
+    number(
+        mut out,
+        116,
+        8,
+        if format == PAX && h.gid > 2097151 { 0 } else { h.gid },
+        format == GNU,
+    )?
+    number(
+        mut out,
+        124,
+        12,
+        if format == PAX && h.size > 8589934591 { 0 } else { h.size },
+        format == GNU,
+    )?
+    number(
+        mut out,
+        136,
+        12,
+        if format == PAX && (h.mtime < 0 || h.mtime > 8589934591) { 0 } else { h.mtime },
+        format == GNU,
+    )?
     out[156] = h.kind as byte
-    put(mut out,157,100,h.linkname)
-    if format == GNU { put(mut out,257,8,"ustar  \0".bytes()) }
-    else { put(mut out,257,8,"ustar\000".bytes()); put(mut out,345,155,prefix) }
-    put(mut out,265,32,h.uname)
-    put(mut out,297,32,h.gname)
+    put(mut out, 157, 100, h.linkname)
+    if format == GNU {
+        put(mut out, 257, 8, "ustar  \0".bytes())
+    } else {
+        put(mut out, 257, 8, "ustar\000".bytes())
+        put(mut out, 345, 155, prefix)
+    }
+    put(mut out, 265, 32, h.uname)
+    put(mut out, 297, 32, h.gname)
     if h.kind == 51 || h.kind == 52 {
-        number(mut out,329,8,h.major,format == GNU)?
-        number(mut out,337,8,h.minor,format == GNU)?
+        number(mut out, 329, 8, h.major, format == GNU)?
+        number(mut out, 337, 8, h.minor, format == GNU)?
     }
     var sum = 0
     for i in 0..512 { sum += if i >= 148 && i < 156 { 32 } else { out[i] as int } }
-    number(mut out,148,7,sum,false)?
+    number(mut out, 148, 7, sum, false)?
     out[155] = 32 as byte
     out
 }
@@ -196,47 +259,55 @@ pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
     for i in 0..512 {
         let digit = if i >= 148 && i < 156 { 32 } else { b[i] as int }
         sum += digit
-        signed += if digit > 127 { digit-256 } else { digit }
+        signed += if digit > 127 { digit - 256 } else { digit }
     }
-    let wanted = parsed_number(b,148,8)?
+    let wanted = parsed_number(b, 148, 8)?
     if wanted != sum && wanted != signed { return checksum }
-    let magic = field(b,257,8)
-    if !byteops.is_equal_fixed_work(magic,"ustar\000".bytes()) && !byteops.is_equal_fixed_work(magic,"ustar  \0".bytes()) { return invalid }
-    var h = regular(string_field(b,0,100))
-    if byteops.is_equal_fixed_work(magic,"ustar\000".bytes()) {
-        let prefix = string_field(b,345,155)
-        if prefix.len > 0 { var name = prefix; (mut name).push(47 as byte); append(mut name,h.name); h.name = name }
+    let magic = field(b, 257, 8)
+    if !byteops.is_equal_fixed_work(magic, "ustar\000".bytes()) &&
+        !byteops.is_equal_fixed_work(magic, "ustar  \0".bytes()) {
+        return invalid
     }
-    h.mode = parsed_number(b,100,8)?
-    h.uid = parsed_number(b,108,8)?
-    h.gid = parsed_number(b,116,8)?
-    h.size = parsed_number(b,124,12)?
-    h.mtime = parsed_number(b,136,12)?
+    var h = regular(string_field(b, 0, 100))
+    if byteops.is_equal_fixed_work(magic, "ustar\000".bytes()) {
+        let prefix = string_field(b, 345, 155)
+        if prefix.len > 0 {
+            var name = prefix
+            (mut name).push(47 as byte)
+            append(mut name, h.name)
+            h.name = name
+        }
+    }
+    h.mode = parsed_number(b, 100, 8)?
+    h.uid = parsed_number(b, 108, 8)?
+    h.gid = parsed_number(b, 116, 8)?
+    h.size = parsed_number(b, 124, 12)?
+    h.mtime = parsed_number(b, 136, 12)?
     h.kind = b[156] as int
-    h.linkname = string_field(b,157,100)
-    h.uname = string_field(b,265,32)
-    h.gname = string_field(b,297,32)
-    h.major = parsed_number(b,329,8)?
-    h.minor = parsed_number(b,337,8)?
+    h.linkname = string_field(b, 157, 100)
+    h.uname = string_field(b, 265, 32)
+    h.gname = string_field(b, 297, 32)
+    h.major = parsed_number(b, 329, 8)?
+    h.minor = parsed_number(b, 337, 8)?
     if h.size < 0 { return invalid }
     h
 }
 
 fn ascii(b: List[byte]) -> bool {
-    for v in b { if (v as int) >= 128 { return false } }
+    for v in b { if v as int >= 128 { return false } }
     true
 }
 
 fn record(key: str, value: List[byte]) -> List[byte] {
     let k = key.bytes()
-    let rest = 1+k.len+1+value.len+1
-    var count = rest+1
-    while fmt.to_str(count).len+rest != count { count = fmt.to_str(count).len+rest }
+    let rest = 1 + k.len + 1 + value.len + 1
+    var count = rest + 1
+    while fmt.to_str(count).len + rest != count { count = fmt.to_str(count).len + rest }
     var out = fmt.to_str(count).bytes()
     (mut out).push(32 as byte)
-    append(mut out,k)
+    append(mut out, k)
     (mut out).push(61 as byte)
-    append(mut out,value)
+    append(mut out, value)
     (mut out).push(10 as byte)
     out
 }
@@ -245,15 +316,19 @@ fn decimal(value: int) -> List[byte] { fmt.to_str(value).bytes() }
 
 fn timestamp(seconds: int, nanos: int) -> List[byte] {
     if nanos == 0 { return decimal(seconds) }
-    var out = if seconds < 0 { ("-"+fmt.to_str(0-(seconds+1))).bytes() } else { decimal(seconds) }
+    var out = if seconds < 0 {
+        ("-" + fmt.to_str(0 - (seconds + 1))).bytes()
+    } else {
+        decimal(seconds)
+    }
     (mut out).push(46 as byte)
-    var fraction = if seconds < 0 { 1000000000-nanos } else { nanos }
+    var fraction = if seconds < 0 { 1000000000 - nanos } else { nanos }
     var divisor = 100000000
     var digits = 9
     var trim = fraction
     while trim % 10 == 0 && digits > 1 { digits -= 1; trim /= 10 }
     for _ in 0..digits {
-        (mut out).push((48+fraction/divisor) as byte)
+        (mut out).push((48 + fraction / divisor) as byte)
         fraction %= divisor
         divisor /= 10
     }
@@ -262,69 +337,91 @@ fn timestamp(seconds: int, nanos: int) -> List[byte] {
 
 fn extension_name(name: List[byte]) -> List[byte] {
     var end = name.len
-    while end > 0 && name[end-1] == 47 as byte { end -= 1 }
-    var split = 0-1
+    while end > 0 && name[end - 1] == 47 as byte { end -= 1 }
+    var split = 0 - 1
     for i in 0..end { if name[i] == 47 as byte { split = i } }
     var out: List[byte] = []
-    if split < 0 { append(mut out,"./PaxHeaders/".bytes()) }
-    else { append(mut out,field(name,0,split+1)); append(mut out,"PaxHeaders/".bytes()) }
-    append(mut out,field(name,split+1,end-split-1))
+    if split < 0 {
+        append(mut out, "./PaxHeaders/".bytes())
+    } else {
+        append(mut out, field(name, 0, split + 1))
+        append(mut out, "PaxHeaders/".bytes())
+    }
+    append(mut out, field(name, split + 1, end - split - 1))
     out
 }
 
-fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -> () ! {invalid, number_range, path, link} {
-    append(mut out,block(h,format)?)
-    append(mut out,payload)
-    let padding = (512-payload.len%512)%512
-    append(mut out,zeros(padding))
+fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -> () ! {
+    invalid,
+    number_range,
+    path,
+    link,
+} {
+    append(mut out, block(h, format)?)
+    append(mut out, payload)
+    let padding = (512 - payload.len % 512) % 512
+    append(mut out, zeros(padding))
 }
 
 /// Encode metadata extensions plus the main header, never member data.
 /// Names/link targets are capped at 1 MiB each; invalid times or fields fail.
 /// All output is returned together, so a failed ustar link emits no partial entry.
 pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
-    if h.name.len > MAX_META || h.linkname.len > MAX_META || h.mtime_ns < 0 || h.mtime_ns >= 1000000000 || h.atime_ns < 0 || h.atime_ns >= 1000000000 || h.ctime_ns < 0 || h.ctime_ns >= 1000000000 { return invalid }
+    if h.name.len > MAX_META ||
+        h.linkname.len > MAX_META ||
+        h.mtime_ns < 0 ||
+        h.mtime_ns >= 1000000000 ||
+        h.atime_ns < 0 ||
+        h.atime_ns >= 1000000000 ||
+        h.ctime_ns < 0 ||
+        h.ctime_ns >= 1000000000 {
+        return invalid
+    }
     var out: List[byte] = []
     if format == GNU {
         if h.linkname.len > 100 {
             var long = regular("././@LongLink".bytes())
             long.kind = 75
             long.mtime = 0
-            long.size = h.linkname.len+1
+            long.size = h.linkname.len + 1
             var payload = copy h.linkname
             (mut payload).push(0 as byte)
-            extension(mut out,long,GNU,payload)?
+            extension(mut out, long, GNU, payload)?
         }
         if h.name.len > 100 {
             var long = regular("././@LongLink".bytes())
             long.kind = 76
             long.mtime = 0
-            long.size = h.name.len+1
+            long.size = h.name.len + 1
             var payload = copy h.name
             (mut payload).push(0 as byte)
-            extension(mut out,long,GNU,payload)?
+            extension(mut out, long, GNU, payload)?
         }
     } else if format == PAX {
         var payload: List[byte] = []
-        if h.name.len > 100 || !ascii(h.name) { append(mut payload,record("path",h.name)) }
-        if h.linkname.len > 100 || !ascii(h.linkname) { append(mut payload,record("linkpath",h.linkname)) }
-        if h.uid > 2097151 { append(mut payload,record("uid",decimal(h.uid))) }
-        if h.gid > 2097151 { append(mut payload,record("gid",decimal(h.gid))) }
-        if h.size > 8589934591 { append(mut payload,record("size",decimal(h.size))) }
-        if h.mtime < 0 || h.mtime > 8589934591 || h.mtime_ns != 0 { append(mut payload,record("mtime",timestamp(h.mtime,h.mtime_ns))) }
+        if h.name.len > 100 || !ascii(h.name) { append(mut payload, record("path", h.name)) }
+        if h.linkname.len > 100 || !ascii(h.linkname) {
+            append(mut payload, record("linkpath", h.linkname))
+        }
+        if h.uid > 2097151 { append(mut payload, record("uid", decimal(h.uid))) }
+        if h.gid > 2097151 { append(mut payload, record("gid", decimal(h.gid))) }
+        if h.size > 8589934591 { append(mut payload, record("size", decimal(h.size))) }
+        if h.mtime < 0 || h.mtime > 8589934591 || h.mtime_ns != 0 {
+            append(mut payload, record("mtime", timestamp(h.mtime, h.mtime_ns)))
+        }
         if h.times {
-            append(mut payload,record("atime",timestamp(h.atime,h.atime_ns)))
-            append(mut payload,record("ctime",timestamp(h.ctime,h.ctime_ns)))
+            append(mut payload, record("atime", timestamp(h.atime, h.atime_ns)))
+            append(mut payload, record("ctime", timestamp(h.ctime, h.ctime_ns)))
         }
         if payload.len > 0 {
             var x = regular(extension_name(h.name))
             x.kind = 120
             x.size = payload.len
             x.mtime = if h.mtime < 0 { 0 } else { h.mtime }
-            extension(mut out,x,PAX,payload)?
+            extension(mut out, x, PAX, payload)?
         }
     }
-    append(mut out,block(h,format)?)
+    append(mut out, block(h, format)?)
     out
 }
 
@@ -338,17 +435,21 @@ pub fn pax_value(payload: List[byte], key: List[byte]) -> List[byte] {
         var length = 0
         while at < payload.len && payload[at] != 32 as byte {
             let digit = payload[at] as int
-            if digit < 48 || digit > 57 || length > (MAX_META-digit+48)/10 { return [] }
-            length = length*10+digit-48
+            if digit < 48 || digit > 57 || length > (MAX_META - digit + 48) / 10 { return [] }
+            length = length * 10 + digit - 48
             at += 1
         }
-        if at >= payload.len || length <= at-start+2 || length > payload.len-start { return [] }
+        if at >= payload.len || length <= at - start + 2 || length > payload.len - start {
+            return []
+        }
         at += 1
         let begin = at
-        while at < start+length && payload[at] != 61 as byte { at += 1 }
-        if at >= start+length || payload[start+length-1] != 10 as byte { return [] }
-        if byteops.is_equal_fixed_work(field(payload,begin,at-begin),key) { found = field(payload,at+1,start+length-at-2) }
-        at = start+length
+        while at < start + length && payload[at] != 61 as byte { at += 1 }
+        if at >= start + length || payload[start + length - 1] != 10 as byte { return [] }
+        if byteops.is_equal_fixed_work(field(payload, begin, at - begin), key) {
+            found = field(payload, at + 1, start + length - at - 2)
+        }
+        at = start + length
     }
     found
 }

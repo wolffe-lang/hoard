@@ -1,4 +1,5 @@
 //! member: false
+
 use header
 use std.bytes as byteops
 
@@ -8,7 +9,13 @@ fn repeated(value: byte, count: int) -> List[byte] {
     out
 }
 
-fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {invalid, number_range, path, link, checksum} {
+fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {
+    invalid,
+    number_range,
+    path,
+    link,
+    checksum,
+} {
     var value = header.regular("f".bytes())
     value.uid = uid
     value.size = size
@@ -24,7 +31,12 @@ fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {invalid
 fn bad_checksum() -> bool {
     var bytes = header.block(header.regular("f".bytes()), header.USTAR) else |_| { return false }
     bytes[0] = 120 as byte
-    let decoded = header.decode(bytes) else |e| { return match e { checksum => true, _ => false } }
+    let decoded = header.decode(bytes) else |e| {
+        return match e {
+            checksum => true,
+            _ => false,
+        }
+    }
     decoded.name.len == 0
 }
 
@@ -32,7 +44,12 @@ fn long_link_refused() -> bool {
     var value = header.regular("link101".bytes())
     value.kind = 50
     value.linkname = repeated(115 as byte, 101)
-    let bytes = header.member(value, header.USTAR) else |e| { return match e { link => true, _ => false } }
+    let bytes = header.member(value, header.USTAR) else |e| {
+        return match e {
+            link => true,
+            _ => false,
+        }
+    }
     bytes.len == 0
 }
 
@@ -44,13 +61,27 @@ fn main() -> () ! {invalid, number_range, path, link, checksum} {
     basic_value.size = 4
     let basic = header.block(basic_value, header.USTAR)?
     assert(basic.len == 512)
-    assert(byteops.is_equal_fixed_work(header.field(basic, 148, 8), [48 as byte,48 as byte,54 as byte,49 as byte,53 as byte,49 as byte,0 as byte,32 as byte]))
+    assert(
+        byteops.is_equal_fixed_work(
+            header.field(basic, 148, 8),
+            [
+                48 as byte,
+                48 as byte,
+                54 as byte,
+                49 as byte,
+                53 as byte,
+                49 as byte,
+                0 as byte,
+                32 as byte,
+            ],
+        ),
+    )
     assert(bad_checksum())
     print("PASS header-checksum")
     var full = header.regular(repeated(97 as byte, 100))
     let full_bytes = header.block(full, header.USTAR)?
     assert(full_bytes[99] == 97 as byte)
-    assert((header.decode(full_bytes)?).name.len == 100)
+    assert(header.decode(full_bytes)?.name.len == 100)
     full.kind = 50
     full.linkname = repeated(115 as byte, 100)
     let full_link = header.block(full, header.USTAR)?
@@ -61,19 +92,24 @@ fn main() -> () ! {invalid, number_range, path, link, checksum} {
     let gnu = header.member(long, header.GNU)?
     assert(gnu.len == 1536)
     assert(gnu[156] == 76 as byte)
-    assert(gnu[512+101] == 0 as byte)
-    assert(gnu[1024+99] == 97 as byte)
+    assert(gnu[512 + 101] == 0 as byte)
+    assert(gnu[1024 + 99] == 97 as byte)
     print("PASS header-gnu-long-name")
     let pax = header.member(long, header.PAX)?
     assert(pax.len == 1536)
     assert(pax[156] == 120 as byte)
-    assert(pax[1024+99] == 97 as byte)
+    assert(pax[1024 + 99] == 97 as byte)
     print("PASS header-pax-long-name")
     var huge = header.regular("huge".bytes())
     huge.size = 8589934592
     let pax_huge = header.member(huge, header.PAX)?
     let main = header.decode(header.field(pax_huge, 1024, 512))?
     assert(main.size == 0)
-    assert(byteops.is_equal_fixed_work(header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()), "8589934592".bytes()))
+    assert(
+        byteops.is_equal_fixed_work(
+            header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()),
+            "8589934592".bytes(),
+        ),
+    )
     print("PASS header-pax-size-override")
 }
