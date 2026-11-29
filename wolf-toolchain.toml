@@ -1,0 +1,22 @@
+# Release asset digests read twice and archives hashed twice before use.
+# The compiler archive's own std tree is retained as a complete pinned pair.
+[wolf]
+version = "0.2.42"
+repo = "wolffe-lang/wolf-lang"
+version_line = "wolf 0.2.42 (wolfgang, pin 95e4053)"
+paired_line = "paired with lupin 0.1.63 (reference interpreter), pin 5f1f1c949582f53121e4047bc83c86f23ff72240"
+aarch64-apple-darwin = "0ff7cdd717795bb239622a51078667a46312c2f386656496fc8fb90642c9ef98"
+x86_64-unknown-linux-gnu = "6c4e02cefc1caf58b3fdf53364723ffac6d7be24c57ed6a739f7cf09271d179c"
+
+[lupin]
+version = "0.1.63"
+repo = "wolffe-lang/wolf-interp"
+aarch64-apple-darwin = "8e6a14d7192170275af558f7258f1705c70ea9b7b7721ef87db9949d20d4482a"
+x86_64-unknown-linux-gnu = "45e71c6f8f577f045312d58be28e70abd5f94f2160740043976da041501df554"
+
+[std]
+rev = "d58f9e1ce3af39b65a1502db21c7e6656b9f2b64"
+
+[static_runtime]
+version = "0.2.42"
+x86_64-unknown-linux-musl = "a2452c0e6d9a2962307c1c562b08d39c17bac2cfd0c8d61b668022db2e6db565"
