@@ -25,7 +25,13 @@ def verify_source(source,signature,keyring,home,pin):
     return digest(keyring)
 
 def fetch(url,path):
-    subprocess.run(['curl','--fail','--location','--retry','4','--retry-delay','2','--connect-timeout','20','--max-time','300',url,'-o',str(path)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    cache=os.environ.get('HOARD_ORACLE_DOWNLOADS')
+    if cache:
+        saved=pathlib.Path(cache)/url.rsplit('/',1)[-1]
+        if saved.is_file():
+            shutil.copyfile(saved,path)
+            return
+    subprocess.run(['curl','--fail','--location','--retry','4','--retry-delay','2','--connect-timeout','20','--max-time','60',url,'-o',str(path)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 def verify_binary(path,pin):
     if digest(path)!=pin['binary_sha256']:raise ValueError('binary SHA-256 mismatch; measured candidate retained for deliberate pin review')
