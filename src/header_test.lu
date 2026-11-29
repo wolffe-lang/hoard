@@ -1,5 +1,6 @@
 //! member: false
 use header
+use std.bytes as byteops
 
 fn repeated(value: byte, count: int) -> List[byte] {
     var out: List[byte] = []
@@ -43,7 +44,7 @@ fn main() -> () ! {invalid, number_range, path, link, checksum} {
     basic_value.size = 4
     let basic = header.block(basic_value, header.USTAR)?
     assert(basic.len == 512)
-    assert(header.field(basic, 148, 8) == [48 as byte,48 as byte,54 as byte,49 as byte,53 as byte,49 as byte,0 as byte,32 as byte])
+    assert(byteops.is_equal_fixed_work(header.field(basic, 148, 8), [48 as byte,48 as byte,54 as byte,49 as byte,53 as byte,49 as byte,0 as byte,32 as byte]))
     assert(bad_checksum())
     print("PASS header-checksum")
     var full = header.regular(repeated(97 as byte, 100))
@@ -73,6 +74,6 @@ fn main() -> () ! {invalid, number_range, path, link, checksum} {
     let pax_huge = header.member(huge, header.PAX)?
     let main = header.decode(header.field(pax_huge, 1024, 512))?
     assert(main.size == 0)
-    assert(header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()) == "8589934592".bytes())
+    assert(byteops.is_equal_fixed_work(header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()), "8589934592".bytes()))
     print("PASS header-pax-size-override")
 }

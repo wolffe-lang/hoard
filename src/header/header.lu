@@ -2,6 +2,7 @@
 //! Byte fields from POSIX.1-2024 pax (ustar Header Block), GNU tar 1.35's
 //! installed manual and black-box output. No GNU implementation source used.
 use std.fmt
+use std.bytes as byteops
 
 /// POSIX ustar interchange format.
 pub const USTAR: int = 0
@@ -200,9 +201,9 @@ pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
     let wanted = parsed_number(b,148,8)?
     if wanted != sum && wanted != signed { return checksum }
     let magic = field(b,257,8)
-    if magic != "ustar\000".bytes() && magic != "ustar  \0".bytes() { return invalid }
+    if !byteops.is_equal_fixed_work(magic,"ustar\000".bytes()) && !byteops.is_equal_fixed_work(magic,"ustar  \0".bytes()) { return invalid }
     var h = regular(string_field(b,0,100))
-    if magic == "ustar\000".bytes() {
+    if byteops.is_equal_fixed_work(magic,"ustar\000".bytes()) {
         let prefix = string_field(b,345,155)
         if prefix.len > 0 { var name = prefix; (mut name).push(47 as byte); append(mut name,h.name); h.name = name }
     }
@@ -346,7 +347,7 @@ pub fn pax_value(payload: List[byte], key: List[byte]) -> List[byte] {
         let begin = at
         while at < start+length && payload[at] != 61 as byte { at += 1 }
         if at >= start+length || payload[start+length-1] != 10 as byte { return [] }
-        if field(payload,begin,at-begin) == key { found = field(payload,at+1,start+length-at-2) }
+        if byteops.is_equal_fixed_work(field(payload,begin,at-begin),key) { found = field(payload,at+1,start+length-at-2) }
         at = start+length
     }
     found
