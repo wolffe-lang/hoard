@@ -46,6 +46,19 @@ class OracleIdentity(unittest.TestCase):
         with patch.object(self.module.subprocess,'run',return_value=self.signature_result(signer='A'*41)):
             with self.assertRaises(ValueError):self.verify()
 
+    def test_download_cache_avoids_network(self):
+        cache=self.work/'cache';cache.mkdir();(cache/'release.tar.xz').write_bytes(b'cached fixture')
+        destination=self.work/'download'
+        with patch.dict(self.module.os.environ,{'HOARD_ORACLE_DOWNLOADS':str(cache)}), patch.object(self.module.subprocess,'run',side_effect=AssertionError('unexpected network')):
+            self.module.fetch('https://example.invalid/release.tar.xz',destination)
+        self.assertEqual(destination.read_bytes(),b'cached fixture')
+
+    def test_each_download_has_a_bounded_timeout(self):
+        with patch.dict(self.module.os.environ,{'HOARD_ORACLE_DOWNLOADS':''}), patch.object(self.module.subprocess,'run') as run:
+            self.module.fetch('https://example.invalid/fixture',self.work/'download')
+            argv=run.call_args.args[0]
+            self.assertEqual(argv[argv.index('--max-time')+1],'60')
+
     def test_verified_source_records_observed_keyring(self):
         with patch.object(self.module.subprocess,'run',return_value=self.signature_result()):
             self.assertEqual(self.verify(),hashlib.sha256(self.keyring.read_bytes()).hexdigest())
