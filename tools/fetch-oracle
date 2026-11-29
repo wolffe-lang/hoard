@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Build GNU release inputs without reading their implementation sources.
+Identity shape follows scent tools/fetch-oracle.py at 19e0148061df.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import platform
+import shutil
+import subprocess
+import sys
+import tomllib
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+
+def digest(path):
+    with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+
+def verify_source(source,signature,keyring,home,pin):
+    for _ in range(2):
+        if digest(source)!=pin['sha256']:raise ValueError('source SHA-256 mismatch')
+    result=subprocess.run(['gpg','--batch','--homedir',str(home),'--no-default-keyring','--keyring',str(keyring),'--status-fd','1','--verify',str(signature),str(source)],capture_output=True)
+    valid=[line.split()[2] for line in result.stdout.splitlines() if line.startswith(b'[GNUPG:] VALIDSIG ') and len(line.split())>2]
+    if result.returncode!=0 or pin['signing_fingerprint'].encode() not in valid:raise ValueError('signature failed or signer fingerprint mismatch')
+    return digest(keyring)
+
+def fetch(url,path):
+    subprocess.run(['curl','--fail','--location','--retry','4','--retry-delay','2','--connect-timeout','20','--max-time','300',url,'-o',str(path)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def verify_binary(path,pin):
+    if digest(path)!=pin['binary_sha256']:raise ValueError('binary SHA-256 mismatch; measured candidate retained for deliberate pin review')
+    if subprocess.check_output([str(path),'--version']).splitlines()[0].decode()!=pin['version_line']:raise ValueError('oracle version mismatch')
+
+def main():
+    if platform.system()!='Linux':raise ValueError('build and run the oracle in the pinned Linux container')
+    pin=tomllib.loads((ROOT/'hoard-oracle.toml').read_text())
+    if subprocess.check_output(['ldd','--version']).splitlines()[0].decode()!=pin['environment']['glibc_line']:raise ValueError('libc identity mismatch')
+    stage=ROOT/'.oracle';stage.mkdir(exist_ok=True)
+    for name,value in [('LC_ALL','C'),('TZ','UTC'),('SHELL','/bin/sh')]:os.environ[name]=value
+    os.environ.update(HOME=str(stage/'home'),TMPDIR=str(stage/'tmp'))
+    for folder in ('home','tmp','downloads','keys','unseen','build','candidate','logs'):(stage/folder).mkdir(exist_ok=True)
+    os.umask(0o022)
+    if all((stage/name).is_file() for name in ('tar','gzip')):
+        for name in ('tar','gzip'):verify_binary(stage/name,pin[name])
+        print('fetch-oracle: pinned binaries verified');return
+    candidates=stage/'candidate';build_pin={n:{k:v for k,v in pin[n].items() if k!='binary_sha256'} for n in ('tar','gzip')}
+    build_key=hashlib.sha256(json.dumps(build_pin,sort_keys=True).encode()).hexdigest()
+    stamp=candidates/'identity.json'
+    if stamp.exists() and json.loads(stamp.read_text())['build_key']!=build_key:raise ValueError('candidate build inputs changed; use a fresh committed build snapshot')
+    if not stamp.exists():
+        keyring=stage/'keys/gnu-keyring.gpg';fetch(pin['keyring']['url'],keyring)
+        home=stage/'keys/home';home.mkdir(mode=0o700,exist_ok=True)
+        metadata={'build_key':build_key,'packages':pathlib.Path('/opt/oracle-packages.tsv').read_text(),'oracles':{}}
+        for name in ('tar','gzip'):
+            item=pin[name];base=name+'-'+item['version'];download=stage/'downloads'/name;download.mkdir()
+            source=download/(base+'.tar.xz');signature=download/(base+'.tar.xz.sig');fetch(item['url'],source);fetch(item['url']+'.sig',signature)
+            keyring_hash=verify_source(source,signature,keyring,home,item)
+            unseen=stage/'unseen'/name;unseen.mkdir();build=stage/'build'/name;build.mkdir()
+            subprocess.run(['tar','-xJf',str(source),'-C',str(unseen)],check=True)
+            env=dict(os.environ,FORCE_UNSAFE_CONFIGURE='1')
+            with (stage/'logs'/(name+'-configure.opaque.log')).open('wb') as log:
+                subprocess.run([str(unseen/base/'configure')]+item['configure'],cwd=build,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            with (stage/'logs'/(name+'-make.opaque.log')).open('wb') as log:
+                subprocess.run(['make','-j2'],cwd=build,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            binary=build/('src/tar' if name=='tar' else 'gzip');shutil.copy2(binary,candidates/name)
+            metadata['oracles'][name]={'binary_sha256':digest(candidates/name),'version':subprocess.check_output([str(candidates/name),'--version']).decode(),'keyring_sha256_observed':keyring_hash,'source_sha256':digest(source)}
+        stamp.write_text(json.dumps(metadata,sort_keys=True,indent=2)+'\n')
+    for name in ('tar','gzip'):verify_binary(candidates/name,pin[name])
+    for name in ('tar','gzip'):shutil.copy2(candidates/name,stage/name)
+    shutil.copy2(stamp,stage/'identity.json')
+    print('fetch-oracle: signature-verified binaries match pin')
+
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,subprocess.CalledProcessError) as error:
+        print('fetch-oracle: REFUSED: '+str(error),file=sys.stderr);raise SystemExit(1)
