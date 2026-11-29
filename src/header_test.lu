@@ -1,0 +1,76 @@
+//! member: false
+use header
+
+fn repeated(value: byte, count: int) -> List[byte] {
+    var out: List[byte] = []
+    for _ in 0..count { (mut out).push(value) }
+    out
+}
+
+fn check_roundtrip(fmt: int, uid: int, size: int, seconds: int) -> () ! {invalid, range, path, link, checksum} {
+    var value = header.regular("f".bytes())
+    value.uid = uid
+    value.size = size
+    value.mtime = seconds
+    let bytes = header.block(value, fmt)?
+    let decoded = header.decode(bytes)?
+    assert(decoded.uid == uid)
+    assert(decoded.size == size)
+    assert(decoded.mtime == seconds)
+    assert(decoded.mode == 0o644)
+}
+
+fn bad_checksum() -> bool {
+    var bytes = header.block(header.regular("f".bytes()), header.USTAR) else |_| { return false }
+    bytes[0] = 120 as byte
+    let decoded = header.decode(bytes) else |e| { return match e { checksum => true, _ => false } }
+    decoded.name.len == 0
+}
+
+fn long_link_refused() -> bool {
+    var value = header.regular("link101".bytes())
+    value.kind = 50
+    value.linkname = repeated(115 as byte, 101)
+    let bytes = header.member(value, header.USTAR) else |e| { return match e { link => true, _ => false } }
+    bytes.len == 0
+}
+
+fn main() -> () ! {invalid, range, path, link, checksum} {
+    check_roundtrip(header.USTAR, 0, 4, 1700000000)?
+    check_roundtrip(header.GNU, 2097152, 8589934592, 0 - 1)?
+    print("PASS header-numeric-roundtrip")
+    let basic = header.block(header.regular("f".bytes()), header.USTAR)?
+    assert(basic.len == 512)
+    assert(header.field(basic, 148, 8) == [48 as byte,48 as byte,54 as byte,49 as byte,53 as byte,49 as byte,0 as byte,32 as byte])
+    assert(bad_checksum())
+    print("PASS header-checksum")
+    var full = header.regular(repeated(97 as byte, 100))
+    let full_bytes = header.block(full, header.USTAR)?
+    assert(full_bytes[99] == 97 as byte)
+    assert((header.decode(full_bytes)?).name.len == 100)
+    full.kind = 50
+    full.linkname = repeated(115 as byte, 100)
+    let full_link = header.block(full, header.USTAR)?
+    assert(full_link[256] == 115 as byte)
+    assert(long_link_refused())
+    print("PASS header-full-width-and-overflow")
+    var long = header.regular(repeated(97 as byte, 101))
+    let gnu = header.member(long, header.GNU)?
+    assert(gnu.len == 1536)
+    assert(gnu[156] == 76 as byte)
+    assert(gnu[512+101] == 0 as byte)
+    assert(gnu[1024+99] == 97 as byte)
+    print("PASS header-gnu-long-name")
+    let pax = header.member(long, header.PAX)?
+    assert(pax.len == 1536)
+    assert(pax[156] == 120 as byte)
+    assert(pax[1024+99] == 97 as byte)
+    print("PASS header-pax-long-name")
+    var huge = header.regular("huge".bytes())
+    huge.size = 8589934592
+    let pax_huge = header.member(huge, header.PAX)?
+    let main = header.decode(header.field(pax_huge, 1024, 512))?
+    assert(main.size == 0)
+    assert(header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()) == "8589934592".bytes())
+    print("PASS header-pax-size-override")
+}
