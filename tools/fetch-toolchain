@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Stage only digest-verified, complete compiler/runtime/standard-library pairs.
+Prior art: wolffe-lang/scent tools/fetch-toolchain at 19e0148061df.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+def verify_archive(path, expected):
+    for _ in range(2):
+        if digest(path) != expected:
+            raise ValueError('archive SHA-256 mismatch: '+path.name)
+
+def extract_bundle(path, destination, prefix):
+    with tarfile.open(path, 'r:gz') as source:
+        members = source.getmembers()
+        for member in members:
+            name = pathlib.PurePosixPath(member.name)
+            if name.is_absolute() or '..' in name.parts or not name.parts or name.parts[0] != prefix:
+                raise ValueError('unsafe bundle path')
+            if not (member.isfile() or member.isdir()):
+                raise ValueError('unsupported bundle member type')
+        destination.mkdir(parents=True, exist_ok=True)
+        for member in members:
+            relative = pathlib.PurePosixPath(member.name).relative_to(prefix)
+            out = destination/relative
+            if member.isdir():
+                out.mkdir(parents=True, exist_ok=True)
+            else:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                with source.extractfile(member) as inp, out.open('xb') as target:
+                    shutil.copyfileobj(inp, target)
+                out.chmod(member.mode & 0o777)
+
+def target_name():
+    pair = (platform.system(), platform.machine())
+    targets = {('Darwin','arm64'):'aarch64-apple-darwin', ('Linux','x86_64'):'x86_64-unknown-linux-gnu'}
+    if pair not in targets:
+        raise ValueError('no pinned toolchain for '+repr(pair))
+    return targets[pair]
+
+def verify_stage(stage, pin, target):
+    identity = json.loads((stage/'STAMP.json').read_text())
+    expected = {name:pin[name][target] for name in ('wolf','lupin')}
+    if identity['archives'] != expected or identity['std'] != pin['std']['rev']:
+        raise ValueError('staged toolchain identity differs from pin')
+    for name, expected_digest in identity['files'].items():
+        path = stage/name
+        if not path.is_file() or path.is_symlink() or digest(path) != expected_digest:
+            raise ValueError('staged toolchain file mismatch: '+name)
+    if (stage/'std/STD-REV').read_text().strip() != pin['std']['rev']:
+        raise ValueError('bundled standard-library revision mismatch')
+    output = subprocess.check_output([str(stage/'wolf'),'--version'], text=True).splitlines()
+    if output[:2] != [pin['wolf']['version_line'],pin['wolf']['paired_line']]:
+        raise ValueError('compiler or interpreter pairing mismatch')
+
+def main():
+    pin = tomllib.loads((ROOT/'wolf-toolchain.toml').read_text())
+    target = target_name()
+    stage = ROOT/'.wolf-bin'
+    if stage.exists():
+        verify_stage(stage,pin,target)
+        print('fetch-toolchain: pinned pair verified')
+        return
+    if '--verify' in sys.argv:
+        raise ValueError('toolchain not staged')
+    tmp_root = ROOT/'target/tmp'
+    tmp_root.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='toolchain-',dir=tmp_root) as td:
+        temporary = pathlib.Path(td)
+        output = temporary/'stage'
+        for name in ('wolf','lupin'):
+            version = pin[name]['version']
+            base = f'{name}-{version}-{target}'
+            archive = temporary/(base+'.tar.gz')
+            offline = os.environ.get('HOARD_ARCHIVE_DIR')
+            if offline and (pathlib.Path(offline)/archive.name).is_file():
+                shutil.copyfile(pathlib.Path(offline)/archive.name,archive)
+            else:
+                url = f"https://github.com/{pin[name]['repo']}/releases/download/v{version}/{archive.name}"
+                subprocess.run(['curl','--fail','--location','--retry','4','--retry-delay','2','--connect-timeout','20','--max-time','300',url,'-o',str(archive)],check=True)
+            verify_archive(archive,pin[name][target])
+            unpacked = temporary/name
+            extract_bundle(archive,unpacked,base)
+            if name == 'wolf':
+                shutil.copytree(unpacked,output)
+            else:
+                # Keep the compiler's bundled std/runtime intact; only add the paired interpreter.
+                shutil.copy2(unpacked/'lupin',output/'lupin')
+        identity = dict(archives={n:pin[n][target] for n in ('wolf','lupin')},std=pin['std']['rev'],files={str(p.relative_to(output)):digest(p) for p in output.rglob('*') if p.is_file()})
+        (output/'STAMP.json').write_text(json.dumps(identity,sort_keys=True)+'\n')
+        verify_stage(output,pin,target)
+        output.rename(stage)
+    print('fetch-toolchain: staged pinned pair '+target)
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError,OSError,subprocess.CalledProcessError) as error:
+        print('fetch-toolchain: REFUSED: '+str(error),file=sys.stderr)
+        raise SystemExit(1)
