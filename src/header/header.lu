@@ -3,12 +3,23 @@
 //! installed manual and black-box output. No GNU implementation source used.
 use std.fmt
 
+/// POSIX ustar interchange format.
 pub const USTAR: int = 0
+/// POSIX pax local extended headers over ustar main headers.
 pub const PAX: int = 1
+/// GNU base-256 numbers and L/K name extensions.
 pub const GNU: int = 2
+
+/// Invalid metadata, an unrepresentable number, or an overlong ustar name/link.
+/// No output is returned on failure.
+pub error EncodeErrors = {invalid, number_range, path, link}
+/// Invalid framing/numeric syntax, signed-integer overflow, or checksum mismatch.
+pub error DecodeErrors = {invalid, number_range, checksum}
 const MAX_INT: int = 9223372036854775807
 const MAX_META: int = 1048576
 
+/// Logical member metadata. Names are raw bytes; times use floor seconds plus
+/// nonnegative nanoseconds. `kind` is the archive's ASCII typeflag value.
 pub struct Header {
     name: List[byte],
     mode: int,
@@ -30,6 +41,8 @@ pub struct Header {
     ctime_ns: int,
 }
 
+/// An empty regular member, mode 0644, numeric identity zero and fixed mtime.
+/// Callers replace size and metadata from their recorded input snapshot.
 pub fn regular(name: List[byte]) -> Header {
     Header { name: name, mode: 0o644, uid: 0, gid: 0, size: 0,
         mtime: 1700000000, mtime_ns: 0, kind: 48, linkname: [],
@@ -37,12 +50,15 @@ pub fn regular(name: List[byte]) -> Header {
         atime: 0, atime_ns: 0, ctime: 0, ctime_ns: 0 }
 }
 
+/// A zero-filled framing buffer; callers keep n bounded to one record or less.
 pub fn zeros(n: int) -> List[byte] {
     var out: List[byte] = []
     for _ in 0..n { (mut out).push(0 as byte) }
     out
 }
 
+/// Copy a bounded byte field. Invalid bounds return an empty list, never index
+/// outside b; the caller supplies a metadata-sized input buffer.
 pub fn field(b: List[byte], start: int, n: int) -> List[byte] {
     var out: List[byte] = []
     if start < 0 || n < 0 || start > b.len || n > b.len - start { return out }
@@ -56,6 +72,7 @@ fn string_field(b: List[byte], start: int, n: int) -> List[byte] {
     field(b, start, end-start)
 }
 
+/// Append one bounded field or framing buffer; never pass member data here.
 pub fn append(mut out: List[byte], value: List[byte]) {
     for b in value { (mut out).push(b) }
 }
@@ -124,7 +141,10 @@ fn parsed_number(b: List[byte], start: int, n: int) -> int ! {invalid, number_ra
     value
 }
 
-pub fn block(h: Header, format: int) -> List[byte] ! {invalid, number_range, path, link} {
+/// Encode exactly one 512-byte main header. Pax overflow fields use zero
+/// placeholders; member() supplies the overriding records. Errors return no
+/// header: invalid metadata, numeric overflow, or an unrepresentable ustar path/link.
+pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
     if format < USTAR || format > GNU || h.name.len == 0 || h.size < 0 || h.mode < 0 || h.mode > 0o7777 { return invalid }
     if h.name.len > MAX_META || h.linkname.len > MAX_META { return invalid }
     var name = h.name
@@ -165,7 +185,10 @@ pub fn block(h: Header, format: int) -> List[byte] ! {invalid, number_range, pat
     out
 }
 
-pub fn decode(b: List[byte]) -> Header ! {invalid, number_range, checksum} {
+/// Decode one full ustar/GNU header and verify its unsigned or historical signed
+/// checksum. Reject malformed numbers, integer overflow and unknown magic.
+/// Extended-record application belongs to the streaming reader.
+pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
     if b.len != 512 { return invalid }
     var sum = 0
     var signed = 0
@@ -255,7 +278,10 @@ fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -
     append(mut out,zeros(padding))
 }
 
-pub fn member(h: Header, format: int) -> List[byte] ! {invalid, number_range, path, link} {
+/// Encode metadata extensions plus the main header, never member data.
+/// Names/link targets are capped at 1 MiB each; invalid times or fields fail.
+/// All output is returned together, so a failed ustar link emits no partial entry.
+pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
     if h.name.len > MAX_META || h.linkname.len > MAX_META || h.mtime_ns < 0 || h.mtime_ns >= 1000000000 || h.atime_ns < 0 || h.atime_ns >= 1000000000 || h.ctime_ns < 0 || h.ctime_ns >= 1000000000 { return invalid }
     var out: List[byte] = []
     if format == GNU {
