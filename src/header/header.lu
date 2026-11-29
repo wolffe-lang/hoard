@@ -21,7 +21,7 @@ pub error EncodeErrors = {invalid, number_range, path, link}
 /// Invalid framing/numeric syntax, signed-integer overflow, or checksum mismatch.
 pub error DecodeErrors = {invalid, number_range, checksum}
 
-const MAX_INT: int = 9223372036854775807
+const MAX_INT: i64 = 9223372036854775807
 
 const MAX_META: int = 1048576
 
@@ -30,21 +30,21 @@ const MAX_META: int = 1048576
 pub struct Header {
     name: List[byte],
     mode: int,
-    uid: int,
-    gid: int,
-    size: int,
-    mtime: int,
+    uid: i64,
+    gid: i64,
+    size: i64,
+    mtime: i64,
     mtime_ns: int,
     kind: int,
     linkname: List[byte],
     uname: List[byte],
     gname: List[byte],
-    major: int,
-    minor: int,
+    major: i64,
+    minor: i64,
     times: bool,
-    atime: int,
+    atime: i64,
     atime_ns: int,
-    ctime: int,
+    ctime: i64,
     ctime_ns: int,
 }
 
@@ -106,8 +106,8 @@ fn put(mut b: List[byte], start: int, n: int, value: List[byte]) {
     for i in 0..count { b[start + i] = value[i] }
 }
 
-fn number(mut b: List[byte], start: int, n: int, value: int, binary: bool) -> () ! {number_range} {
-    var ceiling = 1
+fn number(mut b: List[byte], start: int, n: int, value: i64, binary: bool) -> () ! {number_range} {
+    var ceiling: i64 = 1
     for _ in 0..n - 1 {
         if ceiling > MAX_INT / 8 { ceiling = MAX_INT; break }
         ceiling *= 8
@@ -136,22 +136,24 @@ fn number(mut b: List[byte], start: int, n: int, value: int, binary: bool) -> ()
     b[start] = (b[start] as int | 128) as byte
 }
 
-fn parsed_number(b: List[byte], start: int, n: int) -> int ! {invalid, number_range} {
+fn parsed_number(b: List[byte], start: int, n: int) -> i64 ! {invalid, number_range} {
     if b[start] as int & 128 != 0 {
         let negative = b[start] as int & 64 != 0
-        var value = if negative { 127 - (b[start] as int & 127) } else { b[start] as int & 127 }
+        var value = (
+            if negative { 127 - (b[start] as int & 127) } else { b[start] as int & 127 }
+        ) as i64
         for i in start + 1..start + n {
-            let digit = if negative { 255 - b[i] as int } else { b[i] as int }
+            let digit = (if negative { 255 - b[i] as int } else { b[i] as int }) as i64
             if value > (MAX_INT - digit) / 256 { return number_range }
             value = value * 256 + digit
         }
         return if negative { 0 - value - 1 } else { value }
     }
-    var value = 0
+    var value: i64 = 0
     var ended = false
     var began = false
     for i in start..start + n {
-        let digit = b[i] as int
+        let digit = b[i] as i64
         if digit == 0 || digit == 32 {
             if began { ended = true }
         } else {
@@ -199,7 +201,7 @@ pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
     if format == USTAR && h.linkname.len > 100 { return link }
     var out = zeros(512)
     put(mut out, 0, 100, name)
-    number(mut out, 100, 8, h.mode, false)?
+    number(mut out, 100, 8, h.mode as i64, false)?
     number(
         mut out,
         108,
@@ -244,7 +246,7 @@ pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
     }
     var sum = 0
     for i in 0..512 { sum += if i >= 148 && i < 156 { 32 } else { out[i] as int } }
-    number(mut out, 148, 7, sum, false)?
+    number(mut out, 148, 7, sum as i64, false)?
     out[155] = 32 as byte
     out
 }
@@ -262,7 +264,7 @@ pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
         signed += if digit > 127 { digit - 256 } else { digit }
     }
     let wanted = parsed_number(b, 148, 8)?
-    if wanted != sum && wanted != signed { return checksum }
+    if wanted != sum as i64 && wanted != signed as i64 { return checksum }
     let magic = field(b, 257, 8)
     if !byteops.is_equal_fixed_work(magic, "ustar\000".bytes()) &&
         !byteops.is_equal_fixed_work(magic, "ustar  \0".bytes()) {
@@ -278,7 +280,9 @@ pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
             h.name = name
         }
     }
-    h.mode = parsed_number(b, 100, 8)?
+    let mode = parsed_number(b, 100, 8)?
+    if mode < 0 || mode > 0o7777 { return invalid }
+    h.mode = mode as int
     h.uid = parsed_number(b, 108, 8)?
     h.gid = parsed_number(b, 116, 8)?
     h.size = parsed_number(b, 124, 12)?
@@ -312,14 +316,30 @@ fn record(key: str, value: List[byte]) -> List[byte] {
     out
 }
 
-fn decimal(value: int) -> List[byte] { fmt.to_str(value).bytes() }
+fn decimal(value: i64) -> List[byte] {
+    var reverse: List[byte] = []
+    var left = value
+    loop {
+        let digit = left % 10
+        (mut reverse).push((48 + if digit < 0 { 0 - digit } else { digit }) as byte)
+        left /= 10
+        if left == 0 { break }
+    }
+    var out: List[byte] = []
+    if value < 0 { (mut out).push(45 as byte) }
+    var i = reverse.len
+    while i > 0 { i -= 1; (mut out).push(reverse[i]) }
+    out
+}
 
-fn timestamp(seconds: int, nanos: int) -> List[byte] {
+fn timestamp(seconds: i64, nanos: int) -> List[byte] {
     if nanos == 0 { return decimal(seconds) }
-    var out = if seconds < 0 {
-        ("-" + fmt.to_str(0 - (seconds + 1))).bytes()
+    var out: List[byte] = []
+    if seconds < 0 {
+        (mut out).push(45 as byte)
+        append(mut out, decimal(0 - (seconds + 1)))
     } else {
-        decimal(seconds)
+        append(mut out, decimal(seconds))
     }
     (mut out).push(46 as byte)
     var fraction = if seconds < 0 { 1000000000 - nanos } else { nanos }
@@ -383,7 +403,7 @@ pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
             var long = regular("././@LongLink".bytes())
             long.kind = 75
             long.mtime = 0
-            long.size = h.linkname.len + 1
+            long.size = (h.linkname.len + 1) as i64
             var payload = copy h.linkname
             (mut payload).push(0 as byte)
             extension(mut out, long, GNU, payload)?
@@ -392,7 +412,7 @@ pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
             var long = regular("././@LongLink".bytes())
             long.kind = 76
             long.mtime = 0
-            long.size = h.name.len + 1
+            long.size = (h.name.len + 1) as i64
             var payload = copy h.name
             (mut payload).push(0 as byte)
             extension(mut out, long, GNU, payload)?
@@ -416,7 +436,7 @@ pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
         if payload.len > 0 {
             var x = regular(extension_name(h.name))
             x.kind = 120
-            x.size = payload.len
+            x.size = payload.len as i64
             x.mtime = if h.mtime < 0 { 0 } else { h.mtime }
             extension(mut out, x, PAX, payload)?
         }

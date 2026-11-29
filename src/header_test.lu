@@ -57,7 +57,12 @@ fn main() -> () ! {invalid, number_range, path, link, checksum} {
     check_roundtrip(header.USTAR, 0, 4, 1700000000)?
     check_roundtrip(header.GNU, 2097152, 8589934592, 0 - 1)?
     print("PASS header-numeric-roundtrip")
-    check_roundtrip(header.GNU, 4294967294, 9223372036854775807, (0 as i64)-9223372036854775807-1)?
+    check_roundtrip(
+        header.GNU,
+        4294967294,
+        9223372036854775807,
+        0 as i64 - 9223372036854775807 - 1,
+    )?
     print("PASS header-i64-boundaries")
     var basic_value = header.regular("f".bytes())
     basic_value.size = 4
