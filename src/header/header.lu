@@ -117,7 +117,7 @@ fn number(mut b: List[byte], start: int, n: int, value: i64, binary: bool) -> ()
         var at = start + n - 1
         while at > start {
             at -= 1
-            b[at] = (48 + left % 8) as byte
+            b[at] = (48 + left % 8) as int as byte
             left /= 8
         }
         b[start + n - 1] = 0 as byte
@@ -129,7 +129,7 @@ fn number(mut b: List[byte], start: int, n: int, value: i64, binary: bool) -> ()
     while at > start {
         at -= 1
         let digit = left % 256
-        b[at] = (if value < 0 { 255 - digit } else { digit }) as byte
+        b[at] = (if value < 0 { 255 - digit } else { digit }) as int as byte
         left /= 256
     }
     if left != 0 { return number_range }
@@ -153,7 +153,7 @@ fn parsed_number(b: List[byte], start: int, n: int) -> i64 ! {invalid, number_ra
     var ended = false
     var began = false
     for i in start..start + n {
-        let digit = b[i] as i64
+        let digit = b[i] as int as i64
         if digit == 0 || digit == 32 {
             if began { ended = true }
         } else {
@@ -321,7 +321,7 @@ fn decimal(value: i64) -> List[byte] {
     var left = value
     loop {
         let digit = left % 10
-        (mut reverse).push((48 + if digit < 0 { 0 - digit } else { digit }) as byte)
+        (mut reverse).push((48 + if digit < 0 { 0 - digit } else { digit }) as int as byte)
         left /= 10
         if left == 0 { break }
     }
