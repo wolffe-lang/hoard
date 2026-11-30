@@ -614,6 +614,11 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         warning(mut o, value)
         return
     }
+    if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
+        // Reading whole records, seeking past member data and the
+        // restricted mode change nothing hoard's own reader does.
+        return
+    }
     if name == "program-name" {
         o.name = value
         o.argp_name = short_name(value)
