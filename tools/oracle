@@ -1324,6 +1324,9 @@ def create_cases():
     case('null-totals', ['--totals', '-cf', '/dev/null', 'one', 'secret'], prepare=unreadable_world, user=65534, outputs=(),
          clock=(T, 0))
     case('null-vv', ['-cvvf', '/dev/null', 'one', 'sub'] + R)
+    for name, argv in [('null-big-totals', ['--totals', '-cf', '/dev/null', 'big']),
+                       ('null-big-R', ['--totals', '-R', '-cvf', '/dev/null', 'big', 'one', 'big'])]:
+        case(name, argv, prepare=sized(100000), clock=(T, 0))
     # --atime-preserve (its effect on the files is tests/atime_preserve.py)
     for v in ('', '=replace', '=bogus', '=r', '=', '=REPLACE', '=replace,system'):
         case('atime' + v.replace('=', '-').replace(',', '_'), ['--atime-preserve' + v, '-cf', '-', 'one'])
