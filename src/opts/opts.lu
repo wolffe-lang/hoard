@@ -83,6 +83,64 @@ pub struct Options {
     archives: int,
     refusal: str,
     in_options: bool,
+    /// `--quoting-style`, `--quote-chars`, `--no-quote-chars`.
+    quoting: names.Quoting,
+    utc: bool,
+    full_time: bool,
+    /// `-R`, `--block-number`.
+    block_number: bool,
+    index_file: List[byte],
+    indexed: bool,
+    show_omitted: bool,
+    show_stored: bool,
+    totals: bool,
+    /// The warnings `--warning` leaves on, one bit per keyword.
+    warnings: int,
+}
+
+/// `--warning` keywords in the pinned build's order; bit `i` is keyword
+/// `i + 1` (`all` names every bit).
+fn warning_words() -> List[str] {
+    (
+        "all,alone-zero-block,bad-dumpdir,cachedir,contiguous-cast,file-changed,file-ignored,file-removed," +
+            "file-shrank,file-unchanged,filename-with-nuls,ignore-archive,ignore-newer,new-directory," +
+            "rename-directory,symlink-cast,timestamp,unknown-cast,unknown-keyword,xdev,decompress-program," +
+            "existing-file,xattr-write,record-size,failed-read,missing-zero-blocks,verbose"
+    ).split(",")
+}
+
+fn pow2(n: int) -> int {
+    var v = 1
+    for _ in 0..n { v = v * 2 }
+    v
+}
+
+/// The bit of warning keyword `word`.
+pub fn warning_bit(word: str) -> int {
+    let all = warning_words()
+    var i = 1
+    while i < all.len {
+        if all[i] == word { return pow2(i - 1) }
+        i += 1
+    }
+    0
+}
+
+fn all_warnings() -> int {
+    pow2(warning_words().len - 1) - 1
+}
+
+// On unless asked: every warning but the ones the pinned build keeps off.
+fn default_warnings() -> int {
+    all_warnings() -
+        warning_bit("existing-file") -
+        warning_bit("record-size") -
+        warning_bit("missing-zero-blocks")
+}
+
+/// Whether warning `word` is on.
+pub fn warns(o: Options, word: str) -> bool {
+    o.warnings & warning_bit(word) != 0
 }
 
 fn defaults(prog: str) -> Options {
@@ -116,6 +174,16 @@ fn defaults(prog: str) -> Options {
         archives: 0,
         refusal: "",
         in_options: false,
+        quoting: names.default_quoting(),
+        utc: false,
+        full_time: false,
+        block_number: false,
+        index_file: [],
+        indexed: false,
+        show_omitted: false,
+        show_stored: false,
+        totals: false,
+        warnings: default_warnings(),
     }
 }
 
@@ -217,6 +285,65 @@ fn usage_error(mut o: Options, text: str) {
 // conflicts come first, as they do in the pinned build.
 fn not_yet(mut o: Options, what: str) {
     if o.refusal.len == 0 { o.refusal = what }
+}
+
+// A fatal error while the options are read, ending like any other fatal
+// error of the pinned build.
+fn fatal(mut o: Options, text: str) {
+    eprint("{o.name}: {text}")
+    eprint("{o.name}: Error is not recoverable: exiting now")
+    o.status = 2
+}
+
+// argmatch's report for a bad `--warning` keyword: the problem and every
+// keyword it would take.
+fn bad_keyword(mut o: Options, what: str, word: str) {
+    eprint("{o.name}: {what} argument '{word}' for '--warning'")
+    eprint("Valid arguments are:")
+    for w in warning_words() { eprint("  - '{w}'") }
+    o.status = 2
+}
+
+fn warning(mut o: Options, value: str) {
+    var word = value
+    var off = false
+    if word.starts_with("no-") {
+        off = true
+        word = word.get(3..word.len) else ""
+    }
+    var bits = 0
+    if word == "none" {
+        bits = all_warnings()
+        off = !off
+    } else {
+        var hit = ""
+        var count = 0
+        for w in warning_words() {
+            if w == word {
+                hit = w
+                count = 1
+                break
+            }
+            if w.starts_with(word) {
+                hit = w
+                count += 1
+            }
+        }
+        if count == 0 {
+            bad_keyword(mut o, "invalid", word)
+            return
+        }
+        if count > 1 {
+            bad_keyword(mut o, "ambiguous", word)
+            return
+        }
+        bits = if hit == "all" then all_warnings() else warning_bit(hit)
+    }
+    if off {
+        o.warnings = o.warnings & all_warnings() - bits
+    } else {
+        o.warnings = o.warnings - (o.warnings & bits) + bits
+    }
 }
 
 fn set_op(mut o: Options, op: int) {
@@ -417,7 +544,70 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "no-same-permissions" { o.same_perms = 0; return }
     if name == "same-owner" { o.same_owner = 1; return }
     if name == "no-same-owner" { o.same_owner = 0; return }
-    if name == "help" || name == "version" || name == "usage" { o.action = name; return }
+    if name == "help" || name == "version" || name == "usage" || name == "show-defaults" {
+        o.action = name
+        return
+    }
+    if name == "quoting-style" {
+        let st = names.style_named(value)
+        if st < 0 {
+            fatal(
+                mut o,
+                "Unknown quoting style '{value}'. Try '{o.invoked} --quoting-style=help' to get a list.",
+            )
+            return
+        }
+        o.quoting.style = st
+        return
+    }
+    if name == "quote-chars" {
+        for b in value.bytes() { (mut o.quoting.extra).push(b) }
+        return
+    }
+    if name == "no-quote-chars" {
+        var kept: List[byte] = []
+        let drop = value.bytes()
+        for b in o.quoting.extra {
+            var gone = false
+            for d in drop { if d == b { gone = true } }
+            if !gone { (mut kept).push(b) }
+        }
+        o.quoting.extra = kept
+        return
+    }
+    if name == "utc" { o.utc = true; return }
+    if name == "full-time" { o.full_time = true; return }
+    if name == "block-number" { o.block_number = true; return }
+    if name == "index-file" {
+        o.index_file = value.bytes()
+        o.indexed = true
+        return
+    }
+    if name == "show-omitted-dirs" { o.show_omitted = true; return }
+    if name == "show-stored-names" || name == "show-transformed-names" {
+        o.show_stored = true
+        return
+    }
+    if name == "totals" {
+        if !has_value {
+            o.totals = true
+            return
+        }
+        var sig = value
+        if sig.starts_with("SIG") { sig = sig.get(3..sig.len) else sig }
+        if sig == "HUP" || sig == "INT" || sig == "QUIT" || sig == "USR1" || sig == "USR2" {
+            // Totals on a signal need a handler while the archive is read
+            // or written; refused by name until then.
+            not_yet(mut o, "--totals={value}")
+            return
+        }
+        fatal(mut o, "Unknown signal name: {value}")
+        return
+    }
+    if name == "warning" {
+        warning(mut o, value)
+        return
+    }
     if name == "program-name" {
         o.name = value
         o.argp_name = short_name(value)

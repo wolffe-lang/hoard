@@ -52,6 +52,12 @@ fn main() {
     if o.status >= 0 { process.exit(o.status); return }
     if o.action == "help" { help_text(prog); return }
     if o.action == "version" { version_text(); return }
+    if o.action == "show-defaults" {
+        // hoard's own defaults; the pinned build adds the path of an rmt
+        // program hoard does not have.
+        print("--format=gnu -f- -b20 --quoting-style=escape")
+        return
+    }
     if o.action == "usage" {
         print("Usage: {prog} [-ctxvpP?] [-b N] [-C DIR] [-f ARCHIVE] [-H FORMAT] [FILE...]")
         return
