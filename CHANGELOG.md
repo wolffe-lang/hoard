@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0
 
+- Cache the oracle image by its recipe and verify it on every run, retry the
+  package snapshot fetch with growing pauses, and report a mirror that does
+  not answer as a fetch failure, not a gate verdict.
 - Run the hosted root device comparison on every pull request, in a scratch
   tree the runner owns: on trunk's first run the runner could not create it
   under the root-owned build tree, so no device row ran.
