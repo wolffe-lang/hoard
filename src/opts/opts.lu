@@ -7,6 +7,7 @@
 
 use std.fmt
 use std.time
+use names
 
 /// No operation selected yet.
 pub const NONE: int = 0
@@ -243,6 +244,25 @@ fn is_space(b: int) -> bool {
     b == 32 || b >= 9 && b <= 13
 }
 
+// A blocking factor: blanks, an optional '+', then decimal digits, in
+// 1..2147483647; 0 for anything else.
+fn blocking_value(s: str) -> int {
+    let b = s.bytes()
+    var i = 0
+    while i < b.len && is_space(b[i] as int) { i += 1 }
+    if i < b.len && b[i] == 43 as byte { i += 1 }
+    if i == b.len { return 0 }
+    var v: int = 0
+    while i < b.len {
+        let d = b[i] as int
+        if d < 48 || d > 57 { return 0 }
+        v = v * 10 + (d - 48)
+        if v > 2147483647 { return 0 }
+        i += 1
+    }
+    v
+}
+
 // --HANG's seconds as the pinned build reads them: blanks, a sign and the
 // leading decimal digits, saturating at the 64-bit limits, then the low 32
 // bits as a signed count. Anything else reads as 0.
@@ -359,11 +379,12 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     }
     if name == "posix" { o.format = 1; return }
     if name == "blocking-factor" {
-        if !digits(value) || number(value) <= 0 || number(value) > 4194304 {
-            usage_error(mut o, "{value}: Invalid blocking factor")
+        let v = blocking_value(value)
+        if v == 0 {
+            usage_error(mut o, "{names.quote(value.bytes())}: Invalid blocking factor")
             return
         }
-        o.blocking = number(value)
+        o.blocking = v
         return
     }
     if name == "mtime" { parse_mtime(mut o, value); return }
