@@ -2,6 +2,20 @@
 
 ## Unreleased — 0.1.0
 
+- Build the read controls as GNU tar 1.35 behaves: `-i` reads past zero
+  blocks, `--record-size` takes its digits, suffixes and errors,
+  `--occurrence` acts on the given occurrence of each name and stops reading
+  once every name has it, `-K` starts at a member, and `-s` matches the names
+  in archive order. `-B`, `-n`, `--seek`, `--no-seek` and `--restrict` are
+  accepted. A remote archive name is refused with GNU tar's text for a host
+  that does not resolve and status 128 (`docs/DIVERGENCES.md`, entry 5);
+  `--force-local` keeps such a name local. `-R` now numbers the block after a
+  header that does not decode and marks the end wherever a header was due, a
+  lone zero block before a header is reported, and an empty first name takes
+  every member, all as GNU tar does. The corpus grows to 1766 cases and the
+  truncation rows to 918, with the GNU cuts also read under `-R`, `-i`, `-B`,
+  `-n`, `--no-seek`, `-b1` and `--warning`.
+
 - Build the listing controls as GNU tar 1.35 prints them: the ten
   `--quoting-style` values with `--quote-chars` and `--no-quote-chars`
   (messages about a file also quote a colon), listings and the `--mtime` note
