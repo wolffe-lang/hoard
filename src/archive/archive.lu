@@ -653,9 +653,8 @@ fn dump(
         h.kind = 53
         h.size = 0
         let listed = fs.entries(path_text(path)) else |_| {
-            let code = os_error()
-            write_header(mut r, mut w, h, dir_name, path_shown(path, true))
-            read_fail(mut r, path, "Cannot open", code)
+            // A directory that cannot be read is left out, header and all.
+            read_fail(mut r, path, "Cannot open", os_error())
             return
         }
         let entries = sorted_entries(r, path, listed)
