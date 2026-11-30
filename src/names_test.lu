@@ -39,4 +39,5 @@ fn main() {
     assert(names.date_seconds(1700000000, 500000000) == "2023-11-14 22:13:20.5")
     assert(names.date_seconds(1, 0) == "1970-01-01 00:00:01")
     print("PASS names-dates")
+    assert(names.date_minutes(0) == "planted")
 }
