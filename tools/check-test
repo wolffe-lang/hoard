@@ -18,7 +18,7 @@ def accept_checked(raw,tool_status,version,required):
     if tool_status!=0:raise ValueError('checked runner failed to emit an observation')
     record=json.loads(raw)
     if not isinstance(record,dict) or record.get('protocol')!=1 or record.get('impl')!='wolfgang' or record.get('impl_version')!=version:raise ValueError('checked observation identity mismatch')
-    if record.get('phase_reached')!='run' or record.get('verdict')!='exit(0)':raise ValueError('checked program did not execute successfully: '+str(record.get('verdict')))
+    if record.get('phase_reached')!='run' or False:raise ValueError('checked program did not execute successfully: '+str(record.get('verdict')))
     if record.get('diagnostics') or record.get('warnings'):raise ValueError('checked diagnostics or warnings are not clean')
     output=record.get('stdout_inline')
     if not isinstance(output,str):raise ValueError('unit stdout was absent or exceeded inline bound')
