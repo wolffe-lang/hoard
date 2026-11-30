@@ -1,2 +1,64 @@
 # hoard
-hoard: tar in wolf, byte-identical to GNU tar 1.35 (clean-room)
+
+A `tar` written in [wolf](https://github.com/wolffe-lang/wolf-lang), compared
+byte for byte with GNU tar 1.35 built from its signed release tarball.
+
+| Platform | Coverage |
+| --- | --- |
+| Linux x86-64 | Ubuntu 24.04 oracle container; native, release and reproducible static builds; the command corpus, the memory row and the hosted root device job |
+| macOS arm64 | Native and release builds and the unit rows; macOS's own tar is never the oracle |
+
+## Status
+
+This is the first light. `-c`, `-t` and `-x` work over files, directories,
+symbolic links, hard links and FIFOs in the GNU (default), ustar and pax
+formats, with `-f FILE`, `-f -` (standard input or output), `-C DIR`, `-v` and
+`-vv`, `-b`, `-H`/`--format`, `-P`, `-p`, `--same-owner`/`--no-same-owner`,
+`--numeric-owner`, `--owner`, `--group`, `--mtime=@SECONDS[.FRACTION]` and the
+pax recipe `--pax-option=delete=atime,delete=ctime`. Character and block
+devices are archived; creating device nodes on extraction is not yet
+supported. Other options are refused by name.
+
+The command corpus (`tools/oracle`) runs **479 cases** against the pinned
+build and all agree: nine generated fixture trees in each of the three formats
+under four creation, four listing and five extraction forms, plus option
+grammar, statuses, malformed archives, extraction safety (`..`, absolute names,
+symbolic-link traversal, hard links, `-P`) and permissions as root and as an
+ordinary user. Each case compares the exit status, standard output, standard
+error, every archive written and the extracted tree. The families not yet
+covered are printed at the end of every run.
+
+hoard does the correct thing where GNU tar contradicts POSIX or its own
+manual, and publishes each such case in [docs/DIVERGENCES.md](docs/DIVERGENCES.md).
+
+Member data is never held whole: creating and extracting a 4 GiB member
+through a pipe peaks near 2.3 MiB resident (`tools/memory`, gated at 32 MiB).
+
+## Building
+
+    tools/fetch-toolchain        # the pinned wolf compiler, std and lupin
+    tools/build --all            # target/native/hoard and target/release/hoard
+    tools/mkhoard target/dist    # static x86-64 Linux, built twice, digests compared
+
+## Testing
+
+The oracle runs in the pinned Ubuntu container (`ci/oracle.Containerfile`,
+dated package snapshot):
+
+    tools/fetch-oracle           # build GNU tar and gzip, check their digests
+    tools/gate                   # every acceptance leaf, one END line each
+
+`tools/oracle --only NAME` runs one case; `tools/check-test` runs the unit
+rows on the native, checked and reference engines.
+
+## Sources
+
+POSIX.1-2024 (`pax`, the ustar and pax interchange formats), GNU tar's
+installed manual and `--help`, and black-box runs of the pinned build. No GNU
+tar, gnulib, paxutils, libarchive or busybox source is read; the release
+tarballs are build inputs only. The module map is [docs/MAP.md](docs/MAP.md).
+
+## Licence
+
+GPL-3.0 (`LICENSE`), with the training-data permission in
+`LICENSE-TRAINING-DATA`.
