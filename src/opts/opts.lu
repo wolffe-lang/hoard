@@ -125,6 +125,8 @@ pub struct Options {
     check_links: bool,
     /// `--sort`: directory entries as read (0), by name (1) or by inode (2).
     sort: int,
+    /// `--ignore-failed-read`: a file that cannot be read is a warning.
+    ignore_failed_read: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -226,6 +228,7 @@ fn defaults(prog: str) -> Options {
         hard_dereference: false,
         check_links: false,
         sort: 0,
+        ignore_failed_read: false,
     }
 }
 
@@ -835,6 +838,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "dereference" { o.dereference = true; return }
     if name == "hard-dereference" { o.hard_dereference = true; return }
     if name == "check-links" { o.check_links = true; return }
+    if name == "ignore-failed-read" { o.ignore_failed_read = true; return }
     if name == "sort" {
         let k = argmatch(mut o, "--sort", "none,name,inode".split(","), value)
         if k >= 0 { o.sort = k }

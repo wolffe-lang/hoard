@@ -185,7 +185,19 @@ fn fail(mut r: Run, name: List[byte], what: str, code: int) {
     r.failed = true
 }
 
-/// The host's reason a directory change failed: `set_cwd` keeps no
+/// A file to archive that cannot be read: a failure, or under
+// --ignore-failed-read a warning that --warning=no-failed-read silences.
+fn read_fail(mut r: Run, name: List[byte], what: str, code: int) {
+    if !r.o.ignore_failed_read {
+        fail(mut r, name, what, code)
+        return
+    }
+    if opts.warns(r.o, "failed-read") {
+        name_err(r, name, "Warning: {what}: {os_error_text(code)}")
+    }
+}
+
+// The host's reason a directory change failed: `set_cwd` keeps no
 /// error number, so the path is asked once more.
 fn chdir_code(path: List[byte]) -> int {
     let info = fs.stat(path_text(path)) else |_| { return os_error() }
@@ -619,7 +631,7 @@ fn dump(
             r.differ = true
             return
         }
-        fail(mut r, path, "Cannot stat", code)
+        read_fail(mut r, path, "Cannot stat", code)
         return
     }
     if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {
@@ -643,7 +655,7 @@ fn dump(
         let listed = fs.entries(path_text(path)) else |_| {
             let code = os_error()
             write_header(mut r, mut w, h, dir_name, path_shown(path, true))
-            fail(mut r, path, "Cannot open", code)
+            read_fail(mut r, path, "Cannot open", code)
             return
         }
         let entries = sorted_entries(r, path, listed)
@@ -708,7 +720,7 @@ fn dump(
         return
     }
     var src = fs.open(path_text(path)) else |_| {
-        fail(mut r, path, "Cannot open", os_error())
+        read_fail(mut r, path, "Cannot open", os_error())
         return
     }
     h.size = info.size as i64
