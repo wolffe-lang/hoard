@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from decimal import Decimal
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -73,6 +74,9 @@ def run():
                 command=['tar','--format='+format_name,'-cf','-','--numeric-owner','--owner='+str(owner),'--group='+str(group),'--mtime=@'+stamp]+operands
                 # Warm actual read/readlink/dir atimes; capture the shared immutable inputs
                 # before each observed run. No archive output is rewritten or normalized.
+                # Under relatime a read updates atime again while it is not later
+                # than ctime; wait out the clock tick the fixture's changes used.
+                time.sleep(0.02)
                 warm=subprocess.run(command,executable=str(oracle),cwd=cwd,env=env,capture_output=True)
                 if warm.returncode!=0:raise ValueError('oracle fixture failed: '+repr((case,warm.stderr)))
                 before=[(cwd/operand).lstat() for operand in operands]
