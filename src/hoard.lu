@@ -86,4 +86,5 @@ fn main() {
         process.exit(2)
         return
     }
+    if r.differ { process.exit(1); return }
 }

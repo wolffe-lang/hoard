@@ -50,6 +50,8 @@ pub struct Run {
     done: bool,
     /// The operand being archived was read under --recursion.
     walk_recurse: bool,
+    /// A file named in a directory was gone when it was read: status 1.
+    differ: bool,
     links_dev: List[int],
     links_ino: List[int],
     links_name: List[List[byte]],
@@ -128,6 +130,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         exact_dirs: [],
         done: false,
         walk_recurse: true,
+        differ: false,
         links_dev: [],
         links_ino: [],
         links_name: [],
@@ -591,9 +594,25 @@ fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
     report_prefix(mut r, prefix, true)
 }
 
-fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix: List[byte]) {
-    let info = fs.lstat(path_text(path)) else |_| {
-        fail(mut r, path, "Cannot stat", os_error())
+fn dump(
+    mut r: Run,
+    mut w: Writer,
+    path: List[byte],
+    member: List[byte],
+    prefix: List[byte],
+    top: bool,
+) {
+    // -h archives what a symbolic link points to.
+    let found = if r.o.dereference then fs.stat(path_text(path)) else fs.lstat(path_text(path))
+    let info = found else |_| {
+        let code = os_error()
+        if !top && code == 2 {
+            // Named by its directory, gone when read: the run ends with 1.
+            name_err(r, path, "File removed before we read it")
+            r.differ = true
+            return
+        }
+        fail(mut r, path, "Cannot stat", code)
         return
     }
     if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {
@@ -626,13 +645,15 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
         if !r.walk_recurse { return }
         for e in entries {
             if r.fatal { return }
-            dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix)
+            dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix, false)
         }
         return
     }
     // GNU remembers files that may be reached twice: those with more than
-    // one link, and with two or more operands every file and symlink.
-    let track = info.kind != 1 && (info.nlink > 1 || r.multi && (info.kind == 0 || info.kind == 3))
+    // one link, and with two or more operands or under -h every file and
+    // symlink.
+    let track = info.kind != 1 &&
+        (info.nlink > 1 || (r.multi || r.o.dereference) && (info.kind == 0 || info.kind == 3))
     if track {
         var i = 0
         while i < r.links_ino.len {
@@ -816,7 +837,7 @@ pub fn create(mut r: Run) {
         } else {
             let member = member_for(mut r, it.value)
             r.walk_recurse = it.recurse
-            dump(mut r, mut w, it.value, member.name, member.prefix)
+            dump(mut r, mut w, it.value, member.name, member.prefix, true)
         }
     }
     if r.fatal { return }
