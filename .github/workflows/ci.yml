@@ -1,0 +1,162 @@
+name: ci
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [trunk]
+  workflow_dispatch:
+    inputs:
+      tier:
+        type: choice
+        options: [pr, full]
+        default: full
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ contains(github.event.pull_request.labels.*.name, 'full-matrix') && 'full' || inputs.tier || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      tier: ${{ steps.plan.outputs.tier }}
+      macos: ${{ steps.plan.outputs.macos }}
+      root: ${{ steps.plan.outputs.root }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Test tier selection and verdicts
+        run: python3 -I ci/tiers-test.py
+      - name: Select real execution legs
+        id: plan
+        env:
+          REQUESTED_TIER: ${{ inputs.tier }}
+        run: python3 -I ci/tiers.py
+  linux:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .wolf-bin
+            .oracle/tar
+            .oracle/gzip
+            .oracle/identity.json
+          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
+      - name: Build the dated package snapshot
+        run: docker build --memory=6g --memory-swap=6g --cpu-period=100000 --cpu-quota=200000 -t hoard-oracle -f ci/oracle.Containerfile ci
+      - name: Stage verified compiler and signed oracles
+        run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle'
+      - name: Execute every first-light gate leaf
+        run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -e HOARD_HEAD="$(git rev-parse HEAD)" -v "$PWD:/work" -w /work hoard-oracle tools/gate
+      - name: Retain executed evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-evidence
+          if-no-files-found: warn
+          path: |
+            target/tests
+            target/header-capture.json
+            target/header-mismatch
+            target/overflow-evidence
+            target/static-dist/sums.txt
+            .oracle/identity.json
+  macos:
+    needs: plan
+    if: ${{ needs.plan.outputs.macos == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 2
+      RAYON_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .wolf-bin
+          key: hoard-macos-${{ runner.arch }}-${{ hashFiles('wolf-toolchain.toml') }}
+      - name: Stage the complete pinned toolchain
+        run: tools/fetch-toolchain
+      - name: Native and release command builds
+        run: tools/build --all
+      - name: Checked, native and reference units
+        run: tools/check-test
+      - name: Retain macOS evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-evidence
+          if-no-files-found: warn
+          path: target/tests
+  root-devices:
+    needs: plan
+    if: ${{ needs.plan.outputs.root == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .wolf-bin
+            .oracle/tar
+            .oracle/gzip
+            .oracle/identity.json
+          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
+      - name: Build the pinned root-measurement environment
+        run: docker build --memory=6g --memory-swap=6g --cpu-period=100000 --cpu-quota=200000 -t hoard-oracle -f ci/oracle.Containerfile ci
+      - name: Build the command and assert oracle identity
+        run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle; tools/build --release'
+      - name: Create an empty dedicated scratch tree
+        run: mkdir -p target/root-devices
+      - name: Oracle and hoard under sudo, null and loop nodes only
+        run: |
+          sudo docker run --rm --user 0 --network=none --read-only --cap-add=MKNOD \
+            --cpus=2 --memory=6g --memory-swap=6g \
+            -e HOARD_HEAD="$(git rev-parse HEAD)" -e SHELL=/bin/sh \
+            -e HOME=/scratch/home -e TMPDIR=/scratch/tmp \
+            -v "$PWD:/work:ro" -v "$PWD/target/root-devices:/scratch:rw" \
+            -w /scratch hoard-oracle python3 -I /work/tests/root_devices.py --scratch /scratch
+      - name: Retain root comparisons without uploading device nodes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: root-device-evidence
+          if-no-files-found: warn
+          path: target/root-devices/result.json
+  tier:
+    name: tier ${{ needs.plan.outputs.tier || 'unplanned' }}
+    needs: [plan, linux, macos, root-devices]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Require success for every selected execution leg
+        env:
+          PLANNED_TIER: ${{ needs.plan.outputs.tier }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 -I ci/tiers.py verdict
