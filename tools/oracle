@@ -227,6 +227,7 @@ def cases():
             out.append(Case('extract-C-' + p, 'read', ['tar', '-xf', '../a.tar', '-C', 'into'], source=src, prepare=make_dir('into')))
             out.append(Case('extract-select-' + p, 'read', ['tar', '-xvf', '../a.tar'] + select_of(fix), source=src))
     out += extra_cases()
+    out += grammar_cases()
     return out
 
 
@@ -361,6 +362,227 @@ def extra_cases():
                            ('numeric', ['--numeric-owner'])]:
             add(Case('perm-%s-%s' % (who, name), 'read', ['tar', '-xvf', '../a.tar'] + argv, archive_bytes=perm,
                      user=user, umask=0o027))
+    return out
+
+
+# ---------------------------------------------------------------- grammar
+
+# Every long spelling the pinned build accepts, argp's two hidden ones
+# included, in alphabetical order: the input set for the prefix rows. The
+# order of the oracle's messages is what those rows check.
+GNU_LONG = (
+    'absolute-names acls add-file after-date anchored append atime-preserve auto-compress backup block-number '
+    'blocking-factor bzip2 catenate check-device check-links checkpoint checkpoint-action clamp-mtime compare '
+    'compress concatenate confirmation create delay-directory-restore delete dereference diff directory exclude '
+    'exclude-backups exclude-caches exclude-caches-all exclude-caches-under exclude-from exclude-ignore '
+    'exclude-ignore-recursive exclude-tag exclude-tag-all exclude-tag-under exclude-vcs exclude-vcs-ignores extract '
+    'file files-from force-local format full-time get group group-map gunzip gzip hard-dereference help '
+    'hole-detection ignore-case ignore-command-error ignore-failed-read ignore-zeros incremental index-file '
+    'info-script interactive keep-directory-symlink keep-newer-files keep-old-files label level list '
+    'listed-incremental lzip lzma lzop mode mtime multi-volume new-volume-script newer newer-mtime no-acls '
+    'no-anchored no-auto-compress no-check-device no-delay-directory-restore no-ignore-case no-ignore-command-error '
+    'no-null no-overwrite-dir no-quote-chars no-recursion no-same-owner no-same-permissions no-seek no-selinux '
+    'no-unquote no-verbatim-files-from no-wildcards no-wildcards-match-slash no-xattrs null numeric-owner '
+    'occurrence old-archive one-file-system one-top-level overwrite overwrite-dir owner owner-map pax-option '
+    'portability posix preserve-order preserve-permissions program-name quote-chars quoting-style '
+    'read-full-records record-size recursion recursive-unlink remove-files restrict rmt-command rsh-command '
+    'same-order same-owner same-permissions seek selinux show-defaults show-omitted-dirs '
+    'show-snapshot-field-ranges show-stored-names show-transformed-names skip-old-files sort sparse '
+    'sparse-version starting-file strip-components suffix tape-length test-label to-command to-stdout totals '
+    'touch transform uncompress ungzip unlink-first unquote update usage use-compress-program utc '
+    'verbatim-files-from verbose verify version volno-file warning wildcards wildcards-match-slash xattrs '
+    'xattrs-exclude xattrs-include xform xz zstd HANG').split()
+# The long options this version builds, for their unique-prefix rows (help,
+# usage and version print hoard's own text and have no such row).
+BUILT_LONG = ('absolute-names blocking-factor create directory extract format get no-same-owner '
+              'no-same-permissions numeric-owner posix preserve-permissions same-owner same-permissions '
+              'verbose program-name').split()
+
+
+def ambiguous_prefixes():
+    out = set()
+    for n in GNU_LONG:
+        for k in range(1, len(n)):
+            p = n[:k]
+            if p not in GNU_LONG and sum(1 for m in GNU_LONG if m.startswith(p)) >= 2:
+                out.add(p)
+    return sorted(out)
+
+
+def unique_prefix(name):
+    for k in range(1, len(name)):
+        if sum(1 for m in GNU_LONG if m.startswith(name[:k])) == 1:
+            return name[:k]
+    return name
+
+
+def grammar_cases():
+    out = []
+
+    def case(name, argv, env=None, timeout=120, outputs=('../out.tar', '../tape.tar', 'a', 'b', '--')):
+        out.append(Case('grammar-' + name, 'create', ['tar'] + argv, 'files', outputs=outputs, env=env,
+                        timeout=timeout, prepare=prepare_style))
+    # Ambiguous prefixes, with and without a value: the possibilities are
+    # listed in the oracle's table order.
+    for p in ambiguous_prefixes():
+        case('ambiguous-' + p, ['--' + p])
+    for p in ('fil=x', 'lis=x', 'ex=x', 'no-=x'):
+        case('ambiguous-' + p.replace('=', '-eq-'), ['--' + p])
+    for n in BUILT_LONG:
+        case('unique-' + unique_prefix(n), ['--' + unique_prefix(n), '--bad-to-stop'])
+    # argp's hidden options: --program-name renames the program in messages,
+    # --HANG[=SECS] sleeps while the options are read. No row sleeps without
+    # a limit: the default (an hour) is held only by a short time limit.
+    for name, argv in [
+        ('pn-try-line', ['--program-name=foo', '--bad']), ('pn-cowardly', ['--program-name=foo', '-c']),
+        ('pn-after', ['--bad', '--program-name=foo']), ('pn-runtime', ['--program-name=foo', '-cf', '-', 'missing', 'one']),
+        ('pn-blocking', ['--program-name=foo', '-b', 'x', '-cf', '-', 'one']), ('pn-density', ['--program-name=foo', '-0']),
+        ('pn-eight', ['--program-name=foo', '-8']), ('pn-two-f', ['--program-name=foo', '-cf', '-', '-f', '-', 'one']),
+        ('pn-two-ops', ['--program-name=foo', '-ct']), ('pn-format', ['--program-name=foo', '--format=bogus', '-cf', '-', 'one']),
+        ('pn-path-bad', ['--program-name=a/b/foo', '--bad']), ('pn-path-c', ['--program-name=a/b/foo', '-c']),
+        ('pn-path-density', ['--program-name=a/b/foo', '-0']), ('pn-path-eight', ['--program-name=a/b/foo', '-8']),
+        ('pn-path-two-f', ['--program-name=a/b/foo', '-f', 'a', '-f', 'b']),
+        ('pn-empty-bad', ['--program-name=', '--bad']), ('pn-empty-c', ['--program-name=', '-c']),
+        ('pn-twice', ['--program-name=foo', '--program-name=bar', '-c']),
+        ('pn-old', ['cf', '-', '--program-name=foo', 'missing']), ('pn-missing', ['--program-name']),
+        ('pn-verbose', ['--program-name=foo', '-cvvf', '-', 'one']),
+        ('pn-mtime-note', ['--program-name=foo', '-cvf', '-', '--mtime=@1', 'one']),
+        ('pn-unknown-short', ['--program-name=foo', '-Q']), ('pn-ambiguous', ['--program-name=foo', '--a']),
+        ('pn-requires', ['--program-name=foo', '-cf']), ('pn-requires-long', ['--program-name=foo', '--file']),
+        ('pn-no-op', ['--program-name=foo', '-f', '-']), ('pn-doesnt-allow', ['--program-name=foo', '--create=x']),
+        ('pn-old-takes-it', ['xf', '--program-name=foo']), ('pn-then-old-word', ['--program-name=foo', 'xf']),
+        ('pn-after-error', ['-b', 'x', '--program-name=foo']), ('pn-separate', ['--program-name', 'foo', '-c']),
+        ('pn-prefix', ['--prog=foo', '-c']), ('pn-takes-next', ['--program-name', '-tf', '-']),
+        ('pn-prefix-takes-next', ['--progra', '-tf', '-']), ('pn-dashdash', ['--program-name=foo', '-cf', '-', '--', '--bad']),
+        ('hang-zero', ['--HANG=0', '-cf', '-', 'one']), ('hang-word', ['--HANG=x', '-c']), ('hang-negative', ['--HANG=-1', '-c']),
+        ('hang-empty', ['--HANG=', '-c']), ('hang-2-32', ['--HANG=4294967296', '-c']), ('hang-2-31', ['--HANG=2147483648', '-c']),
+        ('hang-hex', ['--HANG=0x10', '-c']), ('hang-huge', ['--HANG=99999999999999999999', '-c']),
+        ('hang-one', ['--HANG=1', '-c']), ('hang-fraction', ['--HANG=1.5', '-c']), ('hang-prefix', ['--HA=1', '-c']),
+        ('hang-then-bad', ['--HANG=1', '--bad']), ('bad-then-hang', ['--bad', '--HANG']),
+    ]:
+        case(name, argv)
+    for name, argv in [('hang-default', ['--HANG', '-c']), ('hang-shortest', ['--H', '-tf', '-']),
+                       ('hang-separate-value', ['--HANG', '0', '-c']), ('hang-two', ['--HANG=2', '-c'])]:
+        case(name, argv, timeout=1.5)
+    # Old-style first words and short clusters: a dash ends the options, a
+    # digit is a density option this tar refuses, 8 and 9 are argp's own.
+    for name, argv in [
+        ('old-dash-f', ['c-f', '-', 'one']), ('old-digit', ['c0f', '-', 'one']), ('old-number', ['1']),
+        ('old-nine', ['c9f', '-', 'one']), ('old-eight', ['c8f', '-', 'one']), ('old-dash-end', ['c-', 'one']),
+        ('old-digit-after-f', ['cf0', '-', 'one']), ('old-dash-v', ['c-v', 'one']), ('old-dash-dash', ['c--', 'one']),
+        ('old-after-dashdash', ['--', 'cf', '-', 'one']), ('old-equals', ['c=f', '-', 'one']), ('old-space', ['c f', '-', 'one']),
+        ('old-H-then-digit', ['cH7', 'ustar']), ('old-f-first', ['fc', '-', 'one']), ('old-vv', ['cvvf', '-', 'one']),
+        ('old-then-long', ['cf', '-', '--format=ustar', 'one']), ('old-then-short', ['cf', '-', '-v', 'one']),
+        ('old-arg-dash', ['cf', '--format=ustar', 'one']), ('old-H', ['cHf', 'ustar', '-', 'one']),
+        ('old-C', ['cCf', 'sub', '-', 'x']), ('old-b-f', ['cbf', '2', '-', 'one']), ('old-unknown', ['cQf', '-', 'one']),
+        ('short-dash-in-cluster', ['-c-f', '-', 'one']), ('short-digit-cluster', ['-c0f', '-', 'one']),
+        ('short-six-later', ['cf', '-', '-6', 'one']), ('short-eight-late', ['-cf', '-', 'one', '-8']),
+        ('short-nine', ['-9', '-cf', '-', 'one']), ('short-seven-l', ['-7l']), ('short-three-x', ['-3x']),
+        ('short-zero-after-c', ['-c', '-0']), ('density-0', ['-0', '-cf', '-', 'one']), ('density-7', ['-7', '-cf', '-', 'one']),
+        ('density-8', ['-8', '-cf', '-', 'one']), ('density-1l', ['-1l', '-cf', '-', 'one']),
+        ('density-0h', ['-0h', '-cf', '-', 'one']), ('density-0m', ['-0m', '-cf', '-', 'one']),
+    ]:
+        case(name, argv)
+    # A second archive, and the blocking factor's forms and range.
+    for name, argv in [
+        ('two-f', ['-cf', '../a1.tar', '-f', '../a2.tar', 'one']), ('two-f-same', ['-cf', '-', '-f', '-', 'one']),
+        ('two-f-long', ['--file=-', '--file=-', '-c', 'one']), ('two-f-then-bad', ['-cf', '-', '-f', '-', '--bad']),
+        ('two-f-bad-between', ['-cf', '-', '--bad', '-f', '-']), ('two-f-old', ['cf', '-', '-f', '-', 'one']),
+        ('two-f-no-op', ['-f', 'a', '-f', 'b']), ('two-f-then-blocking', ['-f', 'a', '-f', 'b', '-b', 'x']),
+        ('blocking-then-two-f', ['-b', 'x', '-f', 'a', '-f', 'b']), ('f-takes-cluster', ['-cff', 'a', 'b']),
+        ('ops-then-two-f', ['-ct', '-f', 'a', '-f', 'b']), ('two-f-then-ops', ['-f', 'a', '-f', 'b', '-ct']),
+        ('bf-plus', ['--blocking-factor=+2', '-cf', '-', 'one']), ('bf-space', ['--blocking-factor= 2', '-cf', '-', 'one']),
+        ('bf-plus-short', ['-b', '+2', '-cf', '-', 'one']), ('bf-two-spaces', ['-b', '  2', '-cf', '-', 'one']),
+        ('bf-tab', ['-b', '\t2', '-cf', '-', 'one']), ('bf-newline', ['-b', '\n2', '-cf', '-', 'one']),
+        ('bf-space-plus', ['-b', ' +2', '-cf', '-', 'one']), ('bf-plus-space', ['-b', '+ 2', '-cf', '-', 'one']),
+        ('bf-leading-zero', ['-b', '010', '-cf', '-', 'one']), ('bf-minus-zero', ['-b', '-0', '-cf', '-', 'one']),
+        ('bf-old-plus', ['cbf', '+2', '-', 'one']), ('bf-empty', ['-b', '', '-cf', '-', 'one']),
+        ('bf-plus-plus', ['-b', '++2', '-cf', '-', 'one']), ('bf-tab-after', ['-b', '2\t', '-cf', '-', 'one']),
+        ('bf-space-after', ['-b', '2 ', '-cf', '-', 'one']), ('bf-minus', ['-b', '-2', '-cf', '-', 'one']),
+        ('bf-max-accepted', ['-b', '2147483647', '-c']), ('bf-above-old-max', ['-b', '4194305', '-c']),
+        ('bf-2-31', ['-b', '2147483648', '-c']), ('bf-2-32', ['-b', '4294967296', '-c']),
+        ('bf-2-63', ['-b', '9223372036854775808', '-c']), ('bf-20-digits', ['-b', '99999999999999999999', '-c']),
+    ]:
+        case(name, argv)
+    # Options this version does not build still get argp's own errors, and
+    # operations it does not build still conflict.
+    for name, argv in [
+        ('notyet-missing-long', ['-cf', '-', 'one', '--exclude']), ('notyet-missing-T', ['-cf', '-', '-T']),
+        ('notyet-missing-X', ['-cf', '-', '-X']), ('notyet-missing-N', ['-cf', '-', '-N']),
+        ('notyet-missing-K', ['-tf', '-', '-K']), ('notyet-no-argument', ['--null=x', '-c']),
+        ('notyet-no-argument-prefix', ['--no-unquote=x', '-tf', '-']), ('notyet-then-bad', ['--totals', '--bad']),
+        ('notyet-op-then-bad', ['--delete', '--bad']), ('notyet-then-two-ops', ['--totals', '-ct']),
+        ('notyet-arg-then-two-ops', ['-T', 'x', '-ct']), ('notyet-then-blocking', ['-z', '-b', 'x']),
+        ('notyet-op-delete-c', ['--delete', '-c']), ('notyet-op-test-label-c', ['--test-label', '-c']),
+        ('notyet-op-A-c', ['-A', '-c']), ('notyet-op-r-x', ['-rx']), ('notyet-op-delete-t', ['--delete', '-t']),
+        ('notyet-op-catenate-c', ['--catenate', '-c']), ('notyet-op-d-x', ['-d', '-x']), ('notyet-op-u-r', ['-ur']),
+        ('notyet-op-test-label-t', ['--test-label', '-t']),
+    ]:
+        case(name, argv)
+    # TAR_OPTIONS: split like a shell word list, without expansion, with C
+    # escapes; read before the command line, with its own error lines.
+    to = [
+        ('v', '-v', ['-cf', '-', 'one']), ('format', '--format=ustar', ['-cf', '-', 'one']),
+        ('bad', '--bad', ['-cf', '-', 'one']), ('missing', '-f', ['-c', 'one']), ('operand', 'two', ['-cvf', '-', 'one']),
+        ('empty', '', ['-cf', '-', 'one']), ('old-style', 'v', ['-cf', '-', 'one']), ('op', '-t', ['-cf', '-', 'one']),
+        ('dashdash', '--', ['-cvf', '-', 'one']), ('double-quotes', '"--owner=a b:7"', ['-cvvf', '-', 'one']),
+        ('single-quotes', "'--owner=a b:7'", ['-cvvf', '-', 'one']), ('backslash-space', '--owner=a\\ b:7', ['-cvvf', '-', 'one']),
+        ('tab', '-v\t-v', ['-cf', '-', 'one']), ('newline', '-v\n--owner=5', ['-cvf', '-', 'one']),
+        ('trailing-backslash', '-v\\', ['-cf', '-', 'one']), ('dollar', '--owner=$HOME:5', ['-cvvf', '-', 'one']),
+        ('dollar-brace', '--owner=${X}y:5', ['-cvvf', '-', 'one']), ('glob', '--owner=o*:5', ['-cvvf', '-', 'one']),
+        ('tilde', '--owner=~:5', ['-cvvf', '-', 'one']), ('backtick', '--owner=`x`:5', ['-cvvf', '-', 'one']),
+        ('old-argv', '-v', ['cf', '-', 'one']), ('file', '-f ../out.tar', ['-c', 'one']), ('f-and-f', '-f -', ['-cf', '-', 'one']),
+        ('dashdash-v', '-- -v', ['-cf', '-', 'one']), ('unclosed-double', '"-v', ['-cf', '-', 'one']),
+        ('unclosed-single', "'-v", ['-cf', '-', 'one']), ('spaces', '   ', ['-cf', '-', 'one']),
+        ('lead-trail', '  -v  ', ['-cf', '-', 'one']), ('program-name', '--program-name=foo', ['-c']),
+        ('pn-then-bad', '--program-name=foo --bad', ['-c']), ('bad-then-argv-pn', '--bad', ['--program-name=foo', '-c']),
+        ('ambiguous', '--a', ['-c']), ('two-errors', '--bad --worse', ['-c']), ('density', '-0', ['-c']),
+        ('blocking', '-b x', ['-cf', '-', 'one']), ('dq-escaped-quote', '"--owner=a\\"b:7"', ['-cvvf', '-', 'one']),
+        ('sq-backslash', "'--owner=a\\b:7'", ['-cvvf', '-', 'one']), ('empty-quotes', '"" -v', ['-cf', '-', 'one']),
+        ('dash', '-', ['-cf', '-', 'one']), ('C', '-C sub', ['-cvf', '-', 'x']), ('semicolon', '-v;-v', ['-cf', '-', 'one']),
+        ('hash', '-v #-v', ['-cf', '-', 'one']), ('eight', '-8', ['-c']), ('nine', '-9', ['-c']),
+        ('pn-operand', '--program-name=foo two', ['-c']), ('pn-density', '--program-name=foo -0', ['-c']),
+        ('pn-blocking', '--program-name=foo -b x', ['-c']), ('notyet-missing', '--exclude', ['-c']),
+        ('doesnt-allow', '--create=x', ['-c']), ('two-f', '-f a -f b', ['-c']), ('ops', '-c -t', ['-c']),
+        ('unclosed-after-pn', '--program-name=foo "-v', ['-c']), ('unclosed-then-argv-bad', '"-v', ['--bad']),
+        ('bad-then-argv-bad', '--bad', ['--worse']), ('hang', '"--HANG=0"', ['-c']), ('hang-one', '--HANG=1', ['-c']),
+        ('old-style-word', 'cf', ['-', 'one']), ('cluster-missing', '-vf', ['-c', 'one']),
+        ('f-dashdash', '-f --', ['-c', 'one']), ('escaped-quote-outside', '--owner=a\\"b:7', ['-cvvf', '-', 'one']),
+        ('dq-backslash-hex', '"--owner=a\\xb:7"', ['-cvvf', '-', 'one']), ('dq-backslash-backslash', '"--owner=a\\\\b:7"', ['-cvvf', '-', 'one']),
+        ('single-in-double', '"--owner=a\'b:7"', ['-cvvf', '-', 'one']), ('double-in-single', '\'--owner=a"b:7\'', ['-cvvf', '-', 'one']),
+        ('dq-two-spaces', '"--owner=a  b:7"', ['-cvvf', '-', 'one']), ('dq-dollar', '"--owner=$HOME:7"', ['-cvvf', '-', 'one']),
+        ('backslash-newline', '-v\\\n-v', ['-cvvf', '-', 'one']), ('dq-newline', '"--owner=a\nb:7"', ['-cvvf', '-', 'one']),
+        ('backslash-tab', '--owner=a\\\tb:7', ['-cvvf', '-', 'one']), ('carriage-return', '-v\r-v', ['-cf', '-', 'one']),
+        ('vertical-tab', '-v\x0b-v', ['-cf', '-', 'one']), ('form-feed', '-v\x0c-v', ['-cf', '-', 'one']),
+        ('unclosed-backslash', '"--owner=p\\', ['-cvvf', '-', 'one']), ('only-backslash', '\\', ['-cf', '-', 'one']),
+        ('backslash-space-word', '\\ ', ['-cf', '-', 'one']),
+    ]
+    escapes = ['a', 'b', 'f', 'n', 'r', 't', 'v', '\\\\', '"', "'", '?', '0', '1', '12', '123', '1234', '400', '8', 'x41',
+               'x4', 'x414', 'xg', 'X41', 'q', 'e', 'E', 'u0041', ' ', '$', '`', '#', 'x', '9', '07', '0x']
+    for i, e in enumerate(escapes):
+        to.append(('escape-%02d' % i, '--owner=p\\%sq:7' % e, ['-cvvf', '-', 'one']))
+        if i % 4 == 0:
+            to.append(('escape-dq-%02d' % i, '"--owner=p\\%sq:7"' % e, ['-cvvf', '-', 'one']))
+        if i % 7 == 0 and e != "'":
+            to.append(('escape-sq-%02d' % i, "'--owner=p\\%sq:7'" % e, ['-cvvf', '-', 'one']))
+    for name, value, argv in to:
+        case('tar-options-' + name, argv, env={'TAR_OPTIONS': value})
+    # TAPE names the archive when -f does not.
+    for name, env, argv in [
+        ('create', {'TAPE': '../tape.tar'}, ['-c', 'one']), ('dash', {'TAPE': '-'}, ['-c', 'one']),
+        ('and-f', {'TAPE': '../tape.tar'}, ['-cf', '-', 'one']), ('empty', {'TAPE': ''}, ['-c', 'one']),
+        ('old', {'TAPE': '../tape.tar'}, ['c', 'one']), ('with-options', {'TAPE': '../tape.tar', 'TAR_OPTIONS': '-v'}, ['-c', 'one']),
+        ('directory', {'TAPE': 'sub'}, ['-c', 'one']), ('slash', {'TAPE': '../t/'}, ['-c', 'one']),
+        ('options-f', {'TAPE': '../tape.tar', 'TAR_OPTIONS': '-f -'}, ['-c', 'one']),
+    ]:
+        case('tape-' + name, argv, env=env)
+    small = raw_archive([(b'one', b'0', b'', b'1'), (b'two', b'0', b'', b'22')])
+    for name, env, argv, stdin in [
+        ('tape-list', {'TAPE': '../a.tar'}, ['-t'], None), ('tape-extract', {'TAPE': '../a.tar'}, ['-xv'], None),
+        ('tape-stdin', {'TAPE': '-'}, ['-t'], 'archive'), ('tape-missing', {'TAPE': 'nosuch.tar'}, ['-t'], None),
+        ('two-f-list', {}, ['-tf', '../a.tar', '-f', '../a.tar'], None),
+    ]:
+        out.append(Case('grammar-' + name, 'read', ['tar'] + argv, archive_bytes=small, stdin=stdin, env=env))
     return out
 
 
