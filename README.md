@@ -15,16 +15,18 @@ symbolic links, hard links and FIFOs in the GNU (default), ustar and pax
 formats, with `-f FILE`, `-f -` (standard input or output), `-C DIR`, `-v` and
 `-vv`, `-b`, `-H`/`--format`, `-P`, `-p`, `--same-owner`/`--no-same-owner`,
 `--numeric-owner`, `--owner`, `--group`, `--mtime=@SECONDS[.FRACTION]` and the
-pax recipe `--pax-option=delete=atime,delete=ctime`. Character and block
-devices are archived; creating device nodes on extraction is not yet
-supported. Other options are refused by name.
+pax recipe `--pax-option=delete=atime,delete=ctime`, with `TAR_OPTIONS` and
+`TAPE` read as GNU tar reads them. Character and block devices are archived;
+creating device nodes on extraction is not yet supported. Other options are
+refused by name.
 
-The command corpus (`tools/oracle`) runs **479 cases** against the pinned
+The command corpus (`tools/oracle`) runs **963 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
-under four creation, four listing and five extraction forms, plus option
-grammar, statuses, malformed archives, extraction safety (`..`, absolute names,
-symbolic-link traversal, hard links, `-P`) and permissions as root and as an
-ordinary user. Each case compares the exit status, standard output, standard
+under four creation, four listing and five extraction forms, plus the option
+grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
+argp's hidden options), statuses, malformed archives, extraction safety (`..`,
+absolute names, symbolic-link traversal, hard links, `-P`) and permissions as
+root and as an ordinary user. Each case compares the exit status, standard output, standard
 error, every archive written and the extracted tree. The families not yet
 covered are printed at the end of every run.
 
