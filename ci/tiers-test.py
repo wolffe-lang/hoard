@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every pull request selects real Linux work; full adds macOS and root devices."""
+"""Every pull request selects real Linux work and the root device leg; full adds macOS."""
 import importlib.util
 import pathlib
 import unittest
@@ -43,8 +43,17 @@ class Tiers(unittest.TestCase):
     def test_full_requires_root_and_macos(self):
         with self.assertRaises(ValueError):self.module.verdict('full',{'linux':{'result':'success'},'macos':{'result':'success'},'root-devices':{'result':'skipped'}})
 
-    def test_pr_allows_only_unselected_legs_to_skip(self):
-        self.module.verdict('pr',{'linux':{'result':'success'},'macos':{'result':'skipped'},'root-devices':{'result':'skipped'}})
+    def test_pr_allows_only_macos_to_skip(self):
+        self.module.verdict('pr',{'linux':{'result':'success'},'macos':{'result':'skipped'},'root-devices':{'result':'success'}})
+
+    def test_pr_requires_root_devices(self):
+        with self.assertRaises(ValueError):self.module.verdict('pr',{'linux':{'result':'success'},'macos':{'result':'skipped'},'root-devices':{'result':'skipped'}})
+
+    def test_pr_plans_root_devices(self):
+        self.assertEqual(self.module.legs('pr'),{'tier':'pr','linux':'true','macos':'false','root':'true'})
+
+    def test_full_plans_every_leg(self):
+        self.assertEqual(self.module.legs('full'),{'tier':'full','linux':'true','macos':'true','root':'true'})
 
 if __name__=='__main__':
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tiers))
