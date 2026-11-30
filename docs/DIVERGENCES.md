@@ -155,6 +155,36 @@ pins the oracle's abort for six forms; `hoard-tar-options-inner-quote-FORM`
 requires hoard's run of each form to equal the oracle's run of the same word
 without its inner quotes.
 
+## 5. A remote archive name
+
+Command: `-f` or `TAPE` naming `HOST:FILE` or `USER@HOST:FILE`, with the colon
+before any slash and no newline in the name, without `--force-local`; for
+example `-tf backup.invalid:/x`.
+
+**Oracle.** It resolves the host. When the host does not resolve it prints
+
+    tar: Cannot connect to HOST: resolve failed
+
+with status 128 and nothing else (after creating an `--index-file`, and
+after the `--mtime` note under `-v`). When the host resolves, it starts a
+remote shell to reach an `rmt` program there, and what follows depends on the
+network, the remote shell and the remote host.
+
+**hoard.** It has no remote transport. Every such name ends with the
+oracle's text for a host that does not resolve, the host as the oracle
+takes it (after the first `@`), and status 128.
+
+**Why.** Reaching another host through a remote shell is outside what hoard
+builds. Refusing in the oracle's words, with its status, keeps scripts that
+test for the failure working, and never writes a local file named like a
+host.
+
+**Rows.** `tools/oracle`: the `read-rem-*` rows hold both programs to the
+same bytes for hosts that do not resolve, including empty hosts, users, a
+second colon and the names that stay local (a slash before the colon, a
+leading colon, a newline anywhere, `--force-local`). A host that resolves is
+not rowed: the oracle's behaviour then depends on the machine it runs on.
+
 ## Own text
 
 `--help` and `--version` print hoard's own text, since hoard is not GNU tar.
