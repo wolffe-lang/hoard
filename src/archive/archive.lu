@@ -673,6 +673,7 @@ fn dump(
             read_fail(mut r, path, "Cannot open", os_error())
             return
         }
+        restore_atime(r, path, info)
         let entries = sorted_entries(r, path, listed)
         if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
         // Under --no-recursion the directory is still read, as the pinned
@@ -754,6 +755,7 @@ fn dump(
     }
     let got = copy_in(mut r, mut w, mut src, info.size)
     fs.close(take src) else |_| {}
+    if info.size > 0 { restore_atime(r, path, info) }
     if track { remember(mut r, info, member, prefix) }
     if got < info.size {
         let short = info.size - got
@@ -930,6 +932,13 @@ fn missing_links(r: Run) {
         }
         i += 1
     }
+}
+
+// --atime-preserve: put back the access time a read moved, as the pinned
+// build's replace method does (the change time moves instead).
+fn restore_atime(r: Run, path: List[byte], info: fs.Info) {
+    if !r.o.atime_preserve { return }
+    fs.set_times(path_text(path), fs.time(info.atime_s, info.atime_ns), fs.time_keep()) else |_| {}
 }
 
 // Whether the archive just opened is /dev/null itself.

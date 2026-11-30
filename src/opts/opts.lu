@@ -127,6 +127,8 @@ pub struct Options {
     sort: int,
     /// `--ignore-failed-read`: a file that cannot be read is a warning.
     ignore_failed_read: bool,
+    /// `--atime-preserve[=replace]`: put access times back after reading.
+    atime_preserve: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -229,6 +231,7 @@ fn defaults(prog: str) -> Options {
         check_links: false,
         sort: 0,
         ignore_failed_read: false,
+        atime_preserve: false,
     }
 }
 
@@ -839,6 +842,18 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "hard-dereference" { o.hard_dereference = true; return }
     if name == "check-links" { o.check_links = true; return }
     if name == "ignore-failed-read" { o.ignore_failed_read = true; return }
+    if name == "atime-preserve" {
+        let k = if has_value {
+            argmatch(mut o, "--atime-preserve", "replace,system".split(","), value)
+        } else {
+            0
+        }
+        if k == 0 { o.atime_preserve = true }
+        // The system method opens files without moving their access
+        // times, which the standard library's open cannot ask for.
+        if k == 1 { not_yet(mut o, "--atime-preserve={value}") }
+        return
+    }
     if name == "sort" {
         let k = argmatch(mut o, "--sort", "none,name,inode".split(","), value)
         if k >= 0 { o.sort = k }

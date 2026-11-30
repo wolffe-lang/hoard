@@ -42,6 +42,7 @@ NOT_YET = [
     ('patterns', '-X/--exclude and its families, wildcards and anchoring'),
     ('name-lists', '-T, --null and --verbatim-files-from'),
     ('pax-option', '--pax-option keywords beyond the time recipe'),
+    ('atime-system', '--atime-preserve=system: reading a file without moving its access time needs an open flag the standard library does not take'),
     ('record-allocation', 'a blocking factor up to 2147483647 is accepted as the oracle accepts it; a record too large to allocate makes the oracle print memory exhausted and exit 2, while the runtime ends the process, so that path cannot be matched yet'),
     ('mutation', '-r/-u/-A/--delete/-d'),
     ('non-utf8-paths', 'file names that are not UTF-8 on the command line or in the file system'),
