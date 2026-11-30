@@ -2,6 +2,15 @@
 
 ## Unreleased — 0.1.0
 
+- Build the listing controls as GNU tar 1.35 prints them: the ten
+  `--quoting-style` values with `--quote-chars` and `--no-quote-chars`
+  (messages about a file also quote a colon), listings and the `--mtime` note
+  in local time through `TZ` with `--utc` and `--full-time`, `-R`, `--totals`,
+  `--index-file`, `--show-omitted-dirs`, `--show-stored-names` and
+  `--warning`. Unknown pax keywords are reported, and extraction reports
+  member times in the future or before the epoch. `--show-defaults` prints
+  hoard's own defaults. The corpus grows to 1251 cases; rows that read the
+  wall clock run on a frozen clock and are not measured on the static binary.
 - Read the command line as GNU tar 1.35 reads it: long options resolve and
   list their possibilities in its own table order, every option's argument
   is checked before anything not yet built is refused, operations not yet
