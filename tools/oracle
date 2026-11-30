@@ -178,7 +178,8 @@ def fixture(name, w):
 
 class Case:
     def __init__(self, name, kind, argv, fixture=None, source=None, stdin=None, outputs=(),
-                 user=0, umask=0o022, prepare=None, archive_bytes=None, env=None, timeout=120, clock=None):
+                 user=0, umask=0o022, prepare=None, archive_bytes=None, env=None, timeout=120, clock=None,
+                 xdev=False):
         self.name, self.kind, self.argv, self.fixture = name, kind, argv, fixture
         self.source, self.stdin, self.outputs, self.user = source, stdin, outputs, user
         self.umask, self.prepare, self.archive_bytes = umask, prepare, archive_bytes
@@ -188,6 +189,9 @@ class Case:
         # A frozen wall clock (seconds, nanoseconds) for both sides, through
         # tests/fixedclock.c preloaded; a static binary cannot be reached.
         self.clock = clock
+        # The row reads /xdev, where /xdev and /xdev/inner are mounts of
+        # their own (see xdev_state).
+        self.xdev = xdev
 
 
 RECIPE = ['--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
@@ -1367,6 +1371,26 @@ def describe(a, b):
     return lines
 
 
+XDEV = pathlib.Path('/xdev')
+
+
+def xdev_state():
+    """'ok' when /xdev and /xdev/inner are mount points on two devices of
+    their own, distinct from the tree's; 'absent' when either is missing;
+    otherwise what is wrong. The container gets them from the engine's
+    tmpfs option (`--tmpfs /xdev --tmpfs /xdev/inner`), never from a mount
+    made inside it."""
+    try:
+        outer, inner, tree = os.stat(XDEV), os.stat(XDEV / 'inner'), os.stat(ROOT)
+    except FileNotFoundError:
+        return 'absent'
+    if not (os.path.ismount(XDEV) and os.path.ismount(XDEV / 'inner')):
+        return '/xdev or /xdev/inner is not a mount point'
+    if len({outer.st_dev, inner.st_dev, tree.st_dev}) != 3:
+        return '/xdev, /xdev/inner and the tree are not three distinct devices'
+    return 'ok'
+
+
 def check_identity():
     pin = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())['tar']
     oracle = ROOT / '.oracle/tar'
@@ -1407,10 +1431,24 @@ def main():
     record = []
     unmeasured = []
     reachable = dynamic(args.bin)
+    # Preflight: the --one-file-system rows need two mounts of their own.
+    # Where the job promises them (HOARD_REQUIRE_XDEV), their absence is red.
+    xdev = xdev_state()
+    if xdev == 'ok':
+        print('PASS xdev-mounts: /xdev and /xdev/inner are distinct devices', flush=True)
+    elif xdev == 'absent' and not os.environ.get('HOARD_REQUIRE_XDEV'):
+        print('NOT-MEASURED xdev-mounts: /xdev and /xdev/inner are not mounted here', flush=True)
+    else:
+        print('FAIL xdev-mounts: %s' % ('the job requires /xdev and /xdev/inner' if xdev == 'absent' else xdev), flush=True)
+        failures.append('xdev-mounts')
     for case in selected:
         if case.clock is not None and not reachable:
             unmeasured.append(case.name)
             print('NOT-MEASURED %s: the frozen clock cannot reach a static binary' % case.name, flush=True)
+            continue
+        if case.xdev and xdev != 'ok':
+            unmeasured.append(case.name)
+            print('NOT-MEASURED %s: /xdev and /xdev/inner are not two mounts here' % case.name, flush=True)
             continue
         try:
             res = harness.one(case)
@@ -1434,9 +1472,9 @@ def main():
     for family, why in NOT_YET:
         print('NOT-YET %s: %s' % (family, why))
     total = len(selected) - len(unmeasured)
-    agree = total - len(failures)
+    agree = total - len([f for f in failures if f != 'xdev-mounts'])
     if unmeasured:
-        print('NOT-MEASURED %d rows that read the frozen clock' % len(unmeasured))
+        print('NOT-MEASURED %d rows that read the frozen clock or /xdev' % len(unmeasured))
     if failures:
         print('FAIL oracle %d/%d agree; disagreeing: %s' % (agree, total, ' '.join(failures)))
         return 1

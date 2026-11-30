@@ -73,7 +73,10 @@ jobs:
       - name: Stage verified compiler and signed oracles
         run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle'
       - name: Execute every first-light gate leaf
-        run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -e HOARD_HEAD="$(git rev-parse HEAD)" -v "$PWD:/work" -w /work hoard-oracle tools/gate
+        # /xdev and /xdev/inner are two tmpfs mounts from the engine itself, so
+        # the --one-file-system rows have a second and third file system to
+        # stop at; HOARD_REQUIRE_XDEV turns their absence into a red row.
+        run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g --tmpfs /xdev:rw,size=8m --tmpfs /xdev/inner:rw,size=8m -e HOARD_REQUIRE_XDEV=1 -e HOARD_HEAD="$(git rev-parse HEAD)" -v "$PWD:/work" -w /work hoard-oracle tools/gate
       - name: Retain executed evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
