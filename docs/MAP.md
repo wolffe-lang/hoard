@@ -7,12 +7,16 @@ missing option argument.
 
 `argv → opts → archive.create | archive.list | archive.extract → status`
 
-- `src/opts/`: the command-line grammar. The old-style first word (`cvf`)
-  takes the arguments of its letters from the following words in letter
-  order; short clusters (`-cvf FILE`), long options with `=` or a separate
-  argument, and unique prefixes of every long spelling the pinned build
-  accepts. Operands and `-C` keep their order in one item list. Options this
-  version does not implement are refused by name, never guessed.
+- `src/opts/`: the command-line grammar, over one table of every long
+  option in the pinned build's own order with its argument kind. The
+  old-style first word (`cvf`) expands letter by letter, taking the
+  arguments of its letters from the following words in letter order; short
+  clusters (`-cvf FILE`), long options with `=` or a separate argument, and
+  unique prefixes. `TAR_OPTIONS` is split like a shell word list without
+  expansion (C escapes, no globbing) and read first; `TAPE` names the
+  default archive. Operands and `-C` keep their order in one item list.
+  Options this version does not implement are refused by name, never
+  guessed, once the whole command line has been read.
 - `src/archive/`: the streaming engine.
   - `Writer` holds one record (`-b` × 512 bytes) and writes only whole
     records, so a fatal error leaves no partial record behind. File data is
