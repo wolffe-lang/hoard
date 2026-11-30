@@ -323,15 +323,13 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
             0
         }
         if n > 0 {
-            if w.fill == 0 && n % w.record == 0 {
-                fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
-            } else {
-                put(mut w, r.scratch)
-            }
+            names.add_bytes(mut r.block, r.scratch)
             left -= n
             got += n
         }
     }
+    put(mut w, r.block)
+    (mut r.block).reset()
     if left > 0 { put_zeros(mut w, left) }
     put_zeros(mut w, (512 - size % 512) % 512)
     got
