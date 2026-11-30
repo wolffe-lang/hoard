@@ -36,7 +36,6 @@ def step(name,command,env,output):
     if result.stdout:sys.stdout.buffer.write(result.stdout);sys.stdout.buffer.flush()
     if result.stderr:sys.stderr.buffer.write(result.stderr);sys.stderr.buffer.flush()
     print(f'END {name} exit={result.returncode}',flush=True)
-    if result.returncode!=0:raise ValueError(name+' failed')
     return result
 
 
@@ -49,18 +48,36 @@ def main():
     wolf=ROOT/'.wolf-bin/wolf';lupin=ROOT/'.wolf-bin/lupin'
     files=sorted((ROOT/'src').glob('*_test.lu'))
     if not files:raise ValueError('no unit files discovered')
+    # Every engine runs every file even after a red one, so a broken rule
+    # shows as its own FAIL rows on each engine; the verdict comes last.
+    failures=[]
     for source in files:
         name=source.stem;binary=output/name
-        step(name+'-build',[wolf,'build','--deny-warnings',source,'-o',binary],env,output)
+        built=step(name+'-build',[wolf,'build','--deny-warnings',source,'-o',binary],env,output)
+        if built.returncode!=0:failures.append(name+'-build');continue
         native=step(name+'-native',[binary],env,output)
+        if native.returncode!=0:failures.append(name+'-native')
         checked=subprocess.run([str(wolf),'conform-run',str(source),'--checked','--deny-warnings','--json'],cwd=ROOT,env=env,capture_output=True)
         (output/(name+'-checked.json')).write_bytes(checked.stdout)
         (output/(name+'-checked.stderr')).write_bytes(checked.stderr)
-        observed=accept_checked(checked.stdout,checked.returncode,pin['wolf']['version'],REQUIRED.get(name,set()))
-        if observed!=native.stdout:raise ValueError(name+' native and checked stdout differ')
-        print('END '+name+'-checked exit=0',flush=True)
+        try:
+            observed=accept_checked(checked.stdout,checked.returncode,pin['wolf']['version'],REQUIRED.get(name,set()))
+            if observed!=native.stdout:raise ValueError(name+' native and checked stdout differ')
+            print('END '+name+'-checked exit=0',flush=True)
+        except (ValueError,json.JSONDecodeError) as error:
+            try:
+                inline=json.loads(checked.stdout).get('stdout_inline') or ''
+            except (ValueError,AttributeError):
+                inline=''
+            for line in inline.splitlines():
+                if line.startswith('FAIL '):print(line+' (checked)',flush=True)
+            print('FAIL '+name+'-checked: '+str(error),flush=True)
+            print('END '+name+'-checked exit=1',flush=True)
+            failures.append(name+'-checked');observed=native.stdout
         reference=step(name+'-lupin',[lupin,'run',source],env,output)
-        if reference.stdout!=observed:raise ValueError(name+' reference and compiler stdout differ')
+        if reference.returncode!=0:failures.append(name+'-lupin')
+        elif reference.stdout!=observed:print('FAIL '+name+' reference and compiler stdout differ');failures.append(name+'-lupin')
+    if failures:raise ValueError('red: '+' '.join(failures))
     print('PASS unit-execution '+str(len(files))+' files on native/checked/reference')
 
 if __name__=='__main__':
