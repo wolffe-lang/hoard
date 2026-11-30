@@ -654,6 +654,11 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "directory" { (mut o.items).push(Item { chdir: true, value: value.bytes() }); return }
+    if name == "add-file" {
+        // A name that may start with a dash, as an operand.
+        (mut o.items).push(Item { chdir: false, value: operand(o, value) })
+        return
+    }
     if name == "format" {
         if value == "gnu" {
             o.format = 2
