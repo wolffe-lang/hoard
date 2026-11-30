@@ -14,7 +14,8 @@ This is the first light. `-c`, `-t` and `-x` work over files, directories,
 symbolic links, hard links and FIFOs in the GNU (default), ustar and pax
 formats, with `-f FILE`, `-f -` (standard input or output), `-C DIR`, `-v` and
 `-vv`, `-b`, `-H`/`--format`, `-P`, `-p`, `--same-owner`/`--no-same-owner`,
-`--numeric-owner`, `--owner`, `--group`, `--mtime=@SECONDS[.FRACTION]` and the
+`--numeric-owner`, `--owner`, `--group`, `--mtime` with every date form GNU
+tar reads, `--newer`/`--after-date`/`-N`, `--newer-mtime`, `--clamp-mtime` and the
 pax recipe `--pax-option=delete=atime,delete=ctime`, with `TAR_OPTIONS` and
 `TAPE` read as GNU tar reads them, and the listing controls: the quoting
 styles, local time with `--utc` and `--full-time`, `-R`, `--totals`,
@@ -30,7 +31,7 @@ tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
 options, and `--atime-preserve=system`, are refused by name.
 
-The command corpus (`tools/oracle`) runs **2114 cases** against the pinned
+The command corpus (`tools/oracle`) runs **2413 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
@@ -38,7 +39,8 @@ argp's hidden options), the listing controls (quoting styles, time zones,
 block numbers, totals, warnings), the read controls (zero blocks, record
 sizes, occurrences, starting members, names in archive order, remote names),
 the create controls (links, recursion, sorting, unreadable files, modes,
-file systems, unquoting), statuses, malformed archives, extraction
+file systems, unquoting), the date grammar (every measured date string,
+file dates, `--newer`, `--clamp-mtime`), statuses, malformed archives, extraction
 safety (`..`, absolute names, symbolic-link traversal, hard links, `-P`) and
 permissions as root and as an ordinary user. Each case compares the exit
 status, standard output, standard error, every archive written and the
