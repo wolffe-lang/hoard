@@ -142,14 +142,14 @@ def cuts(src):
     xh = [m[0] for m in members(a) if m[1] == b'x'][-1]
     out += [('paxx', 'x-header-200', 'report', a[:xh + 200], FORMS),
             ('paxx', 'x-data-10', 'match', a[:xh + 522], FORMS),
-            ('paxx', 'after-x', 'pending', a[:xh + 1024], FORMS),
+            ('paxx', 'after-x', 'report', a[:xh + 1024], FORMS),
             ('paxx', 'main-after-x-100', 'report', a[:xh + 1124], FORMS)]
     for fmt, kind, payload_cls in (('gnulong', b'L', 'report'), ('paxlong', b'x', 'match')):
         a = src[fmt]
         lh = [m[0] for m in members(a) if m[1] == kind][-1]
         out += [(fmt, 'long-header-100', 'report', a[:lh + 100], FORMS),
                 (fmt, 'long-data-50', payload_cls, a[:lh + 562], FORMS),
-                (fmt, 'after-long', 'pending', a[:lh + 1024], FORMS),
+                (fmt, 'after-long', 'report', a[:lh + 1024], FORMS),
                 (fmt, 'main-after-long-20', 'report', a[:lh + 1044], FORMS)]
     a = src['dirs']
     hdr = header_of(a, 'd/big')
@@ -164,6 +164,14 @@ def cuts(src):
     out += [('glob', 'g-data-5', 'match', a[:gh + 517], FORMS + NAMED[2:4]),
             ('glob', 'g-header-100', 'match', a[:gh + 100], FORMS + NAMED[2:4]),
             ('glob', 'after-g', 'match', a[:gh + 1024], FORMS + NAMED[2:4])]
+    # Other endings right after an extension record: still the oracle's.
+    for fmt, kind in (('paxx', b'x'), ('gnulong', b'L'), ('paxlong', b'x')):
+        a = src[fmt]
+        at = [m[0] for m in members(a) if m[1] == kind][-1] + 1024
+        out += [(fmt, 'ext-two-zero', 'match', a[:at] + bytes(1024), FORMS),
+                (fmt, 'ext-one-zero', 'match', a[:at] + bytes(512), FORMS),
+                (fmt, 'ext-partial-zero', 'match', a[:at] + bytes(100), FORMS),
+                (fmt, 'ext-zero-to-record', 'match', a[:at] + bytes(10240 - at % 10240), FORMS)]
     cases = []
     for fmt, name, cls, data, forms in out:
         for how, argv in forms:
@@ -264,8 +272,6 @@ def main():
             failed.append('oracle-truncated-' + label)
         else:
             print('PASS oracle-truncated-' + label, flush=True)
-        if cls == 'pending':
-            continue
         row = ('hoard-truncated-' if cls == 'report' else 'truncated-') + label
         rows += 1
         code, out, err, tree = run(hoard, case, base)
