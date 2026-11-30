@@ -688,7 +688,6 @@ fn dump(
     // --newer: a file whose modification and change times are both before
     // the date is left out; --newer-mtime looks at the first alone.
     if r.o.newer_set &&
-        info.kind != 1 &&
         earlier(r, info.mtime_s, info.mtime_ns) &&
         (r.o.newer_mtime_only || earlier(r, info.ctime_s, info.ctime_ns)) {
         name_err(r, path, "file is unchanged; not dumped")
