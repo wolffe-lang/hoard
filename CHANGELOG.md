@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0
 
+- Run the hosted root device comparison on every pull request, in a scratch
+  tree the runner owns: on trunk's first run the runner could not create it
+  under the root-owned build tree, so no device row ran.
 - Create (`-c`), list (`-t`) and extract (`-x`) archives in the GNU, ustar and
   pax formats with `-f` (a file, or `-` for standard input and output), `-C`,
   `-v`/`-vv`, operands and the old-style first word. Archives, listings,
