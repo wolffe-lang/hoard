@@ -518,6 +518,9 @@ class Harness:
             if case.prepare:
                 case.prepare(shared / 'work')
             (shared / 'a.tar').write_bytes(b'')
+            # Under relatime a read updates atime again while it is not later
+            # than ctime: let the fixture's change-time tick pass before warming.
+            time.sleep(0.02)
             for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
                 side_dir = self.side(root, label, binary, case.user)
                 # Warm every access time with a discarded run, then measure.
