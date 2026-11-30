@@ -687,6 +687,10 @@ fn split_words(text: List[byte]) -> List[List[byte]] ! {unclosed} {
             continue
         }
         in_word = true
+        if cur.len > 0 && (c == 34 || c == 39) {
+            (mut words).push(cur)
+            cur = []
+        }
         if c == 39 {
             i += 1
             while i < text.len && text[i] != 39 as byte {
