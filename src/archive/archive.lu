@@ -773,6 +773,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
         var h = decoded
         if h.kind == 76 || h.kind == 75 {
             let payload = read_payload(mut r, mut rd, h.size as int) else |_| {
+                cut_short(mut r)
                 return eof_end(h)
             }
             var end = 0
@@ -786,6 +787,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
         }
         if h.kind == 120 || h.kind == 103 {
             let payload = read_payload(mut r, mut rd, h.size as int) else |_| {
+                cut_short(mut r)
                 return eof_end(h)
             }
             if h.kind == 120 {
