@@ -174,10 +174,13 @@ def fixture(name, w):
 
 class Case:
     def __init__(self, name, kind, argv, fixture=None, source=None, stdin=None, outputs=(),
-                 user=0, umask=0o022, prepare=None, archive_bytes=None):
+                 user=0, umask=0o022, prepare=None, archive_bytes=None, env=None, timeout=120):
         self.name, self.kind, self.argv, self.fixture = name, kind, argv, fixture
         self.source, self.stdin, self.outputs, self.user = source, stdin, outputs, user
         self.umask, self.prepare, self.archive_bytes = umask, prepare, archive_bytes
+        # Extra environment (TAPE, TAR_OPTIONS) and a hard limit on each run:
+        # a side still running at the limit is killed and reads as `timeout`.
+        self.env, self.timeout = env or {}, timeout
 
 
 RECIPE = ['--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
@@ -453,9 +456,12 @@ class Harness:
         self.hoard = hoard
         self.base = ROOT / 'target/oracle-cases'
 
-    def env(self, side_dir):
-        return dict(PATH=str(side_dir / 'bin') + ':/usr/bin:/bin', LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
-                    HOME=str(side_dir / 'home'), TMPDIR=str(side_dir / 'home'))
+    def env(self, side_dir, case=None):
+        e = dict(PATH=str(side_dir / 'bin') + ':/usr/bin:/bin', LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
+                 HOME=str(side_dir / 'home'), TMPDIR=str(side_dir / 'home'))
+        if case is not None:
+            e.update(case.env)
+        return e
 
     def side(self, root, label, binary, user):
         d = root / label
@@ -479,9 +485,9 @@ class Harness:
                 os.setgid(user)
                 os.setuid(user)
         try:
-            p = subprocess.run(argv, executable=str(side_dir / 'bin/tar'), cwd=cwd, env=self.env(side_dir),
+            p = subprocess.run(argv, executable=str(side_dir / 'bin/tar'), cwd=cwd, env=self.env(side_dir, case),
                                input=stdin_bytes if stdin_bytes is not None else b'', capture_output=True,
-                               preexec_fn=pre, timeout=120)
+                               preexec_fn=pre, timeout=case.timeout)
         except subprocess.TimeoutExpired:
             return (None, b'', b'timeout')
         return (p.returncode, p.stdout, p.stderr)
