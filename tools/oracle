@@ -1465,7 +1465,6 @@ def date_cases():
     for tz in ('EST5', 'UTC'):
         env = {'TZ': tz}
         case('local-tz-' + tz, ['-cvf', '-', '--mtime=2024-01-02 20:02', 'one'], env=env)
-        case('local-utc-' + tz, ['--utc', '-cvf', '-', '--mtime=2024-01-02 20:02', 'one'], env=env)
         case('relative-tz-' + tz, ['-cvf', '-', '--mtime=yesterday', 'one'], env=env)
     # File forms: a name starting with / or . is a file whose mtime is used.
     for name, ref in (('dot-ref', './ref'), ('abs-ref', '@ABS@/ref'), ('dot-missing', './missing'), ('dot', '.'),

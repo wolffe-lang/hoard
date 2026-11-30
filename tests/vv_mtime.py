@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""`-cvv` with `--mtime` or `--clamp-mtime` (docs/DIVERGENCES.md, entry 6).
+"""`-cvv` with `--mtime` or `--clamp-mtime`, and `--utc`, which implies the
+same long listing (docs/DIVERGENCES.md, entry 6).
 
 For each form, two rows:
 
@@ -29,6 +30,7 @@ PAX = ['--format=pax', '--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,d
 # (name, the time options, the other options and operands)
 FORMS = [
     ('mtime-at-0', ['--mtime=@0'], ['one']),
+    ('utc-listing', ['--utc', '--mtime=2024-01-02 20:02'], ['one']),
     ('mtime-pax-fraction', ['--mtime=@0.5'], PAX + ['one']),
     ('clamp-pax', ['--mtime=@1699999999.5', '--clamp-mtime'], PAX + ['old', 'mid', 'new']),
     ('clamp-at', ['--mtime=@1700000000', '--clamp-mtime'], ['old', 'mid', 'new']),
