@@ -4,7 +4,9 @@ oracle's bytes (docs/DIVERGENCES.md, entries 2 and 3).
 
 Each source archive is made here by the pinned oracle from generated files,
 cut at a named point, and read from a file and from a pipe with -t, -tv, -x
-and -xv (some sources also with member names). Every case gives:
+and -xv (some sources also with member names, the gnu ones also under the
+read controls: -R, -i, -B, -n, --no-seek, -b1 and a warning switched off).
+Every case gives:
 
 - oracle-truncated-CASE: the oracle's exit status, standard error, standard
   output and extracted tree equal the pins in tests/truncated-archive.json,
@@ -43,6 +45,12 @@ TIMES = '--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime'
 FORMS = [('file', ['-tf', '../a.tar']), ('file', ['-tvf', '../a.tar']), ('file', ['-xf', '../a.tar']),
          ('file', ['-xvf', '../a.tar']), ('pipe', ['-tf', '-']), ('pipe', ['-tvf', '-']), ('pipe', ['-xf', '-']),
          ('pipe', ['-xvf', '-'])]
+# Read controls over the gnu cuts: block numbers, zero blocks ignored, whole
+# records, seeking or not, one-block records and a warning switched off.
+CONTROLS = [('file', ['-tf', '../a.tar', '-R']), ('pipe', ['-tf', '-', '-R']), ('file', ['-tf', '../a.tar', '-i']),
+            ('pipe', ['-xf', '-', '-i']), ('file', ['-tf', '../a.tar', '-B']), ('file', ['-tf', '../a.tar', '--no-seek']),
+            ('file', ['-xf', '../a.tar', '-n']), ('file', ['-tf', '../a.tar', '-b1']), ('pipe', ['-xf', '-', '-b1']),
+            ('file', ['-tf', '../a.tar', '--warning=no-alone-zero-block'])]
 NAMED = [('file', ['-xf', '../a.tar', 'd/f']), ('pipe', ['-xf', '-', 'd/f']), ('file', ['-tf', '../a.tar', 'g']),
          ('file', ['-xf', '../a.tar', 'g']), ('file', ['-xf', '../a.tar', 'd']), ('pipe', ['-xf', '-', 'd'])]
 
@@ -128,7 +136,7 @@ def cuts(src):
                 ('no-end', 'match', a[:end]), ('one-zero', 'match', a[:end + 512]),
                 ('partial-zero', 'match', a[:end + 100]), ('zero-then-partial-zero', 'match', a[:end + 612]),
                 ('zero-then-partial-nonzero', 'match', a[:end + 512] + b'garbage')]:
-            out.append((fmt, name, cls, cut, FORMS))
+            out.append((fmt, name, cls, cut, FORMS + (CONTROLS if fmt == 'gnu' else [])))
     out.append(('gnu', 'first-zero-300', 'match', bytes(300), FORMS))
     a = src['paxx']
     xh = [m[0] for m in members(a) if m[1] == b'x'][-1]

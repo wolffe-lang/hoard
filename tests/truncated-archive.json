@@ -606,6 +606,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-edge-file-tfB": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-edge-file-tfR": [
+2,
+0,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-data-edge-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-edge-file-tfi": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-edge-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-edge-file-tfwarning=no-alone-zero-block": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-data-edge-file-tvf": [
 2,
 0,
@@ -613,6 +649,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-edge-file-xf": [
+2,
+1,
+"e3b0c44298fc1c14",
+"2c342260fbc8ef21"
+],
+"gnu-data-edge-file-xfn": [
 2,
 1,
 "e3b0c44298fc1c14",
@@ -630,6 +672,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-edge-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-data-edge-pipe-tvf": [
 2,
 2,
@@ -637,6 +685,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-edge-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"2c342260fbc8ef21"
+],
+"gnu-data-edge-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"2c342260fbc8ef21"
+],
+"gnu-data-edge-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -654,6 +714,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-last-byte-file-tfB": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-last-byte-file-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-data-last-byte-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-last-byte-file-tfi": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-last-byte-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-last-byte-file-tfwarning=no-alone-zero-block": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-data-last-byte-file-tvf": [
 2,
 2,
@@ -661,6 +757,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-last-byte-file-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-data-last-byte-file-xfn": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -678,6 +780,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-last-byte-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-data-last-byte-pipe-tvf": [
 2,
 2,
@@ -685,6 +793,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-last-byte-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-data-last-byte-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-data-last-byte-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -702,6 +822,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-mid-file-tfB": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-mid-file-tfR": [
+2,
+0,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-data-mid-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-mid-file-tfi": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-mid-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-mid-file-tfwarning=no-alone-zero-block": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-data-mid-file-tvf": [
 2,
 0,
@@ -709,6 +865,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-mid-file-xf": [
+2,
+1,
+"e3b0c44298fc1c14",
+"e79d24a17e9059e7"
+],
+"gnu-data-mid-file-xfn": [
 2,
 1,
 "e3b0c44298fc1c14",
@@ -726,6 +888,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-mid-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-data-mid-pipe-tvf": [
 2,
 2,
@@ -733,6 +901,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-mid-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e79d24a17e9059e7"
+],
+"gnu-data-mid-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e79d24a17e9059e7"
+],
+"gnu-data-mid-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -750,6 +930,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-start-file-tfB": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-start-file-tfR": [
+2,
+0,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-data-start-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-start-file-tfi": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-start-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-data-start-file-tfwarning=no-alone-zero-block": [
+2,
+0,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-data-start-file-tvf": [
 2,
 0,
@@ -757,6 +973,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-start-file-xf": [
+2,
+1,
+"e3b0c44298fc1c14",
+"d6b641ba34c01047"
+],
+"gnu-data-start-file-xfn": [
 2,
 1,
 "e3b0c44298fc1c14",
@@ -774,6 +996,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-data-start-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-data-start-pipe-tvf": [
 2,
 2,
@@ -781,6 +1009,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-data-start-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"d6b641ba34c01047"
+],
+"gnu-data-start-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"d6b641ba34c01047"
+],
+"gnu-data-start-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -798,6 +1038,42 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-1-file-tfB": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-tfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-tfi": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-tfno-seek": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-tfwarning=no-alone-zero-block": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
 "gnu-first-1-file-tvf": [
 2,
 5,
@@ -805,6 +1081,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-1-file-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-file-xfn": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -822,6 +1104,12 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-1-pipe-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
 "gnu-first-1-pipe-tvf": [
 2,
 5,
@@ -829,6 +1117,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-1-pipe-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-pipe-xfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-1-pipe-xfi": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -846,6 +1146,42 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-300-file-tfB": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-tfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-tfi": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-tfno-seek": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-tfwarning=no-alone-zero-block": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
 "gnu-first-300-file-tvf": [
 2,
 5,
@@ -853,6 +1189,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-300-file-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-file-xfn": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -870,6 +1212,12 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-300-pipe-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
 "gnu-first-300-pipe-tvf": [
 2,
 5,
@@ -877,6 +1225,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-300-pipe-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-pipe-xfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-300-pipe-xfi": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -894,6 +1254,42 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-511-file-tfB": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-tfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-tfi": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-tfno-seek": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-tfwarning=no-alone-zero-block": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
 "gnu-first-511-file-tvf": [
 2,
 5,
@@ -901,6 +1297,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-511-file-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-file-xfn": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -918,6 +1320,12 @@
 "e3b0c44298fc1c14",
 "4f53cda18c2baa0c"
 ],
+"gnu-first-511-pipe-tfR": [
+2,
+5,
+"f65f59923c83838f",
+"4f53cda18c2baa0c"
+],
 "gnu-first-511-pipe-tvf": [
 2,
 5,
@@ -925,6 +1333,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-first-511-pipe-xf": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-pipe-xfb1": [
+2,
+5,
+"e3b0c44298fc1c14",
+"4f53cda18c2baa0c"
+],
+"gnu-first-511-pipe-xfi": [
 2,
 5,
 "e3b0c44298fc1c14",
@@ -990,6 +1410,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-garbage-after-file-tfB": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-garbage-after-file-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
+"gnu-garbage-after-file-tfb1": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-garbage-after-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-garbage-after-file-tfno-seek": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-garbage-after-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-garbage-after-file-tvf": [
 0,
 4,
@@ -997,6 +1453,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-garbage-after-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-garbage-after-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1014,6 +1476,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-garbage-after-pipe-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
 "gnu-garbage-after-pipe-tvf": [
 0,
 4,
@@ -1021,6 +1489,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-garbage-after-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-garbage-after-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-garbage-after-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1038,6 +1518,42 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-1-file-tfB": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-1-file-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
+"gnu-header-1-file-tfb1": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-1-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-1-file-tfno-seek": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-1-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "gnu-header-1-file-tvf": [
 0,
 4,
@@ -1045,6 +1561,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-1-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-1-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1062,6 +1584,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-1-pipe-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
 "gnu-header-1-pipe-tvf": [
 0,
 4,
@@ -1069,6 +1597,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-1-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-1-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-1-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1086,6 +1626,42 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-300-file-tfB": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-300-file-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
+"gnu-header-300-file-tfb1": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-300-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-300-file-tfno-seek": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-300-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "gnu-header-300-file-tvf": [
 0,
 4,
@@ -1093,6 +1669,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-300-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-300-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1110,6 +1692,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-300-pipe-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
 "gnu-header-300-pipe-tvf": [
 0,
 4,
@@ -1117,6 +1705,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-300-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-300-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-300-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1134,6 +1734,42 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-500-file-tfB": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-500-file-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
+"gnu-header-500-file-tfb1": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-500-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-500-file-tfno-seek": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-500-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "gnu-header-500-file-tvf": [
 0,
 4,
@@ -1141,6 +1777,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-500-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-500-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1158,6 +1800,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-500-pipe-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
 "gnu-header-500-pipe-tvf": [
 0,
 4,
@@ -1165,6 +1813,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-500-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-500-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-500-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1182,6 +1842,42 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-511-file-tfB": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-511-file-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
+"gnu-header-511-file-tfb1": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-511-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-511-file-tfno-seek": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnu-header-511-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "gnu-header-511-file-tvf": [
 0,
 4,
@@ -1189,6 +1885,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-511-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-511-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1206,6 +1908,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnu-header-511-pipe-tfR": [
+0,
+4,
+"d88e3681131be153",
+"4f53cda18c2baa0c"
+],
 "gnu-header-511-pipe-tvf": [
 0,
 4,
@@ -1213,6 +1921,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-header-511-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-511-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnu-header-511-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1230,6 +1950,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-no-end-file-tfB": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-no-end-file-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
+"gnu-no-end-file-tfb1": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-no-end-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-no-end-file-tfno-seek": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-no-end-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-no-end-file-tvf": [
 0,
 4,
@@ -1237,6 +1993,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-no-end-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-no-end-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1254,6 +2016,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-no-end-pipe-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
 "gnu-no-end-pipe-tvf": [
 0,
 4,
@@ -1261,6 +2029,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-no-end-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-no-end-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-no-end-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1278,6 +2058,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-one-zero-file-tfB": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-one-zero-file-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
+"gnu-one-zero-file-tfb1": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-one-zero-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-one-zero-file-tfno-seek": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-one-zero-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-one-zero-file-tvf": [
 0,
 6,
@@ -1285,6 +2101,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-one-zero-file-xf": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-one-zero-file-xfn": [
 0,
 6,
 "e3b0c44298fc1c14",
@@ -1302,6 +2124,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-one-zero-pipe-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
 "gnu-one-zero-pipe-tvf": [
 0,
 6,
@@ -1314,6 +2142,18 @@
 "e3b0c44298fc1c14",
 "c284af556c6e7ef3"
 ],
+"gnu-one-zero-pipe-xfb1": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-one-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
 "gnu-one-zero-pipe-xvf": [
 0,
 6,
@@ -1321,6 +2161,42 @@
 "c284af556c6e7ef3"
 ],
 "gnu-padding-30-file-tf": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfB": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfi": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-30-file-tfwarning=no-alone-zero-block": [
 2,
 2,
 "47e68971c00dba25",
@@ -1338,6 +2214,12 @@
 "e3b0c44298fc1c14",
 "e051abd4d13c799c"
 ],
+"gnu-padding-30-file-xfn": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
 "gnu-padding-30-file-xvf": [
 2,
 3,
@@ -1350,6 +2232,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-padding-30-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-padding-30-pipe-tvf": [
 2,
 2,
@@ -1357,6 +2245,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-padding-30-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-padding-30-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-padding-30-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -1374,6 +2274,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-padding-file-tfB": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-file-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-file-tfb1": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-file-tfi": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-file-tfno-seek": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-padding-file-tfwarning=no-alone-zero-block": [
+2,
+2,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-padding-file-tvf": [
 2,
 2,
@@ -1381,6 +2317,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-padding-file-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-padding-file-xfn": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -1398,6 +2340,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-padding-pipe-tfR": [
+2,
+2,
+"abe6039ef86ff62a",
+"4f53cda18c2baa0c"
+],
 "gnu-padding-pipe-tvf": [
 2,
 2,
@@ -1405,6 +2353,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-padding-pipe-xf": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-padding-pipe-xfb1": [
+2,
+3,
+"e3b0c44298fc1c14",
+"e051abd4d13c799c"
+],
+"gnu-padding-pipe-xfi": [
 2,
 3,
 "e3b0c44298fc1c14",
@@ -1422,6 +2382,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-nonzero-file-tfB": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-file-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-file-tfb1": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-file-tfno-seek": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-nonzero-file-tvf": [
 0,
 4,
@@ -1429,6 +2425,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-nonzero-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1446,6 +2448,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-nonzero-last-file-tfB": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-last-file-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-last-file-tfb1": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-last-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-last-file-tfno-seek": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-nonzero-last-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-nonzero-last-file-tvf": [
 0,
 4,
@@ -1453,6 +2491,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-nonzero-last-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-last-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1470,6 +2514,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-nonzero-last-pipe-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-nonzero-last-pipe-tvf": [
 0,
 4,
@@ -1477,6 +2527,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-nonzero-last-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-last-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-last-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1494,6 +2556,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-nonzero-pipe-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-nonzero-pipe-tvf": [
 0,
 4,
@@ -1501,6 +2569,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-nonzero-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-nonzero-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1518,6 +2598,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-zero-file-tfB": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-zero-file-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-zero-file-tfb1": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-zero-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-zero-file-tfno-seek": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-partial-zero-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-zero-file-tvf": [
 0,
 4,
@@ -1525,6 +2641,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-zero-file-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-zero-file-xfn": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1542,6 +2664,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-partial-zero-pipe-tfR": [
+0,
+4,
+"96ddfee8397e5463",
+"4f53cda18c2baa0c"
+],
 "gnu-partial-zero-pipe-tvf": [
 0,
 4,
@@ -1549,6 +2677,18 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-partial-zero-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-zero-pipe-xfb1": [
+0,
+4,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-partial-zero-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -1566,6 +2706,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-zero-then-partial-nonzero-file-tfB": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-nonzero-file-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-nonzero-file-tfb1": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-nonzero-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-nonzero-file-tfno-seek": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-nonzero-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-zero-then-partial-nonzero-file-tvf": [
 0,
 6,
@@ -1573,6 +2749,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-zero-then-partial-nonzero-file-xf": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-nonzero-file-xfn": [
 0,
 6,
 "e3b0c44298fc1c14",
@@ -1590,6 +2772,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-zero-then-partial-nonzero-pipe-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
 "gnu-zero-then-partial-nonzero-pipe-tvf": [
 0,
 6,
@@ -1599,6 +2787,18 @@
 "gnu-zero-then-partial-nonzero-pipe-xf": [
 0,
 6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-nonzero-pipe-xfb1": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-nonzero-pipe-xfi": [
+0,
+4,
 "e3b0c44298fc1c14",
 "c284af556c6e7ef3"
 ],
@@ -1614,6 +2814,42 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-zero-then-partial-zero-file-tfB": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-zero-file-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-zero-file-tfb1": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-zero-file-tfi": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-zero-file-tfno-seek": [
+0,
+6,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
+"gnu-zero-then-partial-zero-file-tfwarning=no-alone-zero-block": [
+0,
+4,
+"47e68971c00dba25",
+"4f53cda18c2baa0c"
+],
 "gnu-zero-then-partial-zero-file-tvf": [
 0,
 6,
@@ -1621,6 +2857,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnu-zero-then-partial-zero-file-xf": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-zero-file-xfn": [
 0,
 6,
 "e3b0c44298fc1c14",
@@ -1638,6 +2880,12 @@
 "47e68971c00dba25",
 "4f53cda18c2baa0c"
 ],
+"gnu-zero-then-partial-zero-pipe-tfR": [
+0,
+6,
+"7dc4f2340517becb",
+"4f53cda18c2baa0c"
+],
 "gnu-zero-then-partial-zero-pipe-tvf": [
 0,
 6,
@@ -1647,6 +2895,18 @@
 "gnu-zero-then-partial-zero-pipe-xf": [
 0,
 6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-zero-pipe-xfb1": [
+0,
+6,
+"e3b0c44298fc1c14",
+"c284af556c6e7ef3"
+],
+"gnu-zero-then-partial-zero-pipe-xfi": [
+0,
+4,
 "e3b0c44298fc1c14",
 "c284af556c6e7ef3"
 ],
