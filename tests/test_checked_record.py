@@ -29,6 +29,10 @@ class CheckedRecords(unittest.TestCase):
         self.record.update(verdict='pass',phase_reached='wir')
         with self.assertRaises(ValueError):self.check()
 
+    def test_trap_after_every_named_row_is_red(self):
+        self.record['verdict']='trap(assert)'
+        with self.assertRaises(ValueError):self.check()
+
     def test_unsupported_is_not_success(self):
         self.record['verdict']='unsupported'
         with self.assertRaises(ValueError):self.check()
