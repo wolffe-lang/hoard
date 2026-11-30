@@ -14,7 +14,7 @@ def main():
     print('gate scope='+scope,flush=True)
     steps=[('toolchain-test',['python3','-I','tests/test_toolchain.py']),('oracle-identity-test',['python3','-I','tests/test_oracle_identity.py']),('checked-record-test',['python3','-I','tests/test_checked_record.py']),('ci-plan-test',['python3','-I','ci/tiers-test.py']),('toolchain-pin',['tools/fetch-toolchain','--verify']),('format',['.wolf-bin/wolf','fmt','--check','src']),('unit-engines',['tools/check-test']),('oracle-pin',['tools/fetch-oracle']),('header-probe-build',['.wolf-bin/wolf','build','--deny-warnings','src/header_probe.lu','-o','target/tests/header-probe']),('header-oracle',['python3','-I','tests/header_oracle.py'])]
     if not args.codec_only:
-        steps += [('command-build',['tools/build','--all']),('command-oracle',['tools/oracle']),('overflow-divergence',['python3','-I','tests/ustar_overflow.py']),('static-reproducibility',['tools/mkhoard','target/static-dist']),('streaming-memory',['tools/memory'])]
+        steps += [('command-build',['tools/build','--all']),('command-oracle-native',['tools/oracle','--bin','target/native/hoard']),('command-oracle',['tools/oracle']),('overflow-divergence',['python3','-I','tests/ustar_overflow.py']),('static-reproducibility',['tools/mkhoard','target/static-dist']),('static-oracle',['tools/oracle','--bin','target/static-dist/hoard']),('streaming-memory',['tools/memory']),('public-text',['tools/check-public'])]
     env=dict(os.environ,SHELL='/bin/sh',WOLF_STD=str(ROOT/'.wolf-bin/std'))
     for name,command in steps:
         print('START '+name,flush=True)
