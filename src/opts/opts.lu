@@ -100,6 +100,8 @@ pub struct Options {
     ignore_zeros: bool,
     /// `--force-local`: a colon in the archive's name is part of a local name.
     force_local: bool,
+    /// `--occurrence`: which occurrence of each name to act on; 0 for every one.
+    occurrence: int,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -190,6 +192,7 @@ fn defaults(prog: str) -> Options {
         warnings: default_warnings(),
         ignore_zeros: false,
         force_local: false,
+        occurrence: 0,
     }
 }
 
@@ -461,6 +464,25 @@ fn times(d: List[byte], m: int) -> List[byte] {
         j -= 1
     }
     strip_zeros(out)
+}
+
+// `--occurrence=N`: blanks, an optional '+', then decimal digits up to the
+// 64-bit unsigned limit (counts past the largest int are never reached);
+// -1 for anything else.
+fn occurrence_value(s: str) -> int {
+    let b = s.bytes()
+    var i = 0
+    while i < b.len && is_space(b[i] as int) { i += 1 }
+    if i < b.len && b[i] == 43 as byte { i += 1 }
+    if i == b.len { return 0 - 1 }
+    var d: List[byte] = []
+    while i < b.len {
+        if b[i] < 48 as byte || b[i] > 57 as byte { return 0 - 1 }
+        (mut d).push(b[i])
+        i += 1
+    }
+    if over_umax(d) { return 0 - 1 }
+    saturated(d)
 }
 
 // The bytes one unit of a `--record-size` suffix stands for; 0 for a letter
@@ -740,6 +762,19 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
         // Reading whole records, seeking past member data and the
         // restricted mode change nothing hoard's own reader does.
+        return
+    }
+    if name == "occurrence" {
+        if !has_value {
+            o.occurrence = 1
+            return
+        }
+        let n = occurrence_value(value)
+        if n < 0 {
+            fatal(mut o, "{names.quote(value.bytes())}: Invalid number")
+            return
+        }
+        o.occurrence = n
         return
     }
     if name == "record-size" { record_size(mut o, value); return }
@@ -1101,6 +1136,25 @@ pub fn parse(prog: str, args: List[str]) -> Options {
     }
     let _ = parse_words(mut o, words)
     if o.status >= 0 || o.action.len > 0 { return o }
+    if o.occurrence > 0 {
+        var listed = 0
+        for it in o.items { if !it.chdir { listed += 1 } }
+        if listed == 0 {
+            usage_error(mut o, "--occurrence is meaningless without a file list")
+            return o
+        }
+    }
+    if o.op == CREATE || o.op == NONE {
+        // --occurrence conflicts with -c, and with no operation at all
+        // (which the pinned build names 'unknown?').
+        var what = ""
+        if o.occurrence > 0 { what = "--occurrence" }
+        if what.len > 0 {
+            let with = if o.op == CREATE then "-c" else "unknown?"
+            usage_error(mut o, "'{what}' cannot be used with '{with}'")
+            return o
+        }
+    }
     if o.archives > 1 {
         usage_error(mut o, "Multiple archive files require '-M' option")
         return o

@@ -36,7 +36,12 @@ pub struct Run {
     root: bool,
     scratch: List[byte],
     block: List[byte],
-    found: List[bool],
+    /// The names members are selected by.
+    wanted: List[Wanted],
+    /// Directories a name matched exactly.
+    exact_dirs: List[List[byte]],
+    /// `--occurrence`: every name is satisfied, so reading stops.
+    done: bool,
     links_dev: List[int],
     links_ino: List[int],
     links_name: List[List[byte]],
@@ -53,6 +58,20 @@ pub struct Run {
     started: int,
     /// An exit status other than the usual ones, or -1.
     exit: int,
+}
+
+/// One name members are selected by: an operand.
+pub struct Wanted {
+    /// The name as matched: an operand without its trailing slashes.
+    name: List[byte],
+    /// The name as given, for messages.
+    shown: List[byte],
+    /// Exact matches so far; a first match inside the name counts too.
+    count: int,
+    /// `--occurrence`: a directory inside the name was selected.
+    open: bool,
+    /// The name's last exact match was not a directory.
+    file: bool,
 }
 
 /// Metadata applied after the members: a directory's mode, owner and
@@ -91,7 +110,9 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         root: euid == 0,
         scratch: [],
         block: [],
-        found: [],
+        wanted: [],
+        exact_dirs: [],
+        done: false,
         links_dev: [],
         links_ino: [],
         links_name: [],
@@ -1063,47 +1084,104 @@ fn trimmed(b: List[byte]) -> List[byte] {
     names.part(b, 0, end)
 }
 
-/// Whether member `name` is selected by the operands, marking the first
-/// operand that selects it.
-fn selected(mut r: Run, name: List[byte]) -> bool {
-    var any = false
-    var i = 0
-    let member = trimmed(name)
-    var k = 0
-    for it in r.o.items {
-        if !it.chdir {
-            any = true
-            let want = trimmed(it.value)
-            var hit = names.same(member, want)
-            if !hit && member.len > want.len && member[want.len] == 47 as byte {
-                hit = names.same(names.part(member, 0, want.len), want)
-            }
-            if hit {
-                if !r.found[k] { r.found[k] = true }
-                return true
-            }
-            k += 1
-        }
-        i += 1
+// How member `m` falls under name `w`: 0 not at all, 1 exactly, 2 inside
+// it.
+fn under(m: List[byte], w: List[byte]) -> int {
+    if names.same(m, w) { return 1 }
+    if m.len > w.len && m[w.len] == 47 as byte && names.same(names.part(m, 0, w.len), w) {
+        return 2
     }
-    !any
+    0
+}
+
+/// Whether member `name` (a directory when `dir`) is selected, keeping
+/// each name's count. Sets `done` when `--occurrence` has every name it
+/// needs and the archive is read no further: before an unselected member,
+/// or after a member that completed the last name.
+fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
+    let member = trimmed(name)
+    if r.wanted.len == 0 { return true }
+    let n = r.o.occurrence
+    var at = 0 - 1
+    var how = 0
+    var k = 0
+    while k < r.wanted.len && at < 0 {
+        let w = under(member, r.wanted[k].name)
+        if w != 0 {
+            at = k
+            how = w
+        }
+        k += 1
+    }
+    var sel = false
+    if how == 1 {
+        r.wanted[at].count += 1
+        r.wanted[at].file = !dir
+        if dir { (mut r.exact_dirs).push(member) }
+        sel = n == 0 || r.wanted[at].count == n
+    } else if how == 2 {
+        if r.wanted[at].count == 0 {
+            r.wanted[at].count = 1
+            r.wanted[at].file = false
+        }
+        if n > 0 && r.wanted[at].file {
+            // Under --occurrence, nothing is inside a plain file.
+            sel = false
+        } else {
+            sel = n == 0 || r.wanted[at].count == n
+            if sel && dir && n > 0 { r.wanted[at].open = true }
+        }
+    }
+    if n > 0 && !dir && satisfied(r) {
+        if !sel {
+            r.done = true
+        } else if how == 1 && !inside_exact_dir(r, member) {
+            r.done = true
+        }
+    }
+    sel
+}
+
+// --occurrence: every name has its occurrence, and none has a
+// directory inside it selected.
+fn satisfied(r: Run) -> bool {
+    var k = 0
+    while k < r.wanted.len {
+        if r.wanted[k].count < r.o.occurrence || r.wanted[k].open { return false }
+        k += 1
+    }
+    true
+}
+
+fn inside_exact_dir(r: Run, member: List[byte]) -> bool {
+    for d in r.exact_dirs {
+        if under(member, d) == 2 { return true }
+    }
+    false
 }
 
 fn report_missing(mut r: Run) {
-    var k = 0
-    for it in r.o.items {
-        if !it.chdir {
-            if !r.found[k] {
-                name_err(r, it.value, "Not found in archive")
-                r.failed = true
-            }
-            k += 1
+    for w in r.wanted {
+        if w.count == 0 {
+            name_err(r, w.shown, "Not found in archive")
+            r.failed = true
+        } else if w.count < r.o.occurrence {
+            name_err(r, w.shown, "Required occurrence not found in archive")
+            r.failed = true
         }
     }
 }
 
+fn wanted_name(name: List[byte], shown: List[byte]) -> Wanted {
+    Wanted { name: copy name, shown: copy shown, count: 0, open: false, file: false }
+}
+
 fn prepare_operands(mut r: Run) {
-    for it in r.o.items { if !it.chdir { (mut r.found).push(false) } }
+    for it in r.o.items {
+        if !it.chdir {
+            (mut r.wanted).push(wanted_name(trimmed(it.value), it.value))
+        }
+    }
 }
 
 fn change_dirs(mut r: Run) -> bool {
@@ -1127,10 +1205,12 @@ pub fn list(mut r: Run) {
     if !change_dirs(mut r) { return }
     prepare_operands(mut r)
     loop {
+        if r.done { break }
         let next = next_member(mut r, mut rd)
         if next.end { break }
         let h = next.h
-        if !selected(mut r, h.name) {
+        if !selected(mut r, h.name, h.kind == 53) {
+            if r.done { break }
             omitted(r, h)
         } else {
             if !r.o.absolute {
@@ -1566,11 +1646,13 @@ pub fn extract(mut r: Run) {
     if !change_dirs(mut r) { return }
     prepare_operands(mut r)
     loop {
+        if r.done { break }
         let next = next_member(mut r, mut rd)
         if next.end { break }
         let h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if !selected(mut r, h.name) {
+        if !selected(mut r, h.name, h.kind == 53) {
+            if r.done { break }
             omitted(r, h)
             if data > 0 && !skip_data(mut r, mut rd, data) {
                 cut_short(mut r)
