@@ -54,8 +54,22 @@ jobs:
             .oracle/gzip
             .oracle/identity.json
           key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
-      - name: Build the dated package snapshot
-        run: docker build --memory=6g --memory-swap=6g --cpu-period=100000 --cpu-quota=200000 -t hoard-oracle -f ci/oracle.Containerfile ci
+      # The image is cached by its recipe; a restored image is still checked
+      # against hoard-oracle.toml by tools/fetch-oracle below.
+      - name: Restore the oracle image
+        id: image-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/bootstrap/*', 'ci/apt-retry') }}
+      - name: Restore or build the dated package snapshot image (package fetch)
+        run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image"
+      - name: Save the oracle image for later runs
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - name: Stage verified compiler and signed oracles
         run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle'
       - name: Execute every first-light gate leaf
@@ -132,8 +146,22 @@ jobs:
           rm -rf "$RUNNER_TEMP/root-devices"
           mkdir "$RUNNER_TEMP/root-devices"
           test -w "$RUNNER_TEMP/root-devices" && test -z "$(ls -A "$RUNNER_TEMP/root-devices")"
-      - name: Build the pinned root-measurement environment
-        run: docker build --memory=6g --memory-swap=6g --cpu-period=100000 --cpu-quota=200000 -t hoard-oracle -f ci/oracle.Containerfile ci
+      # The image is cached by its recipe; a restored image is still checked
+      # against hoard-oracle.toml by tools/fetch-oracle below.
+      - name: Restore the oracle image
+        id: image-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/bootstrap/*', 'ci/apt-retry') }}
+      - name: Restore or build the dated package snapshot image (package fetch)
+        run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image"
+      - name: Save the oracle image for later runs
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/oracle-image
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - name: Build the command and assert oracle identity
         run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle; tools/build --release'
       - name: Oracle and hoard under sudo, null and loop nodes only
