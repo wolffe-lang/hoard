@@ -38,6 +38,8 @@ pub struct Run {
     block: List[byte],
     /// The names members are selected by.
     wanted: List[Wanted],
+    /// An empty name came first: every member is selected.
+    match_all: bool,
     /// Directories a name matched exactly.
     exact_dirs: List[List[byte]],
     /// `--occurrence`: every name is satisfied, so reading stops.
@@ -111,6 +113,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         scratch: [],
         block: [],
         wanted: [],
+        match_all: false,
         exact_dirs: [],
         done: false,
         links_dev: [],
@@ -1085,8 +1088,9 @@ fn trimmed(b: List[byte]) -> List[byte] {
 }
 
 // How member `m` falls under name `w`: 0 not at all, 1 exactly, 2 inside
-// it.
+// it, 3 the empty name, which takes everything.
 fn under(m: List[byte], w: List[byte]) -> int {
+    if w.len == 0 { return 3 }
     if names.same(m, w) { return 1 }
     if m.len > w.len && m[w.len] == 47 as byte && names.same(names.part(m, 0, w.len), w) {
         return 2
@@ -1099,6 +1103,7 @@ fn under(m: List[byte], w: List[byte]) -> int {
 /// needs and the archive is read no further: before an unselected member,
 /// or after a member that completed the last name.
 fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
+    if r.match_all { return true }
     let member = trimmed(name)
     if r.wanted.len == 0 { return true }
     let n = r.o.occurrence
@@ -1107,13 +1112,21 @@ fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
     var k = 0
     while k < r.wanted.len && at < 0 {
         let w = under(member, r.wanted[k].name)
-        if w != 0 {
+        if w != 0 && (w != 3 || k == 0) {
             at = k
             how = w
         }
         k += 1
     }
     var sel = false
+    if how == 3 {
+        // The empty name: every member from here on, and no names left to
+        // report; under --occurrence only this one.
+        r.match_all = true
+        r.wanted = []
+        if n > 0 { r.done = true }
+        return true
+    }
     if how == 1 {
         r.wanted[at].count += 1
         r.wanted[at].file = !dir
@@ -1179,7 +1192,10 @@ fn wanted_name(name: List[byte], shown: List[byte]) -> Wanted {
 fn prepare_operands(mut r: Run) {
     for it in r.o.items {
         if !it.chdir {
-            (mut r.wanted).push(wanted_name(trimmed(it.value), it.value))
+            // An empty name after the first one takes nothing.
+            if it.value.len > 0 || r.wanted.len == 0 {
+                (mut r.wanted).push(wanted_name(trimmed(it.value), it.value))
+            }
         }
     }
 }
