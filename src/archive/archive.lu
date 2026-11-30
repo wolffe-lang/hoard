@@ -1055,25 +1055,46 @@ fn open_new(mut r: Run, path: str, name: List[byte]) -> fs.File ! {failed} {
     }
 }
 
+/// Copy a member's `size` data bytes to `out`. Only whole 512-byte blocks
+/// are written, as GNU does: when the archive ends inside the member, the
+/// block it ends in is dropped, even when only its padding is missing.
+/// Answers false at a short read.
 fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
-    var left: int = size
+    let padded = size + (512 - size % 512) % 512
+    var left: int = padded
+    var unwritten: int = size
+    var held: List[byte] = []
     while left > 0 {
         var want = left
         if want > CHUNK { want = CHUNK }
         let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
         if got == 0 { return false }
-        fs.write_chunk(mut out, r.scratch) else |_| {}
         left -= got
+        if held.len == 0 && got % 512 == 0 {
+            unwritten = put_blocks(mut out, r.scratch, unwritten)
+        } else {
+            names.add_bytes(mut held, r.scratch)
+            let whole = held.len - held.len % 512
+            if whole > 0 {
+                unwritten = put_blocks(mut out, names.part(held, 0, whole), unwritten)
+                held = names.part(held, whole, held.len)
+            }
+        }
     }
-    let pad = (512 - size % 512) % 512
-    rd.blocks += (size + pad) / 512
-    var p = pad
-    while p > 0 {
-        let got = fs.read_into(mut rd.file, mut r.scratch, p) else |_| { 0 }
-        if got == 0 { return false }
-        p -= got
-    }
+    rd.blocks += padded / 512
     true
+}
+
+/// Write whole blocks of member data, leaving out the padding after its
+/// last byte; answers how many data bytes are still to come.
+fn put_blocks(mut out: fs.File, blocks: List[byte], unwritten: int) -> int {
+    if unwritten <= 0 { return 0 }
+    if blocks.len <= unwritten {
+        fs.write_chunk(mut out, blocks) else |_| {}
+        return unwritten - blocks.len
+    }
+    fs.write_chunk(mut out, names.part(blocks, 0, unwritten)) else |_| {}
+    0
 }
 
 fn unsafe_target(target: List[byte]) -> bool {
