@@ -1,10 +1,11 @@
 //! member: true
 //! Command-line grammar: GNU's old-style first word, short clusters, long
-//! options with unique prefixes, in-order operands and `-C`, and argp's
-//! hidden `--program-name` and `--HANG`. Sources: GNU
+//! options with unique prefixes, in-order operands and `-C`, `TAPE`, and
+//! argp's hidden `--program-name` and `--HANG`. Sources: GNU
 //! tar 1.35's `--help`, its installed manual and black-box runs of the
 //! pinned build for every message and status. No GNU implementation source.
 
+use std.env
 use std.fmt
 use std.time
 use names
@@ -79,6 +80,7 @@ pub struct Options {
     invoked: str,
     /// argp's name for its `Try` lines: the basename of `name`.
     argp_name: str,
+    archives: int,
     refusal: str,
 }
 
@@ -110,6 +112,7 @@ fn defaults(prog: str) -> Options {
         name: prog,
         invoked: prog,
         argp_name: short_name(prog),
+        archives: 0,
         refusal: "",
     }
 }
@@ -360,6 +363,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "verbose" { o.verbose += 1; return }
     if name == "file" {
         o.archive = value.bytes()
+        o.archives += 1
         return
     }
     if name == "directory" { (mut o.items).push(Item { chdir: true, value: value.bytes() }); return }
@@ -613,6 +617,14 @@ pub fn parse(prog: str, args: List[str]) -> Options {
     }
     let _ = parse_words(mut o, words)
     if o.status >= 0 || o.action.len > 0 { return o }
+    if o.archives > 1 {
+        usage_error(mut o, "Multiple archive files require '-M' option")
+        return o
+    }
+    if o.archives == 0 {
+        let tape = env.get("TAPE") else |_| { "-" }
+        o.archive = tape.bytes()
+    }
     if o.refusal.len > 0 {
         eprint("{o.name}: {o.refusal}: not supported by this version")
         o.status = 2
