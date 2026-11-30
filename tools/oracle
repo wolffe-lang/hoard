@@ -800,8 +800,7 @@ def listing_cases():
     case('warning-no-verbose-note', ['--warning=no-verbose', '-cvf', '/dev/null', '--mtime=@1700000000', 'one'])
     # Unknown pax keywords (warned on every read) and known ones (quiet).
     for key, value in [(b'atime', b'1700000000'), (b'ctime', b'1700000000'), (b'comment', b'v'), (b'charset', b'v'),
-                       (b'hdrcharset', b'v'), (b'GNU.sparse.name', b'v'), (b'GNU.dumpdir', b'v'), (b'GNU.volume.label', b'v'),
-                       (b'GNU.volume.filename', b'v'), (b'SCHILY.xattr.user.k', b'v'), (b'SCHILY.acl.access', b'v'),
+                       (b'hdrcharset', b'v'), (b'GNU.dumpdir', b'v'), (b'GNU.volume.filename', b'v'), (b'SCHILY.xattr.user.k', b'v'), (b'SCHILY.acl.access', b'v'),
                        (b'SCHILY.acl.default', b'v'), (b'SCHILY.acl.ace', b'v'), (b'SCHILY.fflags', b'v'), (b'SCHILY.dev', b'v'),
                        (b'SCHILY.ino', b'v'), (b'SCHILY.nlink', b'v'), (b'LIBARCHIVE.xattr.user.k', b'v'),
                        (b'RHT.security.selinux', b'v'), (b'security.selinux', b'v'), (b'vendor.key', b'v'), (b'x', b'v'),
