@@ -425,7 +425,7 @@ pub fn padded(n: int, width: int) -> str {
 /// be read, as the pinned build falls back.
 pub fn local_civil(t: int, utc: bool) -> Civil {
     if utc { return civil(t) }
-    let l = time.local(t) else |_| { return civil(t) }
+    let l = time.local_in("UTC0", t) else |_| { return civil(t) }
     Civil {
         year: l.year,
         month: l.month,
