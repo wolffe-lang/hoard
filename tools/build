@@ -1,0 +1,32 @@
+#!/bin/sh
+# Build shape adapted from scent tools/build at 19e0148061df.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$root"
+tools/fetch-toolchain --verify
+export WOLF_STD="$root/.wolf-bin/std" SHELL=/bin/sh CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=2
+mkdir -p target/tmp target/build-home
+export HOME="$root/target/build-home" TMPDIR="$root/target/tmp"
+case "${1:---all}" in
+    --native) tiers=native;;
+    --release) tiers=release;;
+    --all) tiers='native release';;
+    --static) tiers=static;;
+    *) printf '%s\n' 'build: expected --native, --release, --all or --static' >&2; exit 2;;
+esac
+for tier in $tiers; do
+    mkdir -p "target/$tier"
+    if [ "$tier" = static ]; then
+        [ "$(uname -s):$(uname -m)" = Linux:x86_64 ] || { printf '%s\n' 'build: static target requires Linux x86-64' >&2; exit 2; }
+        real=$(command -v cc)
+        mkdir -p target/static/bin
+        printf '#!/bin/sh\nexec "%s" -static "$@"\n' "$real" > target/static/bin/cc
+        chmod 755 target/static/bin/cc
+        PATH="$root/target/static/bin:$PATH" .wolf-bin/wolf build --release --no-cache --deny-warnings src/hoard.lu -o target/static/hoard
+    elif [ "$tier" = release ]; then
+        .wolf-bin/wolf build --release --deny-warnings src/hoard.lu -o target/release/hoard
+    else
+        .wolf-bin/wolf build --deny-warnings src/hoard.lu -o target/native/hoard
+    fi
+    printf 'PASS build-%s\n' "$tier"
+done

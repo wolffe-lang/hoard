@@ -1,0 +1,26 @@
+#!/bin/sh
+# Deterministic static-builder shape from scent tools/mkscent at 19e0148061df.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$root"
+out=${1:?usage: tools/mkhoard OUTDIR}
+mkdir -p "$out"
+export LC_ALL=C SOURCE_DATE_EPOCH=1700000000
+tools/build --static
+cp target/static/hoard "$out/hoard.first"
+tools/build --static
+cp target/static/hoard "$out/hoard"
+line=$(sha256sum "$out/hoard.first")
+first=${line%% *}
+line=$(sha256sum "$out/hoard")
+second=${line%% *}
+[ "$first" = "$second" ] || { printf 'FAIL static-reproducibility %s != %s\n' "$first" "$second" >&2; exit 1; }
+readelf -hW "$out/hoard" > "$out/elf-header.txt"
+readelf -lW "$out/hoard" > "$out/elf-program-headers.txt"
+grep -Eq 'Type: +EXEC' "$out/elf-header.txt" || { printf '%s\n' 'FAIL static-type' >&2; exit 1; }
+if grep -q INTERP "$out/elf-program-headers.txt"; then printf '%s\n' 'FAIL static-interpreter' >&2; exit 1; fi
+"$out/hoard" --version
+strip -o "$out/hoard.stripped" "$out/hoard"
+printf '%s  hoard\n' "$second" > "$out/sums.txt"
+wc -c "$out/hoard" "$out/hoard.stripped"
+printf 'PASS static-reproducibility %s\n' "$second"

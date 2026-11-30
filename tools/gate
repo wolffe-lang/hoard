@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""The complete acceptance entry point; --codec-only is not the command gate."""
+import argparse
+import os
+import pathlib
+import subprocess
+import sys
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--codec-only',action='store_true');args=parser.parse_args()
+    scope='codec-only (not command acceptance)' if args.codec_only else 'complete first-light acceptance'
+    print('gate scope='+scope,flush=True)
+    steps=[('toolchain-test',['python3','-I','tests/test_toolchain.py']),('oracle-identity-test',['python3','-I','tests/test_oracle_identity.py']),('checked-record-test',['python3','-I','tests/test_checked_record.py']),('ci-plan-test',['python3','-I','ci/tiers-test.py']),('toolchain-pin',['tools/fetch-toolchain','--verify']),('format',['.wolf-bin/wolf','fmt','--check','src']),('unit-engines',['tools/check-test']),('oracle-pin',['tools/fetch-oracle']),('header-probe-build',['.wolf-bin/wolf','build','--deny-warnings','src/header_probe.lu','-o','target/tests/header-probe']),('header-oracle',['python3','-I','tests/header_oracle.py'])]
+    if not args.codec_only:
+        steps += [('command-build',['tools/build','--all']),('command-oracle',['tools/oracle']),('overflow-divergence',['python3','-I','tests/ustar_overflow.py']),('static-reproducibility',['tools/mkhoard','target/static-dist']),('streaming-memory',['tools/memory'])]
+    env=dict(os.environ,SHELL='/bin/sh',WOLF_STD=str(ROOT/'.wolf-bin/std'))
+    for name,command in steps:
+        print('START '+name,flush=True)
+        try:code=subprocess.run(command,cwd=ROOT,env=env).returncode
+        except OSError as error:
+            print('FAIL '+name+': '+str(error),flush=True);code=127
+        print(f'END {name} exit={code}',flush=True)
+        if code!=0:return code
+    print('PASS gate '+scope,flush=True)
+    return 0
+
+if __name__=='__main__':raise SystemExit(main())
