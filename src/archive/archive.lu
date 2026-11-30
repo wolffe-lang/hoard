@@ -1149,6 +1149,9 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
     var long_link: List[byte] = []
     var pax: List[byte] = []
     var have_pax = false
+    // A long-name, long-link or pax extended record was read and the
+    // member header it describes has not come yet.
+    var described = false
     var skipping = false
     var first = rd.blocks == 0
     var chain = 0 - 1
@@ -1172,6 +1175,10 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if first && rd.blocks == 0 {
                 err_line(r, "This does not look like a tar archive")
                 r.failed = true
+            } else if got == 0 && described && !skipping && !after_zero {
+                // The archive ended between an extension record and the
+                // member it describes: that member is lost.
+                cut_short(mut r)
             } else if skipping || r.o.ignore_zeros && (got == 0 || after_zero) {
                 // Past a bad header, or past zero blocks under -i: just the end.
             } else if !zero_block(r.block) {
@@ -1230,6 +1237,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             } else {
                 long_link = names.part(payload, 0, end)
             }
+            described = true
             continue
         }
         if h.kind == 120 || h.kind == 103 {
@@ -1241,6 +1249,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 unknown_keywords(r, payload)
                 pax = payload
                 have_pax = true
+                described = true
             }
             continue
         }
