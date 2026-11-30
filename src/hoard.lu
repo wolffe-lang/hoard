@@ -58,13 +58,13 @@ fn main() {
     }
     if o.op == opts.NONE {
         eprint(
-            "{prog}: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options",
+            "{o.name}: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options",
         )
         eprint("Try '{prog} --help' or '{prog} --usage' for more information.")
         process.exit(2)
         return
     }
-    var r = archive.start(prog, o)
+    var r = archive.start(o.name, o)
     if o.op == opts.CREATE {
         archive.create(mut r)
     } else if o.op == opts.LIST {
@@ -75,7 +75,7 @@ fn main() {
     archive.flush_text(mut r)
     if r.fatal { process.exit(2); return }
     if r.failed {
-        eprint("{prog}: Exiting with failure status due to previous errors")
+        eprint("{o.name}: Exiting with failure status due to previous errors")
         process.exit(2)
         return
     }
