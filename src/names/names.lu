@@ -1,0 +1,233 @@
+//! member: true
+//! Name quoting, member-name normalisation and verbose listing lines.
+//! Sources: GNU tar 1.35's installed manual and black-box runs of the pinned
+//! build (escape quoting, `Removing leading` prefixes, the -tv columns).
+//! No GNU implementation source used.
+
+use std.fmt
+
+/// Append the escape-style quoting of `name`: printable ASCII as is, a
+/// backslash doubled, C escapes for the named controls, three-digit octal
+/// for every other byte. The result is ASCII.
+pub fn quote_into(mut out: List[byte], name: List[byte]) {
+    for b in name {
+        let v = b as int
+        if v == 92 {
+            (mut out).push(92 as byte)
+            (mut out).push(92 as byte)
+        } else if v >= 32 && v < 127 {
+            (mut out).push(b)
+        } else {
+            (mut out).push(92 as byte)
+            let named = escape_letter(v)
+            if named != 0 {
+                (mut out).push(named as byte)
+            } else {
+                (mut out).push((48 + v / 64) as byte)
+                (mut out).push((48 + v / 8 % 8) as byte)
+                (mut out).push((48 + v % 8) as byte)
+            }
+        }
+    }
+}
+
+fn escape_letter(v: int) -> int {
+    if v == 7 { return 97 }
+    if v == 8 { return 98 }
+    if v == 12 { return 102 }
+    if v == 10 { return 110 }
+    if v == 13 { return 114 }
+    if v == 9 { return 116 }
+    if v == 11 { return 118 }
+    0
+}
+
+/// The quoted name as text; quoting leaves only ASCII.
+pub fn quote(name: List[byte]) -> str {
+    var out: List[byte] = []
+    quote_into(mut out, name)
+    text(out)
+}
+
+/// ASCII bytes as text. Callers pass only quoted or ASCII bytes.
+pub fn text(b: List[byte]) -> str {
+    str_from_utf8(b) else ""
+}
+
+/// Append the bytes of `s`.
+pub fn add(mut out: List[byte], s: str) {
+    for b in s.bytes() { (mut out).push(b) }
+}
+
+/// Append raw bytes.
+pub fn add_bytes(mut out: List[byte], b: List[byte]) {
+    for v in b { (mut out).push(v) }
+}
+
+/// Bytes `from..to` of `b` as a fresh list (clamped).
+pub fn part(b: List[byte], from: int, to: int) -> List[byte] {
+    var out: List[byte] = []
+    var i = from
+    if i < 0 { i = 0 }
+    var end = to
+    if end > b.len { end = b.len }
+    while i < end {
+        (mut out).push(b[i])
+        i += 1
+    }
+    out
+}
+
+/// Whether `a` and `b` hold the same bytes.
+pub fn same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len { return false }
+    var i = 0
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1
+    }
+    true
+}
+
+/// The result of stripping an unsafe leading part from a member name.
+pub struct Stripped {
+    name: List[byte],
+    prefix: List[byte],
+}
+
+/// GNU's create/extract name rule without -P: drop leading slashes, then
+/// everything up to and including the last `..` component. The removed
+/// text is reported once per distinct prefix by the caller.
+pub fn strip_unsafe(name: List[byte]) -> Stripped {
+    var cut = 0
+    var i = 0
+    // Every `..` component moves the cut past it; leading slashes too.
+    while i < name.len {
+        let start = i
+        while i < name.len && name[i] != 47 as byte { i += 1 }
+        let len = i - start
+        if len == 2 && name[start] == 46 as byte && name[start + 1] == 46 as byte {
+            cut = i
+            while cut < name.len && name[cut] == 47 as byte { cut += 1 }
+        }
+        while i < name.len && name[i] == 47 as byte { i += 1 }
+        if start == 0 && len == 0 {
+            cut = i
+        }
+    }
+    if cut == 0 { return Stripped { name: copy name, prefix: [] } }
+    Stripped { name: part(name, cut, name.len), prefix: part(name, 0, cut) }
+}
+
+/// Whether `name` holds a `..` component anywhere.
+pub fn has_dotdot(name: List[byte]) -> bool {
+    var i = 0
+    while i < name.len {
+        let start = i
+        while i < name.len && name[i] != 47 as byte { i += 1 }
+        if i - start == 2 && name[start] == 46 as byte && name[start + 1] == 46 as byte {
+            return true
+        }
+        while i < name.len && name[i] == 47 as byte { i += 1 }
+    }
+    false
+}
+
+/// Ten-character `ls`-style mode text for a typeflag and permission bits.
+pub fn mode_text(kind: int, mode: int) -> str {
+    var out: List[byte] = []
+    let lead = if kind == 53 {
+        100
+    } else if kind == 50 {
+        108
+    } else if kind == 49 {
+        104
+    } else if kind == 54 {
+        112
+    } else if kind == 51 {
+        99
+    } else if kind == 52 {
+        98
+    } else {
+        45
+    }
+    (mut out).push(lead as byte)
+    triple(mut out, mode / 64 % 8, mode & 0o4000 != 0, 115)
+    triple(mut out, mode / 8 % 8, mode & 0o2000 != 0, 115)
+    triple(mut out, mode % 8, mode & 0o1000 != 0, 116)
+    text(out)
+}
+
+fn triple(mut out: List[byte], bits: int, special: bool, letter: int) {
+    (mut out).push((if bits & 4 != 0 then 114 else 45) as byte)
+    (mut out).push((if bits & 2 != 0 then 119 else 45) as byte)
+    if special {
+        (mut out).push((if bits & 1 != 0 then letter else letter - 32) as byte)
+    } else {
+        (mut out).push((if bits & 1 != 0 then 120 else 45) as byte)
+    }
+}
+
+/// Days since 1970-01-01 to a civil date (proleptic Gregorian).
+pub struct Civil {
+    year: int,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    second: int,
+}
+
+fn floor_div(a: int, b: int) -> int {
+    let q = a / b
+    if a % b != 0 && (a < 0) != (b < 0) { return q - 1 }
+    q
+}
+
+/// UTC civil time of `t` seconds from the epoch.
+pub fn civil(t: int) -> Civil {
+    let days = floor_div(t, 86400)
+    let secs = t - days * 86400
+    let z: int = days + 719468
+    let era = floor_div(z, 146097)
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 then mp + 3 else mp - 9
+    Civil {
+        year: if m <= 2 then y + 1 else y,
+        month: m,
+        day: d,
+        hour: secs / 3600,
+        minute: secs / 60 % 60,
+        second: secs % 60,
+    }
+}
+
+/// Zero-padded decimal of at least `width` digits.
+pub fn padded(n: int, width: int) -> str {
+    var s = fmt.to_str(n)
+    while s.len < width { s = "0" + s }
+    s
+}
+
+/// `YYYY-MM-DD HH:MM`, the listing's date column in UTC.
+pub fn date_minutes(t: int) -> str {
+    let c = civil(t)
+    "{padded(c.year, 4)}-{padded(c.month, 2)}-{padded(c.day, 2)} {padded(c.hour, 2)}:{padded(c.minute, 2)}"
+}
+
+/// `YYYY-MM-DD HH:MM:SS`, with `.fraction` when nanoseconds are nonzero.
+pub fn date_seconds(t: int, ns: int) -> str {
+    let c = civil(t)
+    var s = "{padded(c.year, 4)}-{padded(c.month, 2)}-{padded(c.day, 2)} {padded(c.hour, 2)}:{padded(c.minute, 2)}:{padded(c.second, 2)}"
+    if ns != 0 {
+        var digits = padded(ns, 9)
+        while digits.ends_with("0") { digits = digits.get(0..digits.len - 1) else digits }
+        s = s + "." + digits
+    }
+    s
+}
