@@ -2,6 +2,15 @@
 
 ## Unreleased — 0.1.0
 
+- Read the command line as GNU tar 1.35 reads it: long options resolve and
+  list their possibilities in its own table order, every option's argument
+  is checked before anything not yet built is refused, operations not yet
+  built still conflict, and the old-style first word expands letter by
+  letter (a dash ends the options, a digit is refused). `TAR_OPTIONS` is
+  read first, with its quoting, C escapes and error lines; `TAPE` names the
+  default archive; a second `-f` is refused; `-b` takes leading blanks and
+  `+` and goes up to 2147483647. argp's hidden `--program-name` and
+  `--HANG` are built. The corpus grows to 963 cases.
 - Report an archive that ends inside a member's data, a header or a GNU
   long-name record with `Unexpected EOF in archive` and status 2, in every
   form; the oracle's own texts for these cuts, and its silent success when a
