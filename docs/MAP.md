@@ -18,7 +18,10 @@ missing option argument.
     records, so a fatal error leaves no partial record behind. File data is
     read into one bounded scratch buffer and written record by record.
   - `Reader` reads the archive exactly block by block with no read-ahead, so
-    member data streams straight to the extracted file.
+    member data streams straight to the extracted file. Only whole blocks
+    of a member are written, so a member cut short keeps the blocks that
+    arrived whole; any cut after the first member ends the run with one
+    report and status 2, after directories are settled.
   - `create` walks operands in order, directories in the host's entry order
     (never sorted), and remembers files that can be reached twice: those with
     several links, and with two or more operands every file and symbolic link.
@@ -52,6 +55,10 @@ missing option argument.
 - `tests/header_oracle.py`: 360 single-member archives from the codec against
   the oracle's.
 - `tools/oracle`: the command corpus. `--only NAME` runs one case.
+- `tests/truncated_archive.py`: oracle-made archives cut at named points,
+  read from a file and a pipe; pins the oracle's results
+  (`tests/truncated-archive.json`, rewritten by `--record`) and holds
+  hoard's.
 - `tools/memory`: peak resident size creating and extracting a 4 GiB member
   through a pipe.
 - `tools/gate`: every leaf above, in order, with an `END` line for each.
