@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Make the pinned oracle image available to docker as `hoard-oracle`.
+
+The image is restored from CACHE/oracle-image.tar when that loads; else it
+is built from ci/oracle.Containerfile (whose package fetches retry with
+backoff) and saved there for the cache. The image's package list, libc and
+the oracle binaries are still checked against hoard-oracle.toml by
+tools/fetch-oracle in every job, so a restored image is verified, not
+trusted. A build that fails because the package mirror did not answer
+exits 75 and says so; it is a fetch failure, not a gate verdict.
+
+    ci/oracle-image --cache DIR
+"""
+import argparse
+import os
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+TAG = 'hoard-oracle'
+MARK = 'FETCH-FAILURE package mirror'
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--cache', type=pathlib.Path, required=True)
+    args = parser.parse_args()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    saved = args.cache / 'oracle-image.tar'
+    if saved.is_file():
+        loaded = subprocess.run(['docker', 'load', '-i', str(saved)])
+        if loaded.returncode == 0 and subprocess.run(['docker', 'image', 'inspect', TAG], stdout=subprocess.DEVNULL).returncode == 0:
+            print('oracle-image: restored %s from the cache' % TAG, flush=True)
+            return 0
+        print('oracle-image: the cached image did not load; building it instead', flush=True)
+        saved.unlink()
+    build = subprocess.Popen(['docker', 'build', '--progress=plain', '--memory=6g', '--memory-swap=6g',
+                              '--cpu-period=100000', '--cpu-quota=200000', '-t', TAG,
+                              '-f', 'ci/oracle.Containerfile', 'ci'],
+                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    fetch_failed = False
+    for line in build.stdout:
+        sys.stdout.write(line)
+        if MARK in line:
+            fetch_failed = True
+    status = build.wait()
+    sys.stdout.flush()
+    if status != 0:
+        if fetch_failed:
+            print('::error title=Package mirror fetch failure::The package snapshot mirror did not answer '
+                  'after bounded retries; no gate leaf ran.')
+            print('FETCH-FAILURE oracle image: the package mirror did not answer after bounded retries. '
+                  'This is a fetch failure, not a gate verdict: no gate leaf ran.', flush=True)
+            return 75
+        print('FAIL oracle-image: docker build exited %d (not a package fetch failure)' % status, flush=True)
+        return 1
+    partial = saved.with_suffix('.partial')
+    if subprocess.run(['docker', 'save', '-o', str(partial), TAG]).returncode != 0:
+        print('oracle-image: built %s; saving it for the cache failed, so the next run builds again' % TAG)
+        partial.unlink(missing_ok=True)
+        return 0
+    os.replace(partial, saved)
+    print('oracle-image: built %s and saved it for the cache' % TAG, flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except OSError as error:
+        print('FAIL oracle-image: ' + str(error), flush=True)
+        raise SystemExit(1)
