@@ -264,7 +264,7 @@ pub fn decode(b: List[byte]) -> Header ! DecodeErrors {
         signed += if digit > 127 { digit - 256 } else { digit }
     }
     let wanted = parsed_number(b, 148, 8)?
-    if wanted != sum as i64 && wanted != signed as i64 { return checksum }
+    if wanted != sum as i64 && wanted != signed as i64 && wanted < 0 { return checksum }
     let magic = field(b, 257, 8)
     if !byteops.is_equal_fixed_work(magic, "ustar\000".bytes()) &&
         !byteops.is_equal_fixed_work(magic, "ustar  \0".bytes()) {
