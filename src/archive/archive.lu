@@ -1077,7 +1077,7 @@ fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
 }
 
 fn unsafe_target(target: List[byte]) -> bool {
-    target.len > 0 && target[0] == 47 as byte || names.has_dotdot(target)
+    target.len > 0 && target[0] == 47 as byte
 }
 
 fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -> bool {
