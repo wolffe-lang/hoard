@@ -549,6 +549,21 @@ fn join(dir: List[byte], name: List[byte]) -> List[byte] {
     out
 }
 
+// (s, ns) is before (s2, ns2).
+fn time_before(s: int, ns: int, s2: int, ns2: int) -> bool {
+    s < s2 || s == s2 && ns < ns2
+}
+
+// A time before the date of --newer.
+fn earlier(r: Run, s: int, ns: int) -> bool {
+    time_before(s, ns, r.o.newer_s, r.o.newer_ns)
+}
+
+// A member the read side passes over under --newer: one older than its date.
+fn older(r: Run, h: header.Header) -> bool {
+    r.o.newer_set && earlier(r, h.mtime as int, h.mtime_ns)
+}
+
 fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
     h.mode = info.mode & 0o7777
     if r.o.mode_set { h.mode = opts.mode_apply(r.o.mode, h.mode, info.kind == 1, r.umask) }
@@ -666,6 +681,15 @@ fn dump(
     }
     if info.kind == 5 {
         if opts.warns(r.o, "file-ignored") { name_err(r, path, "socket ignored") }
+        return
+    }
+    // --newer: a file whose modification and change times are both before
+    // the date is left out; --newer-mtime looks at the first alone.
+    if r.o.newer_set &&
+        info.kind != 1 &&
+        earlier(r, info.mtime_s, info.mtime_ns) &&
+        (r.o.newer_mtime_only || earlier(r, info.ctime_s, info.ctime_ns)) {
+        name_err(r, path, "file is unchanged; not dumped")
         return
     }
     var h = header.regular(copy member)
@@ -855,6 +879,10 @@ fn mtime_note(r: Run) {
     if r.o.verbose == 0 { return }
     if r.o.mtime_set && r.o.mtime_noted {
         date_note(r, "mtime", r.o.mtime_text, r.o.mtime_s, r.o.mtime_ns)
+    }
+    if r.o.newer_set && r.o.newer_noted {
+        let option = if r.o.newer_mtime_only then "newer-mtime" else "after-date"
+        date_note(r, option, r.o.newer_text, r.o.newer_s, r.o.newer_ns)
     }
 }
 
@@ -1491,7 +1519,7 @@ pub fn list(mut r: Run) {
         let next = next_member(mut r, mut rd)
         if next.end { break }
         let h = next.h
-        if !selected(mut r, h.name, h.kind == 53) {
+        if !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
             omitted(r, h)
         } else {
@@ -1933,7 +1961,7 @@ pub fn extract(mut r: Run) {
         if next.end { break }
         let h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if !selected(mut r, h.name, h.kind == 53) {
+        if !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
             omitted(r, h)
             if data > 0 && !skip_data(mut r, mut rd, data) {

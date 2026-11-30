@@ -67,6 +67,14 @@ pub struct Options {
     mtime_text: str,
     // A date string was parsed, so `-v` may note how it was read.
     mtime_noted: bool,
+    // `--newer`, `--after-date`, `-N` or `--newer-mtime`.
+    newer_set: bool,
+    newer_s: int,
+    newer_ns: int,
+    newer_text: str,
+    newer_noted: bool,
+    // `--newer-mtime`: the modification time alone is compared.
+    newer_mtime_only: bool,
     owner_set: bool,
     owner: int,
     owner_name: List[byte],
@@ -198,6 +206,12 @@ fn defaults(prog: str) -> Options {
         mtime_ns: 0,
         mtime_text: "",
         mtime_noted: false,
+        newer_set: false,
+        newer_s: 0,
+        newer_ns: 0,
+        newer_text: "",
+        newer_noted: false,
+        newer_mtime_only: false,
         owner_set: false,
         owner: 0,
         owner_name: [],
@@ -784,6 +798,17 @@ fn parse_mtime(mut o: Options, value: str) {
     o.mtime_text = value
 }
 
+fn parse_newer(mut o: Options, value: str, mtime_only: bool) {
+    let d = date_value(mut o, value)
+    if !d.3 { return }
+    o.newer_set = true
+    o.newer_s = d.0
+    o.newer_ns = d.1
+    o.newer_noted = d.2
+    o.newer_text = value
+    o.newer_mtime_only = mtime_only
+}
+
 fn parse_identity(mut o: Options, value: str, owner: bool) {
     var name = value
     var id: int = 0 - 1
@@ -866,6 +891,10 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "mtime" { parse_mtime(mut o, value); return }
+    if name == "newer" || name == "after-date" || name == "newer-mtime" {
+        parse_newer(mut o, value, name == "newer-mtime")
+        return
+    }
     if name == "owner" { parse_identity(mut o, value, true); return }
     if name == "group" { parse_identity(mut o, value, false); return }
     if name == "numeric-owner" { o.numeric = true; return }
