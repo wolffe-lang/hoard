@@ -1,0 +1,654 @@
+#!/usr/bin/env python3
+"""Run every command case under the pinned GNU tar and under hoard.
+
+Both binaries are invoked through a symlink named `tar` in a scratch bin
+directory, with a scratch HOME, `SHELL=/bin/sh`, `LC_ALL=C`, `TZ=UTC` and a
+fixed umask, over fixtures generated here. A case agrees only when the exit
+status, standard output, standard error, every named output file and the
+extracted tree (names, types, modes, owners, sizes, mtimes, link targets,
+hard-link structure and content digests) are byte-identical.
+
+Creation cases share one generated fixture between the two runs, warmed
+first, so pax access and change times are the same real inputs for both;
+reading cases give each side its own copy of one oracle-made archive.
+
+    tools/oracle [--only NAME] [--bin PATH] [--list]
+"""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+T = 1700000000
+FORMATS = ('gnu', 'ustar', 'pax')
+
+# Features outside this stage. Rows for them are not counted as agreement;
+# each is named so a later stage can retire it.
+NOT_YET = [
+    ('compression', '-z/-j/-J/--zstd/-a/-I: the in-process codecs come later'),
+    ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
+    ('truncated-archive', 'premature end inside member data: the oracle reports a seek-state error that is not yet matched'),
+    ('option-surface', 'options beyond -c/-t/-x, -f, -C, -v, -b, -H, -P, -p, ownership, --mtime=@N and the pax time recipe refuse by name'),
+    ('date-grammar', '--mtime and --newer date forms other than @SECONDS[.FRACTION]'),
+    ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
+    ('patterns', '-T/-X/--exclude, wildcards and anchoring'),
+    ('mutation', '-r/-u/-A/--delete/-d'),
+    ('non-utf8-paths', 'file names that are not UTF-8 on the command line or in the file system'),
+    ('global-pax', 'pax global extended headers are read past but not applied'),
+]
+
+
+# ---------------------------------------------------------------- fixtures
+
+def touch(path, t=T):
+    os.utime(path, ns=(t * 10**9, t * 10**9), follow_symlinks=False)
+
+
+def seal(top):
+    """Fix every mtime under top, deepest first, so directories keep theirs."""
+    paths = sorted(top.rglob('*'), key=lambda p: -len(p.parts))
+    for p in paths:
+        touch(p)
+    touch(top)
+
+
+def fx_basic(w):
+    d = w / 'd'
+    (d / 'sub').mkdir(parents=True)
+    (d / 'f').write_bytes(b'abc\n')
+    (d / 'sub/g').write_bytes(b'')
+    os.symlink('f', d / 'l')
+    os.link(d / 'f', d / 'h')
+    os.mkfifo(d / 'p', 0o640)
+    (d / 'big').write_bytes(b'x' * 123456)
+    seal(d)
+    return ['d']
+
+
+def fx_sizes(w):
+    d = w / 's'
+    d.mkdir()
+    for n in (0, 1, 511, 512, 513, 10239, 10240, 10241, 65537):
+        (d / ('z%05d' % n)).write_bytes(bytes((i * 7 + n) % 251 for i in range(n)))
+    seal(d)
+    return ['s']
+
+
+def fx_names(w):
+    d = w / 'n'
+    d.mkdir()
+    for name in ('a' * 99, 'b' * 100, 'sp ace', 'tab\there', 'back\\slash', 'café', 'q"u\'ote', 'nl\nname'):
+        (d / name).write_bytes(name.encode()[:5])
+    seal(d)
+    return ['n']
+
+
+def fx_long(w):
+    d = w / 'L'
+    deep = d / ('p' * 60) / ('q' * 60)
+    deep.mkdir(parents=True)
+    (deep / ('r' * 30)).write_bytes(b'deep')
+    (d / ('c' * 101)).write_bytes(b'long')
+    os.symlink('u' * 100, d / 'fulllink')
+    seal(d)
+    return ['L']
+
+
+def fx_modes(w):
+    d = w / 'm'
+    d.mkdir()
+    for name, mode in (('r600', 0o600), ('x755', 0o755), ('x700', 0o700), ('s4755', 0o4755),
+                       ('g2755', 0o2755), ('ro444', 0o444), ('none000', 0o000)):
+        (d / name).write_bytes(name.encode())
+        os.chmod(d / name, mode)
+    (d / 'sticky').mkdir()
+    os.chmod(d / 'sticky', 0o1777)
+    (d / 'private').mkdir()
+    (d / 'private/in').write_bytes(b'in')
+    os.chmod(d / 'private', 0o700)
+    seal(d)
+    return ['m']
+
+
+def fx_links(w):
+    d = w / 'k'
+    (d / 'sub').mkdir(parents=True)
+    (d / 'target').write_bytes(b'target')
+    os.symlink('target', d / 'rel')
+    os.symlink('/nonexistent/abs', d / 'abs')
+    os.symlink('../k/target', d / 'dotdot')
+    os.symlink('missing', d / 'dangling')
+    os.symlink('sub', d / 'dirlink')
+    os.link(d / 'target', d / 'sub/hard')
+    seal(d)
+    return ['k']
+
+
+def fx_deep(w):
+    d = w / 'e'
+    (d / 'a/b/c/d/e').mkdir(parents=True)
+    (d / 'a/b/c/d/e/leaf').write_bytes(b'leaf')
+    (d / 'empty').mkdir()
+    (d / 'a/b/mid').write_bytes(b'mid')
+    seal(d)
+    return ['e']
+
+
+def fx_hard(w):
+    d = w / 'hl'
+    (d / 'sub').mkdir(parents=True)
+    (d / 'a').write_bytes(b'shared')
+    os.link(d / 'a', d / 'b')
+    os.link(d / 'a', d / 'sub/c')
+    (d / 'solo').write_bytes(b'solo')
+    seal(d)
+    return ['hl']
+
+
+def fx_files(w):
+    for name, data in (('one', b'1'), ('two', b'22'), ('three', b'333')):
+        (w / name).write_bytes(data)
+        touch(w / name)
+    return ['one', 'two', 'three']
+
+
+FIXTURES = {
+    'basic': fx_basic, 'sizes': fx_sizes, 'names': fx_names, 'long': fx_long, 'modes': fx_modes,
+    'links': fx_links, 'deep': fx_deep, 'hard': fx_hard, 'files': fx_files,
+}
+
+
+def fixture(name, w):
+    w.mkdir(parents=True, exist_ok=True)
+    return FIXTURES[name](w)
+
+
+# ---------------------------------------------------------------- cases
+
+class Case:
+    def __init__(self, name, kind, argv, fixture=None, source=None, stdin=None, outputs=(),
+                 user=0, umask=0o022, prepare=None, archive_bytes=None):
+        self.name, self.kind, self.argv, self.fixture = name, kind, argv, fixture
+        self.source, self.stdin, self.outputs, self.user = source, stdin, outputs, user
+        self.umask, self.prepare, self.archive_bytes = umask, prepare, archive_bytes
+
+
+RECIPE = ['--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
+PAX_RECIPE = ['--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime']
+
+
+def operands_of(fix):
+    return {'basic': ['d'], 'sizes': ['s'], 'names': ['n'], 'long': ['L'], 'modes': ['m'],
+            'links': ['k'], 'deep': ['e'], 'hard': ['hl'], 'files': ['one', 'two', 'three']}[fix]
+
+
+def select_of(fix):
+    return {'basic': ['d/sub', 'd/f'], 'sizes': ['s/z00512'], 'names': ['n/' + 'a' * 99],
+            'long': ['L/' + 'c' * 101], 'modes': ['m/s4755', 'm/private'], 'links': ['k/rel', 'k/target'],
+            'deep': ['e/a/b'], 'hard': ['hl/b', 'hl/a'], 'files': ['two']}[fix]
+
+
+def make_dir(name):
+    def prepare(work):
+        (work / name).mkdir(exist_ok=True)
+    return prepare
+
+
+def cases():
+    out = []
+    for fix in FIXTURES:
+        ops = operands_of(fix)
+        for fmt in FORMATS:
+            base = ['--format=' + fmt]
+            recipe = RECIPE + (PAX_RECIPE if fmt == 'pax' else [])
+            p = '%s-%s' % (fix, fmt)
+            out.append(Case('create-file-' + p, 'create', ['tar'] + base + ['-cf', '../out.tar'] + ops, fix, outputs=['../out.tar']))
+            out.append(Case('create-stdout-v-' + p, 'create', ['tar'] + base + ['-cvf', '-'] + ops, fix))
+            out.append(Case('create-vv-' + p, 'create', ['tar'] + base + ['-cvvf', '../out.tar'] + ops, fix, outputs=['../out.tar']))
+            out.append(Case('create-recipe-' + p, 'create', ['tar'] + base + ['-cf', '-'] + recipe + ops, fix))
+            src = (fix, ['--format=' + fmt, '-cf', '-'] + ops)
+            out.append(Case('list-' + p, 'read', ['tar', '-tf', '../a.tar'], source=src))
+            out.append(Case('list-v-' + p, 'read', ['tar', '-tvf', '../a.tar'], source=src))
+            out.append(Case('list-stdin-' + p, 'read', ['tar', '-t'], source=src, stdin='archive'))
+            out.append(Case('list-numeric-' + p, 'read', ['tar', '--numeric-owner', '-tvf', '-'], source=src, stdin='archive'))
+            out.append(Case('extract-' + p, 'read', ['tar', '-xf', '../a.tar'], source=src))
+            out.append(Case('extract-v-stdin-' + p, 'read', ['tar', '-xvf', '-'], source=src, stdin='archive'))
+            out.append(Case('extract-vv-' + p, 'read', ['tar', '-xvvf', '../a.tar'], source=src))
+            out.append(Case('extract-C-' + p, 'read', ['tar', '-xf', '../a.tar', '-C', 'into'], source=src, prepare=make_dir('into')))
+            out.append(Case('extract-select-' + p, 'read', ['tar', '-xvf', '../a.tar'] + select_of(fix), source=src))
+    out += extra_cases()
+    return out
+
+
+def raw_archive(entries, end=True):
+    """Hand-built ustar members for refusal rows (our own field encoder)."""
+    data = b''
+    for name, kind, link, payload in entries:
+        h = bytearray(512)
+        fields = [(0, name), (100, b'0000644\0' if kind != b'5' else b'0000755\0'), (108, b'0000000\0'),
+                  (116, b'0000000\0'), (124, b'%011o\0' % len(payload)), (136, b'14524770400\0'),
+                  (156, kind), (157, link), (257, b'ustar\x0000')]
+        for off, val in fields:
+            h[off:off + len(val)] = val
+        h[148:156] = b' ' * 8
+        h[148:156] = b'%06o\0 ' % sum(h)
+        data += bytes(h) + payload + b'\0' * ((-len(payload)) % 512)
+    if end:
+        data += b'\0' * 1024
+    return data + b'\0' * ((-len(data)) % 10240)
+
+
+def extra_cases():
+    out = []
+    add = out.append
+    # Command-line grammar, statuses and usage diagnostics.
+    for name, argv in [
+        ('opt-none', []), ('opt-unknown-long', ['--bad']), ('opt-unknown-short', ['-Q']),
+        ('opt-unknown-in-cluster', ['-cQf', '-', 'one']), ('opt-missing-f', ['-tf']),
+        ('opt-missing-long-file', ['--file']), ('opt-missing-C', ['-xf', '../a.tar', '-C']),
+        ('opt-verbose-argument', ['--verbose=3', '-tf', '-']), ('opt-two-ops', ['-ct']),
+        ('opt-two-long-ops', ['--create', '--extract']), ('opt-format-bad', ['--format=bogus', '-cf', '-', 'one']),
+        ('opt-format-missing', ['--format']), ('opt-blocking-zero', ['-b', '0', '-cf', '-', 'one']),
+        ('opt-blocking-word', ['--blocking-factor=x', '-cf', '-', 'one']), ('opt-cowardly', ['-cf', '-']),
+        ('opt-cowardly-old', ['c']), ('opt-old-missing-arg', ['xf']), ('opt-ambiguous-lis', ['--lis']),
+        ('opt-no-op-format', ['--format', 'gnu']), ('opt-only-f', ['-f', 'x']),
+        ('opt-repeated-op', ['-x', '-x', '-f', '../a.tar']),
+    ]:
+        add(Case(name, 'create', ['tar'] + argv, 'files'))
+    # Old-style and long spellings over one small tree.
+    for name, argv in [
+        ('style-old-cvf', ['cvf', '../out.tar', 'one', 'two']), ('style-old-cfv', ['cfv', '../out.tar', 'one']),
+        ('style-old-vcf', ['vcf', '../out.tar', 'one']), ('style-old-cbf', ['cbf', '1', '-', 'one']),
+        ('style-old-cfb', ['cfb', '-', '1', 'one']), ('style-long', ['--create', '--file=../out.tar', '--verbose', 'one']),
+        ('style-long-separate', ['--create', '--file', '../out.tar', 'one', 'two']), ('style-prefix', ['--cre', '--fil=../out.tar', 'one']),
+        ('style-attached-f', ['-cf../out.tar', 'one']), ('style-verbose-after', ['-cf', '-', 'one', '-v']),
+        ('style-double-dash', ['-cf', '-', '--', '-v']), ('style-blocking-1', ['-b1', '-cf', '-', 'one']),
+        ('style-blocking-64', ['--blocking-factor=64', '-cf', '-', 'one', 'two']), ('style-posix', ['--posix', '-cf', '-'] + RECIPE + PAX_RECIPE + ['one']),
+        ('style-format-posix', ['--format=posix', '-cf', '-'] + RECIPE + PAX_RECIPE + ['one']), ('style-H', ['-H', 'ustar', '-cf', '-', 'one']),
+        ('style-default-stdout', ['-c', 'one']), ('style-C-twice', ['-cvf', '-', '-C', 'sub', 'x', '-C', '..', 'one']),
+        ('style-C-missing', ['-cvf', '-', 'one', '-C', 'nodir', 'two']), ('style-dot-slash', ['-cvf', '-', './one']),
+        ('style-repeat-operand', ['-cvvf', '-', 'one', 'one']), ('style-dotdot-operand', ['-cvf', '-', '../work/one']),
+        ('style-dotdot-inside', ['-cvf', '-', 'sub/../one']), ('style-double-slash', ['-cvf', '-', 'sub//x']),
+        ('style-missing-operand', ['-cf', '-', 'missing', 'one']), ('style-missing-quoted', ['-cf', '-', 'mis\nsing']),
+        ('style-mtime-note', ['-cvf', '-', '--mtime=@1700000000', 'one']), ('style-mtime-fraction', ['-cvf', '../out.tar', '--mtime=@1700000000.25', 'one']),
+        ('style-owner-names', ['-cvvf', '-', '--owner=wolf:1234', '--group=pack:4321', 'one']),
+        ('style-owner-numeric', ['-cvvf', '-', '--owner=1234', '--group=4321', 'one']),
+        ('style-owner-zero', ['-cvvf', '-', '--owner=0', '--group=0', 'one']),
+        ('style-width-grows', ['-cvvf', '-', '--owner=averyveryverylongusername:5', '--group=grp:6', 'one', 'two']),
+        ('style-device', ['-cvvf', '-', '-C', '/dev', 'null', 'zero']),
+        ('style-device-numeric', ['--numeric-owner', '-cvvf', '-', '-C', '/dev', 'null']),
+        ('style-device-ustar', ['--format=ustar', '-cf', '-', '-C', '/dev', 'null']),
+        ('style-device-pax', ['--format=pax', '-cf', '-'] + PAX_RECIPE + ['-C', '/dev', 'null']),
+        ('style-socketless-empty-dir', ['-cvf', '-', 'emptydir']),
+    ]:
+        add(Case(name, 'create', ['tar'] + argv, 'files', outputs=['../out.tar'] if '../out.tar' in argv or any('../out.tar' in a for a in argv) else (),
+                 prepare=prepare_style))
+    # A 101-byte symlink target: GNU and pax spell it with extensions.
+    for fmt in ('gnu', 'pax'):
+        add(Case('style-longlink-' + fmt, 'create', ['tar', '--format=' + fmt, '-cvvf', '-'] + RECIPE + (PAX_RECIPE if fmt == 'pax' else []) + ['longlink'], 'files', prepare=long_link))
+    # Absolute names on creation (the scratch path is identical for both runs).
+    add(Case('style-absolute', 'create', ['tar', '-cvf', '-', '@ABS@/one'], 'files'))
+    add(Case('style-absolute-P', 'create', ['tar', '-cvPf', '-', '@ABS@/one'], 'files'))
+    add(Case('style-absolute-two', 'create', ['tar', '-cvf', '-', '@ABS@/one', '../work/two'], 'files'))
+    # Reading malformed or unusual archives.
+    good = ('files', ['-cf', '-', 'one', 'two', 'three'])
+    add(Case('read-garbage', 'read', ['tar', '-tf', '../a.tar'], archive_bytes=bytes(range(256)) * 8))
+    add(Case('read-empty', 'read', ['tar', '-tf', '../a.tar'], archive_bytes=b''))
+    add(Case('read-zeros', 'read', ['tar', '-tvf', '../a.tar'], archive_bytes=b'\0' * 10240))
+    add(Case('read-missing-archive', 'read', ['tar', '-tf', 'missing.tar'], archive_bytes=b''))
+    add(Case('read-missing-archive-x', 'read', ['tar', '-xf', 'missing.tar'], archive_bytes=b''))
+    add(Case('read-missing-member', 'read', ['tar', '-tf', '../a.tar', 'nosuch', 'two'], source=good))
+    add(Case('read-missing-member-x', 'read', ['tar', '-xvf', '../a.tar', 'two', 'nosuch'], source=good))
+    add(Case('read-duplicate-operand', 'read', ['tar', '-xvf', '../a.tar', 'two', 'two'], source=good))
+    add(Case('read-C-missing', 'read', ['tar', '-C', 'nodir', '-xf', '../a.tar'], source=good))
+    add(Case('read-C-missing-t', 'read', ['tar', '-tf', '../a.tar', '-C', 'nodir'], source=good))
+    add(Case('read-old-style', 'read', ['tar', 'tvf', '../a.tar'], source=good))
+    add(Case('read-old-style-x', 'read', ['tar', 'xvf', '../a.tar', 'one'], source=good))
+    add(Case('read-mtime-note', 'read', ['tar', '-tvf', '../a.tar', '--mtime=@1'], source=good))
+    add(Case('read-dir-prefix', 'read', ['tar', '-tf', '../a.tar', 'd/sub'], source=('basic', ['-cf', '-', 'd'])))
+    add(Case('read-dir-partial', 'read', ['tar', '-tf', '../a.tar', 'd/su'], source=('basic', ['-cf', '-', 'd'])))
+    add(Case('read-trailing-slash', 'read', ['tar', '-tf', '../a.tar', 'd/sub/', 'd//f'], source=('basic', ['-cf', '-', 'd'])))
+    add(Case('read-existing-tree', 'read', ['tar', '-xvf', '../a.tar'], source=('basic', ['-cf', '-', 'd']), prepare=existing_tree))
+    for corrupt in ('first', 'middle', 'checksum-field', 'lone-zero'):
+        add(Case('read-corrupt-' + corrupt, 'read', ['tar', '-tvf', '../a.tar'], source=good, prepare=None,
+                 archive_bytes=('corrupt', corrupt)))
+    # Extraction safety rows: refusals, stripping, -P and link rules.
+    raw = lambda *e: raw_archive(list(e))
+    rows = {
+        'dotdot-leading': raw((b'../escaped', b'0', b'', b'x')),
+        'dotdot-inner': raw((b'a/../escaped', b'0', b'', b'x')),
+        'dotdot-deep': raw((b'a/../../escaped', b'0', b'', b'x')),
+        'dotdot-dot': raw((b'./../escaped', b'0', b'', b'x')),
+        'absolute-strip': raw((b'/abs/file', b'0', b'', b'x')),
+        'symlink-relative-follow': raw((b'target/', b'5', b'', b''), (b's', b'2', b'target', b''), (b's/child', b'0', b'', b'c')),
+        'symlink-dotdot-refuse': raw((b'target/', b'5', b'', b''), (b's', b'2', b'../x/target', b''), (b's/child', b'0', b'', b'c')),
+        'symlink-absolute-refuse': raw((b's', b'2', b'/abs/target', b''), (b's/child', b'0', b'', b'c')),
+        'symlink-missing-target': raw((b's', b'2', b'target', b''), (b's/child', b'0', b'', b'c')),
+        'symlink-dotdot-alone': raw((b's', b'2', b'../outside', b'')),
+        'hard-missing': raw((b'h', b'1', b'missing', b'')),
+        'hard-forward': raw((b'h', b'1', b'later', b''), (b'later', b'0', b'', b'L')),
+        'hard-backward': raw((b'first', b'0', b'', b'F'), (b'h', b'1', b'first', b'')),
+        'hard-dotdot-strip': raw((b'first', b'0', b'', b'F'), (b'h', b'1', b'../first', b'')),
+        'hard-absolute-strip': raw((b'h', b'1', b'/abs/first', b'')),
+        'implicit-parents': raw((b'p/q/r/file', b'0', b'', b'deep')),
+        'directory-twice': raw((b'dir/', b'5', b'', b''), (b'dir/f', b'0', b'', b'1'), (b'dir/', b'5', b'', b'')),
+        'file-then-dir': raw((b'x', b'0', b'', b'1'), (b'x/', b'5', b'', b''), (b'x/y', b'0', b'', b'2')),
+        'dir-then-file': raw((b'y/', b'5', b'', b''), (b'y', b'0', b'', b'3')),
+        'nonempty-dir-then-file': raw((b'z/', b'5', b'', b''), (b'z/in', b'0', b'', b'4'), (b'z', b'0', b'', b'5')),
+        'file-replaced': raw((b'f', b'0', b'', b'old'), (b'f', b'0', b'', b'new')),
+        'symlink-replaced-by-file': raw((b'f', b'0', b'', b'a'), (b'l', b'2', b'f', b''), (b'l', b'0', b'', b'plain')),
+    }
+    for name, data in rows.items():
+        add(Case('safety-' + name, 'read', ['tar', '-xvf', '../a.tar'], archive_bytes=data))
+        if name.startswith(('dotdot', 'absolute', 'symlink-dotdot', 'symlink-absolute', 'hard-dotdot', 'hard-absolute')):
+            add(Case('safety-' + name + '-P', 'read', ['tar', '-xvPf', '../a.tar'], archive_bytes=data))
+    # Permissions and ownership as root and as an ordinary user.
+    perm = raw_perm()
+    for user in (0, 65534):
+        who = 'root' if user == 0 else 'user'
+        for name, argv in [('default', []), ('p', ['-p']), ('no-same-permissions', ['--no-same-permissions']),
+                           ('same-owner', ['--same-owner']), ('no-same-owner', ['--no-same-owner']),
+                           ('numeric', ['--numeric-owner'])]:
+            add(Case('perm-%s-%s' % (who, name), 'read', ['tar', '-xvf', '../a.tar'] + argv, archive_bytes=perm,
+                     user=user, umask=0o027))
+    return out
+
+
+def raw_perm():
+    entries = []
+    data = b''
+    for name, kind, mode, payload in ((b'dir/', b'5', b'0000777\0', b''), (b'dir/f', b'0', b'0006777\0', b'pp'),
+                                      (b'g', b'0', b'0000640\0', b'g')):
+        h = bytearray(512)
+        for off, val in [(0, name), (100, mode), (108, b'0002322\0'), (116, b'0002322\0'),
+                         (124, b'%011o\0' % len(payload)), (136, b'14524770400\0'), (156, kind), (257, b'ustar\x0000')]:
+            h[off:off + len(val)] = val
+        h[148:156] = b' ' * 8
+        h[148:156] = b'%06o\0 ' % sum(h)
+        data += bytes(h) + payload + b'\0' * ((-len(payload)) % 512)
+    data += b'\0' * 1024
+    return data + b'\0' * ((-len(data)) % 10240)
+
+
+def prepare_style(work):
+    (work / 'sub').mkdir(exist_ok=True)
+    (work / 'sub/x').write_bytes(b'x')
+    (work / 'emptydir').mkdir(exist_ok=True)
+    touch(work / 'sub/x')
+    touch(work / 'sub')
+    touch(work / 'emptydir')
+
+
+def long_link(work):
+    os.symlink('t' * 101, work / 'longlink')
+    touch(work / 'longlink')
+
+
+def existing_tree(work):
+    d = work / 'd'
+    (d / 'sub').mkdir(parents=True)
+    (d / 'f').write_bytes(b'old contents that are longer')
+    (d / 'l').write_bytes(b'regular file where a symlink will go')
+    os.chmod(d / 'sub', 0o700)
+
+
+def corrupt_bytes(data, how):
+    b = bytearray(data)
+    if how == 'first':
+        b[0] ^= 1
+    elif how == 'middle':
+        b[1024] ^= 1
+    elif how == 'checksum-field':
+        b[1024 + 148] = ord('9')
+    elif how == 'lone-zero':
+        return bytes(b[:1024]) + b'\0' * 512
+    return bytes(b)
+
+
+# ---------------------------------------------------------------- running
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def snapshot(top, since_ns):
+    """Every entry under top with its observable metadata."""
+    rows = []
+    inodes = {}
+    if not top.exists():
+        return rows
+    for dirpath, dirnames, filenames in os.walk(top):
+        dirnames.sort()
+        for name in sorted(dirnames + filenames):
+            p = pathlib.Path(dirpath) / name
+            s = p.lstat()
+            kind = stat.S_IFMT(s.st_mode)
+            row = dict(path=str(p.relative_to(top)), type=kind, mode=oct(stat.S_IMODE(s.st_mode)), uid=s.st_uid, gid=s.st_gid)
+            row['mtime'] = 'recent' if s.st_mtime_ns >= since_ns else s.st_mtime_ns
+            if stat.S_ISREG(kind):
+                row['size'] = s.st_size
+                row['sha256'] = digest(p)
+                if s.st_nlink > 1:
+                    key = (s.st_dev, s.st_ino)
+                    row['link_group'] = inodes.setdefault(key, row['path'])
+            elif stat.S_ISLNK(kind):
+                row['target'] = os.readlink(p)
+            elif stat.S_ISCHR(kind) or stat.S_ISBLK(kind):
+                row['rdev'] = s.st_rdev
+            rows.append(row)
+    return rows
+
+
+class Harness:
+    def __init__(self, hoard):
+        self.oracle = ROOT / '.oracle/tar'
+        self.hoard = hoard
+        self.base = ROOT / 'target/oracle-cases'
+
+    def env(self, side_dir):
+        return dict(PATH=str(side_dir / 'bin') + ':/usr/bin:/bin', LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
+                    HOME=str(side_dir / 'home'), TMPDIR=str(side_dir / 'home'))
+
+    def side(self, root, label, binary, user):
+        d = root / label
+        for sub in ('bin', 'home', 'work'):
+            (d / sub).mkdir(parents=True, exist_ok=True)
+        (d / 'bin/tar').symlink_to(binary)
+        if user:
+            for p in [d, d / 'home', d / 'work']:
+                os.chown(p, user, user)
+        return d
+
+    def run(self, case, argv, side_dir, cwd, stdin_bytes):
+        argv = [a.replace('@ABS@', str(cwd)) for a in argv]
+        mask = case.umask
+        user = case.user
+
+        def pre():
+            os.umask(mask)
+            if user:
+                os.setgroups([])
+                os.setgid(user)
+                os.setuid(user)
+        try:
+            p = subprocess.run(argv, executable=str(side_dir / 'bin/tar'), cwd=cwd, env=self.env(side_dir),
+                               input=stdin_bytes if stdin_bytes is not None else b'', capture_output=True,
+                               preexec_fn=pre, timeout=120)
+        except subprocess.TimeoutExpired:
+            return (None, b'', b'timeout')
+        return (p.returncode, p.stdout, p.stderr)
+
+    def source_archive(self, case, root):
+        if case.archive_bytes is not None and not isinstance(case.archive_bytes, tuple):
+            return case.archive_bytes
+        fix, args = case.source
+        src = root / 'source'
+        ops = fixture(fix, src / 'work')
+        if fix == 'files':
+            prepare_style(src / 'work')
+        p = subprocess.run(['tar'] + args, executable=str(self.oracle), cwd=src / 'work',
+                           env=self.env(src), capture_output=True, preexec_fn=lambda: os.umask(0o022))
+        if p.returncode not in (0, 2) or not p.stdout:
+            raise ValueError('source archive failed for %s: %r' % (case.name, p.stderr))
+        data = p.stdout
+        if isinstance(case.archive_bytes, tuple):
+            data = corrupt_bytes(data, case.archive_bytes[1])
+        return data
+
+    def one(self, case):
+        root = self.base / case.name
+        if root.exists():
+            subprocess.run(['rm', '-rf', str(root)], check=True)
+        root.mkdir(parents=True)
+        results = {}
+        since = time.time_ns() - 2 * 10**9
+        if case.kind == 'create':
+            shared = root / 'shared'
+            (shared / 'work').mkdir(parents=True)
+            fixture(case.fixture, shared / 'work')
+            if case.prepare:
+                case.prepare(shared / 'work')
+            (shared / 'a.tar').write_bytes(b'')
+            for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
+                side_dir = self.side(root, label, binary, case.user)
+                # Warm every access time with a discarded run, then measure.
+                self.run(case, case.argv, side_dir, shared / 'work', None)
+                for o in case.outputs:
+                    (shared / 'work' / o).unlink(missing_ok=True)
+            for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
+                side_dir = root / label
+                res = self.run(case, case.argv, side_dir, shared / 'work', None)
+                files = {}
+                for o in case.outputs:
+                    f = shared / 'work' / o
+                    files[o] = f.read_bytes() if f.exists() else None
+                    f.unlink(missing_ok=True)
+                results[label] = dict(exit=res[0], stdout=res[1], stderr=res[2], files=files, tree=[])
+        else:
+            data = self.source_archive(case, root)
+            for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
+                side_dir = self.side(root, label, binary, case.user)
+                (side_dir / 'a.tar').write_bytes(data)
+                if case.user:
+                    os.chown(side_dir / 'a.tar', case.user, case.user)
+                if case.prepare:
+                    case.prepare(side_dir / 'work')
+                res = self.run(case, case.argv, side_dir, side_dir / 'work', data if case.stdin == 'archive' else None)
+                results[label] = dict(exit=res[0], stdout=res[1], stderr=res[2], files={},
+                                      tree=snapshot(side_dir / 'work', since))
+        return results
+
+
+def describe(a, b):
+    lines = []
+    for key in ('exit', 'stdout', 'stderr'):
+        if a[key] != b[key]:
+            x, y = a[key], b[key]
+            if isinstance(x, bytes) and (len(x) > 1500 or b'\0' in x or b'\0' in y):
+                n = next((i for i in range(min(len(x), len(y))) if x[i] != y[i]), min(len(x), len(y)))
+                lines.append('%s: lengths %d/%d, first difference at byte %d' % (key, len(x), len(y), n))
+            else:
+                lines.append('%s: oracle %r' % (key, x))
+                lines.append('%s:  hoard %r' % (key, y))
+    for name in a['files']:
+        x, y = a['files'][name], b['files'].get(name)
+        if x != y:
+            if x is None or y is None:
+                lines.append('file %s: oracle %s, hoard %s' % (name, x is not None, y is not None))
+            else:
+                n = next((i for i in range(min(len(x), len(y))) if x[i] != y[i]), min(len(x), len(y)))
+                lines.append('file %s: lengths %d/%d, first difference at byte %d' % (name, len(x), len(y), n))
+    if a['tree'] != b['tree']:
+        ta = {r['path']: r for r in a['tree']}
+        tb = {r['path']: r for r in b['tree']}
+        for path in sorted(set(ta) | set(tb)):
+            if ta.get(path) != tb.get(path):
+                lines.append('tree %r: oracle %s' % (path, ta.get(path)))
+                lines.append('tree %r:  hoard %s' % (path, tb.get(path)))
+    return lines
+
+
+def check_identity():
+    pin = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())['tar']
+    oracle = ROOT / '.oracle/tar'
+    if not oracle.is_file() or digest(oracle) != pin['binary_sha256']:
+        raise ValueError('oracle binary identity mismatch')
+    line = subprocess.check_output([str(oracle), '--version']).splitlines()[0].decode()
+    if line != pin['version_line']:
+        raise ValueError('oracle version mismatch')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--only')
+    parser.add_argument('--bin', type=pathlib.Path, default=ROOT / 'target/release/hoard')
+    parser.add_argument('--list', action='store_true')
+    args = parser.parse_args()
+    all_cases = cases()
+    names = [c.name for c in all_cases]
+    if len(names) != len(set(names)):
+        raise ValueError('duplicate case names')
+    if args.list:
+        for n in names:
+            print(n)
+        return 0
+    check_identity()
+    if not args.bin.is_file():
+        print('FAIL oracle: hoard binary not built: %s' % args.bin)
+        return 1
+    if os.geteuid() != 0:
+        print('FAIL oracle: the case corpus runs as container root (ownership and user rows)')
+        return 1
+    os.umask(0o022)
+    harness = Harness(args.bin.resolve())
+    selected = [c for c in all_cases if args.only in (None, c.name)]
+    if not selected:
+        raise ValueError('no case named %r' % args.only)
+    failures = []
+    record = []
+    for case in selected:
+        try:
+            res = harness.one(case)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print('FAIL %s: harness error: %s' % (case.name, error), flush=True)
+            failures.append(case.name)
+            continue
+        a, b = res['oracle'], res['hoard']
+        diff = describe(a, b)
+        record.append(dict(case=case.name, argv=case.argv, agree=not diff, exit=a['exit'],
+                           stdout_sha256=hashlib.sha256(a['stdout']).hexdigest(),
+                           stderr_sha256=hashlib.sha256(a['stderr']).hexdigest(), tree_entries=len(a['tree'])))
+        if diff:
+            failures.append(case.name)
+            print('FAIL %s' % case.name, flush=True)
+            for line in diff[:12]:
+                print('  ' + line, flush=True)
+        else:
+            print('PASS %s' % case.name, flush=True)
+    (ROOT / 'target/oracle-results.json').write_text(json.dumps(record, indent=1) + '\n')
+    for family, why in NOT_YET:
+        print('NOT-YET %s: %s' % (family, why))
+    total = len(selected)
+    agree = total - len(failures)
+    if failures:
+        print('FAIL oracle %d/%d agree; disagreeing: %s' % (agree, total, ' '.join(failures)))
+        return 1
+    print('PASS oracle %d/%d agree' % (agree, total))
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print('FAIL oracle: ' + str(error), file=sys.stderr)
+        raise SystemExit(1)
