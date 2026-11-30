@@ -102,6 +102,9 @@ pub struct Options {
     force_local: bool,
     /// `--occurrence`: which occurrence of each name to act on; 0 for every one.
     occurrence: int,
+    /// `-K`, `--starting-file`: the member to start at.
+    starting: List[byte],
+    starting_set: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -193,6 +196,8 @@ fn defaults(prog: str) -> Options {
         ignore_zeros: false,
         force_local: false,
         occurrence: 0,
+        starting: [],
+        starting_set: false,
     }
 }
 
@@ -764,6 +769,11 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         // restricted mode change nothing hoard's own reader does.
         return
     }
+    if name == "starting-file" {
+        o.starting = value.bytes()
+        o.starting_set = true
+        return
+    }
     if name == "occurrence" {
         if !has_value {
             o.occurrence = 1
@@ -1145,9 +1155,10 @@ pub fn parse(prog: str, args: List[str]) -> Options {
         }
     }
     if o.op == CREATE || o.op == NONE {
-        // --occurrence conflicts with -c, and with no operation at all
-        // (which the pinned build names 'unknown?').
+        // The read controls conflict with -c, and with no operation at all
+        // (which the pinned build names 'unknown?'), in this order.
         var what = ""
+        if o.starting_set { what = "--starting-file" }
         if o.occurrence > 0 { what = "--occurrence" }
         if what.len > 0 {
             let with = if o.op == CREATE then "-c" else "unknown?"

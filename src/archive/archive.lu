@@ -36,8 +36,10 @@ pub struct Run {
     root: bool,
     scratch: List[byte],
     block: List[byte],
-    /// The names members are selected by.
+    /// The names members are selected by, `-K`'s first.
     wanted: List[Wanted],
+    /// `-K`: the starting member has been reached.
+    begun: bool,
     /// An empty name came first: every member is selected.
     match_all: bool,
     /// Directories a name matched exactly.
@@ -62,9 +64,10 @@ pub struct Run {
     exit: int,
 }
 
-/// One name members are selected by: an operand.
+/// One name members are selected by: an operand, or the `-K` member.
 pub struct Wanted {
-    /// The name as matched: an operand without its trailing slashes.
+    /// The name as matched: an operand without its trailing slashes,
+    /// `-K`'s member as given.
     name: List[byte],
     /// The name as given, for messages.
     shown: List[byte],
@@ -113,6 +116,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         scratch: [],
         block: [],
         wanted: [],
+        begun: true,
         match_all: false,
         exact_dirs: [],
         done: false,
@@ -1105,6 +1109,11 @@ fn under(m: List[byte], w: List[byte]) -> int {
 fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
     if r.match_all { return true }
     let member = trimmed(name)
+    if !r.begun {
+        // -K: nothing is selected before its member.
+        if under(member, r.wanted[0].name) == 0 { return false }
+        r.begun = true
+    }
     if r.wanted.len == 0 { return true }
     let n = r.o.occurrence
     var at = 0 - 1
@@ -1190,6 +1199,11 @@ fn wanted_name(name: List[byte], shown: List[byte]) -> Wanted {
 }
 
 fn prepare_operands(mut r: Run) {
+    var operands = 0
+    for it in r.o.items { if !it.chdir { operands += 1 } }
+    // -K's member comes first.
+    let use_k = r.o.starting_set
+    if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting)) }
     for it in r.o.items {
         if !it.chdir {
             // An empty name after the first one takes nothing.
@@ -1198,6 +1212,7 @@ fn prepare_operands(mut r: Run) {
             }
         }
     }
+    r.begun = !use_k
 }
 
 fn change_dirs(mut r: Run) -> bool {
