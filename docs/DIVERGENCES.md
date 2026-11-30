@@ -97,8 +97,11 @@ oracle's status, standard error, standard output and tree for every case
 ## 3. An archive that ends inside a header or a long-name record
 
 Command: `-t` or `-x` of an archive whose last member header, GNU long-name
-record or pax extended header is cut short, or that ends in fewer than 512
-trailing bytes holding a nonzero byte, after at least one whole member.
+record or pax extended header is cut short, that ends in fewer than 512
+trailing bytes holding a nonzero byte, after at least one whole member, or
+that ends on a block boundary right after a whole GNU long-name or
+long-link record or pax extended header, before the member header it
+describes.
 
 **Oracle.** A cut header block is ignored: the members before it are
 listed or extracted, nothing is printed on standard error and the status is
@@ -109,7 +112,9 @@ record prints
     tar: Exiting with failure status due to previous errors
 
 with status 2. A cut inside a pax extended header's data already prints the
-two lines below, and hoard matches it there.
+two lines below, and hoard matches it there. An archive that ends right
+after a whole long-name record or pax extended header is treated like a
+cut header: the record is dropped, nothing is printed and the status is 0.
 
 **hoard.** The members before the cut are listed or extracted as the oracle
 does, then
@@ -123,11 +128,18 @@ after a cut, as the oracle does not report them after a cut inside data.
 **Why.** A partial header holding data is the start of a member the archive
 lost; succeeding silently hides that from every script that checks the
 status. The long-name text is a third message for the same condition.
+An extension record is written only in front of the member it describes,
+so an archive that stops after one has lost that member too.
 A partial first block still prints the oracle's `This does not look like a
 tar archive`, and fewer than 512 zero bytes after the last member, or a
-lone zero block, are still a normal end, as in the oracle.
+lone zero block, are still a normal end, as in the oracle. So are zero
+blocks, a lone zero block and fewer than 512 zero bytes right after an
+extension record: there hoard keeps the oracle's bytes.
 
-**Rows.** As for entry 2, in the same file.
+**Rows.** As for entry 2, in the same file. The oracle's silence after a
+whole extension record is pinned by the `oracle-truncated-*-after-x-*` and
+`oracle-truncated-*-after-long-*` rows, so a change in the oracle is
+noticed.
 
 ## 4. A quote inside a TAR_OPTIONS word
 
