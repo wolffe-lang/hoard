@@ -216,6 +216,8 @@ def main():
     parser.add_argument('--only')
     parser.add_argument('--record', action='store_true')
     args = parser.parse_args()
+    if args.record and args.only:
+        raise ValueError('--record rewrites every pin; it takes no --only')
     oracle = ROOT / '.oracle/tar'
     pin = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())['tar']
     if hashlib.sha256(oracle.read_bytes()).hexdigest() != pin['binary_sha256']:
