@@ -59,6 +59,18 @@ class OracleIdentity(unittest.TestCase):
             argv=run.call_args.args[0]
             self.assertEqual(argv[argv.index('--max-time')+1],'60')
 
+    def test_package_closure_mismatch_is_rejected(self):
+        packages=self.work/'packages';packages.write_bytes(b'compiler=changed\n')
+        with self.assertRaises(ValueError):self.module.verify_packages(packages,'0'*64)
+
+    def test_missing_package_pin_is_rejected(self):
+        packages=self.work/'packages';packages.write_bytes(b'compiler=fixture\n')
+        with self.assertRaises(ValueError):self.module.verify_packages(packages,None)
+
+    def test_package_closure_matches_exact_bytes(self):
+        packages=self.work/'packages';packages.write_bytes(b'compiler=fixture\n')
+        self.module.verify_packages(packages,hashlib.sha256(packages.read_bytes()).hexdigest())
+
     def test_verified_source_records_observed_keyring(self):
         with patch.object(self.module.subprocess,'run',return_value=self.signature_result()):
             self.assertEqual(self.verify(),hashlib.sha256(self.keyring.read_bytes()).hexdigest())
