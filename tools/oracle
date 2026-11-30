@@ -237,6 +237,7 @@ def cases():
     out += extra_cases()
     out += grammar_cases()
     out += listing_cases()
+    out += read_cases()
     return out
 
 
@@ -829,6 +830,295 @@ def listing_cases():
         ('timestamp-list', ['-tvf', '../a.tar'], CLOCK),
     ]:
         read(name, argv, fut, clock=clock)
+    return out
+
+
+def members_of(entries, end=2, record=10240):
+    """Hand-built ustar members from (name, type, payload) and directories
+    from (name,), then `end` zero blocks and padding to `record`."""
+    blocks = []
+    for e in entries:
+        if len(e) == 1:
+            blocks.append((e[0], b'5', b'', b''))
+        else:
+            blocks.append((e[0], e[1], b'', e[2]))
+    data = ustar_blocks(blocks) + b'\0' * (512 * end)
+    if record:
+        data += b'\0' * ((-len(data)) % record)
+    return data
+
+
+def read_cases():
+    """Read controls: -i, -B, -n, --seek, --no-seek, --restrict,
+    --record-size, --force-local, remote names, --occurrence, -K, -s."""
+    out = []
+    add = out.append
+
+    def case(name, argv, **kw):
+        kw.setdefault('outputs', ('../out.tar', '../idx', 'a:b', 'h:x'))
+        add(Case('read-' + name, 'create', ['tar'] + argv, 'files', **kw))
+
+    def read(name, argv, data, **kw):
+        add(Case('read-' + name, 'read', ['tar'] + argv, archive_bytes=data, **kw))
+    F = lambda n, p=b'x': (n, b'0', p)
+    dup = members_of([F(b'f', b'first'), F(b'g', b'g'), F(b'f', b'second'), F(b'f', b'third')])
+    tree = members_of([(b'd/',), F(b'd/one', b'1'), (b'd/sub/',), F(b'd/sub/two', b'22'), (b'e/',), F(b'e/three', b'333')])
+    big = members_of([F(b'f', b'1'), F(b'pad', b'p' * 40000), F(b'g', b'2')])
+    cat = members_of([F(b'one', b'1')]) + members_of([F(b'two', b'22')])
+    cat3 = cat + members_of([F(b'three', b'333')])
+    lone = members_of([F(b'one', b'1')], end=1, record=0)
+    one = members_of([F(b'one', b'1')], end=0, record=0)
+    g512 = b'garbage'.ljust(512, b'\0')
+    zgarb = members_of([F(b'one', b'1')], record=0) + g512 + members_of([F(b'two', b'22')])
+    trailing = members_of([F(b'one', b'1')], record=0)
+    mid = lone + members_of([F(b'two', b'22')])
+    garb = one + g512 + members_of([F(b'two', b'22')])
+    garb2 = one + g512 * 2 + members_of([F(b'two', b'22')], end=0, record=0) + b'junk'.ljust(512, b'\0') + \
+        members_of([F(b'three', b'333')])
+    # -i, and zero blocks without it
+    for name, argv, data in [
+            ('i-cat', ['-i', '-tf', '../a.tar'], cat), ('no-i-cat', ['-tf', '../a.tar'], cat),
+            ('i-cat-x', ['--ignore-zeros', '-xvf', '../a.tar'], cat), ('i-lone', ['-i', '-tf', '../a.tar'], lone),
+            ('i-R-cat', ['-iR', '-tf', '../a.tar'], cat), ('i-v-cat', ['-i', '-tvf', '../a.tar'], cat),
+            ('i-cat3', ['-i', '-tf', '../a.tar'], cat3), ('i-names-cat', ['-i', '-tf', '../a.tar', 'two'], cat),
+            ('i-names-missing', ['-i', '-tf', '../a.tar', 'nosuch'], cat),
+            ('i-lone-warn', ['-i', '--warning=alone-zero-block', '-tf', '../a.tar'], lone),
+            ('i-R-lone', ['-iR', '-tf', '../a.tar'], lone), ('i-trailing', ['-i', '-tf', '../a.tar'], trailing),
+            ('i-R-trailing', ['-iR', '-tf', '../a.tar'], trailing), ('i-noend', ['-i', '-tf', '../a.tar'], one),
+            ('i-noend-warn', ['-i', '--warning=missing-zero-blocks', '-tf', '../a.tar'], one),
+            ('i-mid', ['-i', '-tf', '../a.tar'], mid), ('no-i-mid', ['-tf', '../a.tar'], mid),
+            ('no-i-R-mid', ['-R', '-tf', '../a.tar'], mid), ('i-R-mid', ['-iR', '-tf', '../a.tar'], mid),
+            ('i-zgarb', ['-i', '-tf', '../a.tar'], zgarb), ('no-i-zgarb', ['-tf', '../a.tar'], zgarb),
+            ('i-zgarb-v', ['-i', '-tvf', '../a.tar'], zgarb), ('i-R-zgarb', ['-iR', '-tf', '../a.tar'], zgarb),
+            ('i-zeros', ['-i', '-tf', '../a.tar'], bytes(10240)), ('no-i-zeros', ['-tf', '../a.tar'], bytes(10240)),
+            ('i-R-zeros', ['-iR', '-tf', '../a.tar'], bytes(10240)), ('i-s', ['-i', '-tf', '../a.tar', '-s', 'one', 'two'], cat),
+            ('i-K', ['-i', '-tf', '../a.tar', '-K', 'two'], cat),
+            ('i-zero-partial', ['-i', '-tf', '../a.tar'], lone + bytes(100)),
+            ('i-zero-partial-nonzero', ['-i', '-tf', '../a.tar'], lone + b'garbage'),
+            ('i-R-zero-partial-nonzero', ['-iR', '-tf', '../a.tar'], lone + b'garbage')]:
+        read(name, argv, data)
+    for name, argv, data in [('i-pipe-cat', ['-i', '-tf', '-'], cat), ('i-x-pipe-cat', ['-i', '-xvf', '-'], cat),
+                             ('i-pipe-zgarb', ['-i', '-tf', '-'], zgarb), ('i-lone-pipe', ['-i', '-tf', '-'], lone),
+                             ('i-R-lone-pipe', ['-iR', '-tf', '-'], lone)]:
+        read(name, argv, data, stdin='archive')
+    read('i-totals-cat', ['-i', '--totals', '-tf', '../a.tar'], cat, clock=(T, 0))
+    case('i-create', ['-i', '-cf', '-', 'one'])
+    # -R after a header that does not decode
+    for name, data in [('garb', garb), ('garb2', garb2), ('garb-eof', one + g512), ('garb-partial', one + g512 + b'xyz'),
+                       ('garb-zero-eof', one + g512 + bytes(512)), ('first-garb', g512 + members_of([F(b'one', b'1')])),
+                       ('first-garb2', g512 * 2 + members_of([F(b'one', b'1')])),
+                       ('garb-garb-end', one + g512 + g512 + bytes(1024))]:
+        read(name + '-R', ['-R', '-tf', '../a.tar'], data)
+        read(name + '-Rx', ['-R', '-xvf', '../a.tar'], data)
+        read(name + '-iR', ['-iR', '-tf', '../a.tar'], data)
+    read('garb-t', ['-tf', '../a.tar'], garb)
+    read('garb-Rv', ['-R', '-tvf', '../a.tar'], garb)
+    read('garb-R-names', ['-R', '-tf', '../a.tar', 'two'], garb)
+    read('garb-R-names-one', ['-R', '-tf', '../a.tar', 'one'], garb)
+    # -B, -n, --seek, --no-seek, --restrict: nothing changes on these
+    for name, argv in [('restrict-list', ['--restrict', '-tf', '../a.tar']), ('seek-list', ['-n', '-tf', '../a.tar']),
+                       ('no-seek-list', ['--no-seek', '-tf', '../a.tar']), ('B-list-file', ['--read-full-records', '-tf', '../a.tar']),
+                       ('seek-x', ['--seek', '-xvf', '../a.tar']), ('no-seek-x', ['--no-seek', '-xvf', '../a.tar']),
+                       ('seek-no-seek', ['--seek', '--no-seek', '-tf', '../a.tar']), ('B-names', ['-B', '-tf', '../a.tar', 'd/one']),
+                       ('n-names', ['-n', '-tf', '../a.tar', 'e']), ('restrict-twice', ['--restrict', '--restrict', '-tf', '../a.tar']),
+                       ('rs-list', ['--record-size=1024', '-tf', '../a.tar']), ('b1-list', ['-b1', '-tf', '../a.tar']),
+                       ('rs-x', ['--record-size=1024', '-xvf', '../a.tar'])]:
+        read(name, argv, tree)
+    for name, argv in [('B-list-stdin', ['-B', '-tf', '-']), ('n-pipe', ['-n', '-tf', '-']), ('B-x-pipe', ['-B', '-xvf', '-']),
+                       ('rs-read-pipe-1024', ['--record-size=1024', '-tf', '-']),
+                       ('rs-read-pipe-512', ['--record-size=512', '-tvf', '-']), ('rs-big-pipe', ['--record-size=20480', '-tf', '-'])]:
+        read(name, argv, tree, stdin='archive')
+    for name, argv in [('totals-big', ['--totals', '-tf', '../a.tar']), ('no-seek-totals-big', ['--no-seek', '--totals', '-tf', '../a.tar']),
+                       ('n-totals-big', ['-n', '--totals', '-tf', '../a.tar']),
+                       ('rs-totals-big', ['--record-size=1024', '--totals', '-tf', '../a.tar']),
+                       ('s-totals-big-f', ['--totals', '-tf', '../a.tar', '-s', 'f']),
+                       ('s-totals-big-g', ['--totals', '-tf', '../a.tar', '-s', 'g']),
+                       ('names-totals-big-f', ['--totals', '-tf', '../a.tar', 'f']),
+                       ('K-totals-big', ['--totals', '-tf', '../a.tar', '-K', 'g']),
+                       ('K-totals-big-f', ['--totals', '-tf', '../a.tar', '-K', 'f']),
+                       ('occ-totals-big', ['--totals', '-tf', '../a.tar', '--occurrence', 'f']),
+                       ('occ-0-totals-big', ['--totals', '-tf', '../a.tar', '--occurrence=0', 'f'])]:
+        read(name, argv, big, clock=(T, 0))
+    for name, argv in [('pipe-totals-big', ['--totals', '-tf', '-']), ('s-pipe-totals-big', ['--totals', '-tf', '-', '-s', 'f']),
+                       ('B-totals-pipe-big', ['-B', '--totals', '-tf', '-'])]:
+        read(name, argv, big, stdin='archive', clock=(T, 0))
+    for name, argv in [('B-create', ['-B', '-cf', '-', 'one']), ('n-create', ['-n', '-cf', '-', 'one']),
+                       ('seek-create', ['--seek', '-cf', '../out.tar', 'one']), ('no-seek-create', ['--no-seek', '-cf', '../out.tar', 'one']),
+                       ('restrict-create', ['--restrict', '-cf', '-', 'one'])]:
+        case(name, argv)
+    # --record-size
+    for v in ('1024', '1000', '0', '1k', 'x'):
+        case('rs-c-' + v, ['--record-size=' + v, '-cf', '-', 'one'])
+    case('rs-then-b', ['--record-size=1024', '-b', '4', '-cf', '-', 'one'])
+    case('b-then-rs', ['-b', '4', '--record-size=1024', '-cf', '-', 'one'])
+    case('rs-b-3', ['--record-size=1024', '-b', '3', '-cf', '-', 'one'])
+    case('b-3-rs', ['-b', '3', '--record-size=1024', '-cf', '-', 'one'])
+    case('rs-missing', ['-cf', '-', '--record-size'])
+    case('rs-missing-arg-eq', ['--record-size', '-cf', '/dev/null', 'one'])
+    case('rs-totals-create', ['--record-size=1024', '--totals', '-cf', '/dev/null', 'one'], clock=(T, 0))
+    for v in ('512', '1536', '1024', '1M', '1B', '2B', 'B', '3B', '5B', '5b', '5K', '1c', '0P'):
+        case('rs-create-' + v, ['--record-size=' + v, '-cf', '-', 'one'])
+    forms = ['1b', '2b', '1K', '1k', '1kB', '1KiB', '1M', '512', '10240', ' 1024', '+1024', '1024x', '1023', '513k',
+             '1c', '2w', '0b', '-1024', '0x400', '01024', '1024 ', 'b', 'k', '', '1kk', '2K', '1.5k', '1Ki', '1e3', '5120',
+             '1536', '512b', '20b', '1m', '1kb', '1KB', '3b', '1w', '256w', '512c', '1024c', '1x', 'B', 'M', 'w',
+             '18446744073709551616', '99999999999999999999999', '00', '+0', '512 ', '\t512', '512\n']
+    for v in forms:
+        t = v.replace(' ', 'sp').replace('.', 'dot').replace('+', 'plus').replace('\t', 'tab').replace('\n', 'nl') or 'empty'
+        case('rs-form-' + t, ['--record-size=' + v, '-cf', '/dev/null', 'one'])
+    for ch in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ':
+        case('rs0-%s-%s' % ('lo' if ch.islower() else 'up', ch), ['--record-size=0' + ch, '-cf', '/dev/null', 'one'])
+    # remote archive names, refused with the oracle's bytes; --force-local
+    case('force-local-colon', ['--force-local', '-cf', 'a:b', 'one'])
+    case('force-local-v', ['--force-local', '-cvf', 'h:x', 'one'])
+    case('colon-archive-slash', ['-cf', './a:b', 'one'], outputs=('./a:b',))
+    for name, a in [('invalid', 'h.invalid:x'), ('user', 'u@h.invalid:/x'), ('empty-host', ':x'), ('empty-file', 'h.invalid:'),
+                    ('at-host', '@h.invalid:x'), ('user-empty', 'u@:x'), ('two-colons', 'h.invalid:a:b'),
+                    ('slash-first', './h:x'), ('dir-colon', 'd/h:x'), ('space', 'a b.invalid:c'),
+                    ('two-at', 'a@b@h.invalid:x'), ('colon-only', ':'), ('abs', '/a:b'), ('dash-host', '-h.invalid:x'),
+                    ('newline', 'a\nb:x'), ('nl-after', 'ab:x\ny'), ('nl-first', '\nab:x'), ('tab', 'a\tb.invalid:x'),
+                    ('ctl', 'a\x01b.invalid:x'), ('del', 'a\x7fb.invalid:x'), ('cr', 'a\rb.invalid:x'),
+                    ('bs', 'a\\b.invalid:x'), ('dq', 'a"b.invalid:x')]:
+        read('rem-t-' + name, ['-tf', a], tree)
+    for name, argv in [('rem-x', ['-xf', 'h.invalid:x']), ('rem-tv', ['-tvf', 'h.invalid:x']),
+                       ('rem-totals', ['--totals', '-tf', 'h.invalid:x']), ('rem-force-local-t', ['--force-local', '-tf', 'a:b']),
+                       ('rem-force-local-after', ['-tf', 'a:b', '--force-local']), ('rem-restrict', ['--restrict', '-tf', 'h.invalid:x']),
+                       ('rem-names', ['-tf', 'h.invalid:x', 'f']), ('rem-K', ['-tf', 'h.invalid:x', '-K', 'f']),
+                       ('rem-C', ['-C', '/', '-tf', 'h.invalid:x']), ('rem-x-C-missing', ['-xf', 'h.invalid:x', '-C', '/nonexistent'])]:
+        read(name, argv, tree)
+    read('rem-tape', ['-t'], tree, env={'TAPE': 'h.invalid:x'})
+    read('rem-tar-options', ['-tf', 'h.invalid:x'], tree, env={'TAR_OPTIONS': '--force-local'})
+    for name, argv in [('rem-c', ['-cf', 'h.invalid:x', 'one']), ('rem-c-v', ['-cvf', 'h.invalid:x', 'one']),
+                       ('rem-c-missing', ['-cf', 'h.invalid:x', 'missing']), ('rem-index', ['-cf', 'h.invalid:x', '--index-file=../idx', 'one']),
+                       ('rem-bad-index', ['-cf', 'h.invalid:x', '--index-file=/nonexistent/idx', 'one']),
+                       ('rem-mtime-note', ['-cvf', 'h.invalid:x', '--mtime=@1700000000', 'one']),
+                       ('rem-totals-c', ['--totals', '-cf', 'h.invalid:x', 'one']), ('rem-at-only', ['-cf', '@:x', 'one']),
+                       ('rem-user-host', ['-cf', 'u@h.invalid:', 'one']), ('rem-c-twice', ['-cf', 'a:b', '-f', 'c:d', 'one'])]:
+        case(name, argv)
+    # --occurrence
+    for name, ops in [('default', ['--occurrence', 'f']), ('2', ['--occurrence=2', 'f']), ('sep', ['--occurrence', '2', 'f']),
+                      ('9', ['--occurrence=9', 'f']), ('0', ['--occurrence=0', 'f']), ('word', ['--occurrence=x', 'f']),
+                      ('no-names', ['--occurrence=2']), ('3', ['--occurrence=3', 'f']), ('2-fg', ['--occurrence=2', 'f', 'g']),
+                      ('1-ff', ['--occurrence=1', 'f', 'f']), ('2-ff', ['--occurrence=2', 'f', 'f']), ('neg', ['--occurrence=-1', 'f']),
+                      ('plus', ['--occurrence=+2', 'f']), ('space', ['--occurrence= 2', 'f']), ('2x', ['--occurrence=2x', 'f']),
+                      ('huge', ['--occurrence=99999999999999999999', 'f']), ('hex', ['--occurrence=0x2', 'f']),
+                      ('octal', ['--occurrence=010', 'f']), ('empty', ['--occurrence=', 'f']),
+                      ('nosuch', ['--occurrence=2', 'nosuch']), ('0-nosuch', ['--occurrence=0', 'nosuch']),
+                      ('twice', ['--occurrence', '--occurrence=3', 'f']), ('twice-rev', ['--occurrence=3', '--occurrence', 'f']),
+                      ('0-none', ['--occurrence=0']), ('2-g', ['--occurrence=2', 'g']), ('k', ['--occurrence=1k', 'f']),
+                      ('max', ['--occurrence=18446744073709551615', 'f']), ('int', ['--occurrence=4294967296', 'f']),
+                      ('prefix', ['--occ=2', 'f']), ('neg0', ['--occurrence=-0', 'f']), ('trail', ['--occurrence=2 ', 'f']),
+                      ('tab', ['--occurrence=\t2', 'f']), ('1-fg', ['--occurrence', 'f', 'g']), ('g-f', ['--occurrence', 'g', 'f']),
+                      ('R', ['-R', '--occurrence=2', 'f']), ('R-fg', ['-R', '--occurrence', 'f', 'g']),
+                      ('R-0-f', ['-R', '--occurrence=0', 'f']), ('R-g', ['-R', '--occurrence', 'g']),
+                      ('R-ff', ['-R', '--occurrence', 'f', 'f'])]:
+        read('occ-' + name, ['-tf', '../a.tar'] + ops, dup)
+    for name, ops in [('v-2', ['--occurrence=2', 'f']), ('v-twice', ['--occurrence', '--occurrence=3', 'f']),
+                      ('v-twice-rev', ['--occurrence=3', '--occurrence', 'f'])]:
+        read('occ-' + name, ['-tvf', '../a.tar'] + ops, dup)
+    read('occ-x-2', ['-xvf', '../a.tar', '--occurrence=2', 'f'], dup)
+    read('occ-x-3', ['-xvf', '../a.tar', '--occurrence=3', 'f'], dup)
+    read('occ-x-meaningless', ['-xf', '../a.tar', '--occurrence'], dup)
+    read('occ-pipe', ['-tf', '-', '--occurrence=2', 'f'], dup, stdin='archive')
+    case('occ-create', ['-cf', '-', '--occurrence', 'one'])
+    case('occ-create-0', ['-cf', '-', '--occurrence=0', 'one'])
+    case('occ-create-x', ['-cf', '-', '--occurrence=x', 'one'])
+    D = lambda n: (n,)
+    shapes = {
+        'tree': tree,
+        'kids-gap': members_of([F(b'd/one'), F(b'd/two'), F(b'e'), F(b'd/three')]),
+        'dir-kid-e': members_of([D(b'd/'), F(b'd/one'), F(b'e')]),
+        'dir-e-kid': members_of([D(b'd/'), F(b'e'), F(b'd/one')]),
+        'dir-kid-edir-kid': members_of([D(b'd/'), F(b'd/one'), D(b'e/'), F(b'd/two')]),
+        'kid-e': members_of([F(b'd/one'), F(b'e')]),
+        'file-kid': members_of([F(b'f'), F(b'f/x'), F(b'g')]),
+        'dir-dir': members_of([D(b'd/'), F(b'e'), D(b'd/'), F(b'd/one'), F(b'g')]),
+        'dirg': members_of([F(b'f', b'first'), D(b'g/'), F(b'f', b'second')]),
+    }
+    for sh, data in shapes.items():
+        names = sorted({n for n in ('d', 'f', 'g', 'd/sub', 'd/one') if (b'\0' if False else n.encode()) in data[:100] or
+                        any(data[k:k + len(n)] == n.encode() and data[k + len(n):k + len(n) + 1] in (b'/', b'\0')
+                            for k in range(0, len(data), 512))})
+        for n in ('1', '2'):
+            for name in names:
+                read('occ-%s-%s-%s' % (sh, n, name.replace('/', '_')), ['-R', '-tf', '../a.tar', '--occurrence=' + n, name], data)
+        read('occ-%s-d-e' % sh, ['-R', '-tf', '../a.tar', '--occurrence', 'd', 'e'], data)
+        read('names-%s-f' % sh, ['-R', '-tf', '../a.tar', 'f'], data)
+    for name, ops in [('d-done', ['--occurrence', 'd', 'd/one']), ('done-d', ['--occurrence', 'd/one', 'd']),
+                      ('2-d-done', ['--occurrence=2', 'd', 'd/one']), ('dsub', ['--occurrence', 'd/sub']),
+                      ('K-dsub', ['-K', 'd/sub', '--occurrence', 'd'])]:
+        read('occ-tree-' + name, ['-tf', '../a.tar'] + ops, tree)
+    nodir = members_of([F(b'd/one', b'1'), F(b'd/two', b'2'), F(b'e', b'3')])
+    read('occ-nodir-d', ['-tf', '../a.tar', '--occurrence', 'd'], nodir)
+    read('occ-nodir-R-d', ['-tf', '../a.tar', '-R', '--occurrence', 'd'], nodir)
+    read('occ-nodir-R-done', ['-tf', '../a.tar', '-R', '--occurrence', 'd/one'], nodir)
+    # -K
+    for name, ops in [('g', ['-K', 'g']), ('missing', ['-K', 'nosuch']), ('with-names', ['-K', 'g', 'f']), ('f', ['-K', 'f']),
+                      ('f-g', ['-K', 'f', 'g']), ('g-g', ['-K', 'g', 'g']), ('nosuch-f', ['-K', 'nosuch', 'f']),
+                      ('twice', ['-K', 'g', '-K', 'f']), ('twice-rev', ['-K', 'f', '-K', 'g']), ('empty', ['-K', '']),
+                      ('slash', ['-K', 'g/']), ('occ', ['-K', 'g', '--occurrence', 'f']), ('occ2', ['-K', 'g', '--occurrence=2', 'f']),
+                      ('f-after', ['g', '-K', 'f']), ('nosuch-nosuch2', ['-K', 'nosuch', 'nosuch2']),
+                      ('nosuch2-after', ['nosuch2', '-K', 'nosuch']), ('g-after-g', ['g', '-K', 'g']),
+                      ('meaningless', ['-K', 'g', '--occurrence']), ('meaningless2', ['-K', 'f', '--occurrence=3']),
+                      ('dot', ['-K', './g']), ('empty-f', ['-K', '', 'f']), ('long', ['--starting-file=g']),
+                      ('R', ['-R', '-K', 'g'])]:
+        read('K-' + name, ['-tf', '../a.tar'] + ops, dup)
+    for name, ops in [('dsub', ['-K', 'd/sub']), ('dsubtwo', ['-K', 'd/sub/two']), ('dsub-e', ['-K', 'd/sub', 'e']),
+                      ('dsub-slash', ['-K', 'd/sub/']), ('d', ['-K', 'd']), ('e', ['-K', 'e']),
+                      ('omit-e', ['--show-omitted-dirs', '-K', 'e'])]:
+        read('K-tree-' + name, ['-tf', '../a.tar'] + ops, tree)
+    read('K-v', ['-tvf', '../a.tar', '-K', 'g'], dup)
+    read('K-x', ['-xvf', '../a.tar', '--starting-file=g'], dup)
+    read('K-x-names', ['-xvf', '../a.tar', '-K', 'g', 'f'], dup)
+    read('K-pipe', ['-tf', '-', '-K', 'g'], dup, stdin='archive')
+    case('K-create', ['-cf', '-', '-K', 'g', 'one'])
+    case('K-create-alone', ['-cf', '-', '-K', 'one'])
+    # -s
+    for name, ops in [('f-g', ['f', 'g']), ('g-f', ['g', 'f']), ('nosuch-g', ['nosuch', 'g']), ('f', ['f']), ('g', ['g']),
+                      ('fgf', ['f', 'g', 'f']), ('ff', ['f', 'f']), ('gg', ['g', 'g']), ('nosuch', ['nosuch']),
+                      ('g-nosuch', ['g', 'nosuch']), ('f-nosuch-g', ['f', 'nosuch', 'g']), ('none', []),
+                      ('empty', ['']), ('f-empty', ['f', '']), ('R-f', ['-R', 'f']), ('R-g-f', ['-R', 'g', 'f']),
+                      ('K', ['-K', 'g', 'f']), ('occ', ['--occurrence=2', 'f']), ('K-alone', ['-K', 'g']),
+                      ('K-g', ['-K', 'g', 'g']), ('Kf-g', ['-K', 'f', 'g']), ('g-Kf', ['g', '-K', 'f']),
+                      ('K-nosuch', ['-K', 'g', 'nosuch']), ('Knosuch-f', ['-K', 'nosuch', 'f']), ('K-f-g', ['-K', 'g', 'f', 'g']),
+                      ('occ-0-f', ['--occurrence=0', 'f']), ('occ-g-f', ['--occurrence', 'g', 'f']),
+                      ('K-occ', ['-K', 'g', '--occurrence', 'f']), ('occ-fg', ['--occurrence', 'f', 'g']),
+                      ('occ2-fg', ['--occurrence=2', 'f', 'g']), ('occ2-gf', ['--occurrence=2', 'g', 'f']),
+                      ('R-occ-g-f', ['-R', '--occurrence', 'g', 'f']), ('occ0-gf', ['--occurrence=0', 'g', 'f'])]:
+        read('s-' + name, ['-tf', '../a.tar', '-s'] + ops, dup)
+    read('s-same-order', ['-tf', '../a.tar', '--same-order', 'nosuch', 'g'], dup)
+    read('s-preserve-order', ['-tf', '../a.tar', '--preserve-order', 'g'], dup)
+    read('s-x', ['-xvf', '../a.tar', '-s', 'g', 'f'], dup)
+    read('s-x-fgf', ['-xvf', '../a.tar', '-s', 'f', 'g', 'f'], dup)
+    read('s-x-missing', ['-xf', '../a.tar', '-s', 'nosuch', 'g'], dup)
+    read('s-v', ['-tvf', '../a.tar', '-s', 'g', 'f'], dup)
+    read('s-pipe', ['-tf', '-', '-s', 'f'], dup, stdin='archive')
+    for name, ops in [('d', ['d']), ('e-d', ['e', 'd']), ('dsub-d', ['d/sub', 'd']), ('d-dsub', ['d', 'd/sub']),
+                      ('done-e', ['d/one', 'e']), ('done-dsub', ['d/one', 'd/sub']), ('e', ['e']),
+                      ('dsubtwo-done', ['d/sub/two', 'd/one']), ('omit-e', ['--show-omitted-dirs', 'e'])]:
+        read('s-tree-' + name, ['-tf', '../a.tar', '-s'] + ops, tree)
+    case('s-create', ['-cf', '-', '-s', 'one'])
+    # names, the empty name and trailing slashes
+    for name, ops in [('empty', ['']), ('g-slash', ['g/']), ('g-dot', ['./g']), ('f-empty', ['-R', 'f', '']),
+                      ('empty-f', ['-R', '', 'f']), ('empty-empty', ['-R', '', '']), ('g-empty', ['-R', 'g', '']),
+                      ('occ-empty-f', ['-R', '--occurrence', '', 'f']), ('occ2-empty', ['-R', '--occurrence=2', '']),
+                      ('occ2-f-empty', ['-R', '--occurrence=2', 'f', '']), ('occ-empty', ['-R', '--occurrence', '']),
+                      ('occ-g-empty', ['-R', '--occurrence', 'g', '']), ('occ3-empty', ['-R', '--occurrence=3', ''])]:
+        read('names-' + name, ['-tf', '../a.tar'] + ops, dup)
+    for name, ops in [('dsub-slash', ['d/sub/']), ('d-slash', ['d/']), ('d-2slash', ['d//']), ('dsub', ['d/sub']),
+                      ('omit-e', ['--show-omitted-dirs', 'e']), ('omit-occ-e', ['--show-omitted-dirs', '--occurrence', 'e'])]:
+        read('names-tree-' + name, ['-tf', '../a.tar'] + ops, tree)
+    # conflicts with -c, and their order
+    for name, argv in [('s-occ', ['-cf', '/dev/null', '-s', '--occurrence', 'one']),
+                       ('occ-s', ['-cf', '/dev/null', '--occurrence', '-s', 'one']),
+                       ('K-s', ['-cf', '/dev/null', '-K', 'g', '-s', 'one']), ('s-K', ['-cf', '/dev/null', '-s', '-K', 'g', 'one']),
+                       ('occ-K', ['-cf', '/dev/null', '--occurrence', '-K', 'g', 'one']), ('i', ['-cf', '/dev/null', '-i', 'one']),
+                       ('multi-occ', ['-cf', 'a', '-f', 'b', '--occurrence', 'one']), ('occ-bad', ['-c', '--occurrence=x']),
+                       ('occ-noname', ['-cf', '/dev/null', '--occurrence']),
+                       ('K-refused', ['-cf', '/dev/null', '-K', 'g', '-z', 'one']),
+                       ('t-occ-noname-refused', ['-tf', '/dev/null', '--occurrence', '-z'])]:
+        case('conflict-' + name, argv)
+    for name, argv in [('occ', ['--occurrence', 'f']), ('s', ['-s']), ('K', ['-K', 'g'])]:
+        case('conflict-no-op-' + name, argv)
     return out
 
 
