@@ -9,7 +9,7 @@ RUN mkdir -p /work-tmp /build-home /etc/ssl/certs && \
     test -s /etc/ssl/certs/ca-certificates.crt && \
     apt-get -o Dir::Temp=/work-tmp -o APT::Update::Error-Mode=any update --snapshot 20261129T000000Z && \
     DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Temp=/work-tmp --snapshot 20261129T000000Z install -y --no-install-recommends \
-      build-essential binutils ca-certificates curl gnupg texinfo info python3 time xz-utils libacl1-dev libattr1-dev libselinux1-dev && \
+      build-essential binutils clang lld ca-certificates curl gnupg texinfo info python3 time xz-utils libacl1-dev libattr1-dev libselinux1-dev && \
     dpkg-query -W > /opt/oracle-packages.tsv && \
     rm -rf /var/lib/apt/lists/* /pins
 ENV HOME=/build-home

@@ -16,6 +16,10 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 def digest(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 
+def verify_packages(path,expected):
+    if not isinstance(expected,str) or len(expected)!=64 or digest(path)!=expected:
+        raise ValueError('oracle package closure differs from pin')
+
 def verify_source(source,signature,keyring,home,pin):
     for _ in range(2):
         if digest(source)!=pin['sha256']:raise ValueError('source SHA-256 mismatch')
@@ -40,6 +44,7 @@ def verify_binary(path,pin):
 def main():
     if platform.system()!='Linux':raise ValueError('build and run the oracle in the pinned Linux container')
     pin=tomllib.loads((ROOT/'hoard-oracle.toml').read_text())
+    verify_packages(pathlib.Path('/opt/oracle-packages.tsv'),pin['environment'].get('packages_sha256'))
     if subprocess.check_output(['ldd','--version']).splitlines()[0].decode()!=pin['environment']['glibc_line']:raise ValueError('libc identity mismatch')
     stage=ROOT/'.oracle';stage.mkdir(exist_ok=True)
     for name,value in [('LC_ALL','C'),('TZ','UTC'),('SHELL','/bin/sh')]:os.environ[name]=value
@@ -50,6 +55,7 @@ def main():
         for name in ('tar','gzip'):verify_binary(stage/name,pin[name])
         print('fetch-oracle: pinned binaries verified');return
     candidates=stage/'candidate';build_pin={n:{k:v for k,v in pin[n].items() if k!='binary_sha256'} for n in ('tar','gzip')}
+    build_pin['environment']=pin['environment']
     build_key=hashlib.sha256(json.dumps(build_pin,sort_keys=True).encode()).hexdigest()
     stamp=candidates/'identity.json'
     if stamp.exists() and json.loads(stamp.read_text())['build_key']!=build_key:raise ValueError('candidate build inputs changed; use a fresh committed build snapshot')
