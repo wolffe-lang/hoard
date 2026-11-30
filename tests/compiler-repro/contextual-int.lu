@@ -1,0 +1,5 @@
+const LIMIT: int = 9223372036854775807
+fn main() {
+    var ceiling = 1
+    for _ in 0..11 { if ceiling > LIMIT / 8 { break }; ceiling *= 8 }; print(ceiling)
+}

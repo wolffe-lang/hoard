@@ -1,0 +1,5 @@
+fn main() {
+    var ceiling: i32 = 1
+    for _ in 0..11 { ceiling *= 8 }
+    print(ceiling)
+}
