@@ -35,7 +35,6 @@ FORMATS = ('gnu', 'ustar', 'pax')
 NOT_YET = [
     ('compression', '-z/-j/-J/--zstd/-a/-I: the in-process codecs come later'),
     ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
-    ('truncated-archive', 'premature end inside member data: the oracle reports a seek-state error that is not yet matched'),
     ('option-surface', 'options beyond -c/-t/-x, -f, -C, -v, -b, -H, -P, -p, ownership, --mtime=@N and the pax time recipe refuse by name'),
     ('date-grammar', '--mtime and --newer date forms other than @SECONDS[.FRACTION]'),
     ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
