@@ -14,6 +14,7 @@ use header
 use names
 use opts
 use dates
+use globs
 
 const CHUNK: int = 65536
 
@@ -63,6 +64,13 @@ pub struct Run {
     /// How many of each remembered file's links were archived, of how many.
     links_seen: List[int],
     links_count: List[int],
+    /// Patterns read from ignore files in the directories being walked.
+    local: List[globs.Pattern],
+    /// How many exclusion patterns, ignore files and tags apply: on a
+    /// create those given before the operand being walked, else all.
+    excl_n: int,
+    ign_n: int,
+    tag_n: int,
     archive_dev: int,
     archive_ino: int,
     multi: bool,
@@ -146,6 +154,10 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         links_name: [],
         links_seen: [],
         links_count: [],
+        local: [],
+        excl_n: 1000000000,
+        ign_n: 1000000000,
+        tag_n: 1000000000,
         archive_dev: 0 - 1,
         archive_ino: 0 - 1,
         multi: false,
@@ -664,6 +676,7 @@ fn dump(
     prefix: List[byte],
     top: bool,
 ) {
+    if walk_excluded(r, path) { return }
     // -h archives what a symbolic link points to.
     let found = if r.o.dereference then fs.stat(path_text(path)) else fs.lstat(path_text(path))
     let info = found else |_| {
@@ -719,14 +732,45 @@ fn dump(
         }
         restore_atime(r, path, info)
         let entries = sorted_entries(r, path, listed)
+        let tag = dir_tag(r, path, entries)
+        if tag >= 0 && r.o.tag_modes[tag] == 3 {
+            name_err(
+                r,
+                path_shown(path, true),
+                "contains a cache directory tag {r.o.tag_names[tag]}; directory not dumped",
+            )
+            return
+        }
         if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
+        if tag >= 0 {
+            let tag_name = r.o.tag_names[tag]
+            name_err(
+                r,
+                path_shown(path, true),
+                "contains a cache directory tag {tag_name}; contents not dumped",
+            )
+            if r.o.tag_modes[tag] == 1 {
+                dump(
+                    mut r,
+                    mut w,
+                    join(path, tag_name.bytes()),
+                    join(member, tag_name.bytes()),
+                    prefix,
+                    false,
+                )
+            }
+            return
+        }
         // Under --no-recursion the directory is still read, as the pinned
         // build reads it, but nothing in it is archived.
         if !r.walk_recurse { return }
+        let mark = r.local.len
+        read_ignore_files(mut r, path, entries)
         for e in entries {
             if r.fatal { return }
             dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix, false)
         }
+        r.local = first_patterns(r.local, mark)
         return
     }
     // GNU remembers files that may be reached twice: those with more than
@@ -853,6 +897,62 @@ fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[fs.E
             keys[j - 1] = kt
             j -= 1
         }
+        i += 1
+    }
+    out
+}
+
+// The first of --exclude-tag's or --exclude-caches' tags the directory
+// holds, or -1. A cache directory tag must start with its signature.
+fn dir_tag(r: Run, dir: List[byte], entries: List[fs.Entry]) -> int {
+    var k = 0
+    while k < r.o.tag_names.len && k < r.tag_n {
+        let want = r.o.tag_names[k].bytes()
+        for e in entries {
+            if names.same(e.name, want) && (!r.o.tag_caches[k] || cache_signed(join(dir, want))) {
+                return k
+            }
+        }
+        k += 1
+    }
+    0 - 1
+}
+
+fn cache_signed(path: List[byte]) -> bool {
+    let body = fs.read_bytes(path_text(path)) else |_| { return false }
+    let sig = "Signature: 8a477f597d28d172789f06886806bc55".bytes()
+    if body.len < sig.len { return false }
+    names.same(names.part(body, 0, sig.len), sig)
+}
+
+// Patterns from the ignore files a directory holds, in force below it.
+fn read_ignore_files(mut r: Run, dir: List[byte], entries: List[fs.Entry]) {
+    var k = 0
+    while k < r.o.ignore_files.len && k < r.ign_n {
+        let want = r.o.ignore_files[k].bytes()
+        k += 1
+        for e in entries {
+            if names.same(e.name, want) {
+                let body = fs.read_bytes(path_text(join(dir, want))) else |_| { continue }
+                for line in opts.pattern_lines(body) {
+                    (mut r.local).push(globs.Pattern {
+                        text: line,
+                        wildcards: true,
+                        anchored: false,
+                        slash: true,
+                        fold: false,
+                    })
+                }
+            }
+        }
+    }
+}
+
+fn first_patterns(all: List[globs.Pattern], n: int) -> List[globs.Pattern] {
+    var out: List[globs.Pattern] = []
+    var i = 0
+    while i < n {
+        (mut out).push(copy all[i])
         i += 1
     }
     out
@@ -1026,6 +1126,9 @@ pub fn create(mut r: Run) {
         } else {
             let member = member_for(mut r, it.value)
             r.walk_recurse = it.recurse
+            r.excl_n = it.excludes
+            r.ign_n = it.ignores
+            r.tag_n = it.tags
             dump(mut r, mut w, it.value, member.name, member.prefix, true)
         }
     }
@@ -1479,6 +1582,27 @@ fn wanted_name(name: List[byte], shown: List[byte], exact: bool) -> Wanted {
     Wanted { name: copy name, shown: copy shown, count: 0, open: false, file: false, exact: exact }
 }
 
+// A member name left out by --exclude, -X or the families.
+fn excluded_member(r: Run, name: List[byte]) -> bool {
+    let m = trimmed(name)
+    var k = 0
+    while k < r.o.excludes.len && k < r.excl_n {
+        if globs.excludes(r.o.excludes[k], m) { return true }
+        k += 1
+    }
+    false
+}
+
+// A file a create leaves out: by an exclusion, or by a pattern read from an
+// ignore file of a directory above it.
+fn walk_excluded(r: Run, path: List[byte]) -> bool {
+    if excluded_member(r, path) { return true }
+    for p in r.local {
+        if globs.excludes(p, path) { return true }
+    }
+    false
+}
+
 fn prepare_operands(mut r: Run) {
     var operands = 0
     for it in r.o.items { if !it.chdir { operands += 1 } }
@@ -1521,7 +1645,7 @@ pub fn list(mut r: Run) {
         let next = next_member(mut r, mut rd)
         if next.end { break }
         let h = next.h
-        if !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
             omitted(r, h)
         } else {
@@ -1963,7 +2087,7 @@ pub fn extract(mut r: Run) {
         if next.end { break }
         let h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
             omitted(r, h)
             if data > 0 && !skip_data(mut r, mut rd, data) {

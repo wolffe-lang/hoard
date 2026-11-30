@@ -11,6 +11,7 @@ use std.fs
 use std.time
 use names
 use dates
+use globs
 
 /// No operation selected yet.
 pub const NONE: int = 0
@@ -51,6 +52,11 @@ pub struct Item {
     value: List[byte],
     /// `--recursion` (the default) or `--no-recursion` when the item was read.
     recurse: bool,
+    /// How many exclusion patterns, ignore files and directory tags were
+    /// given before it: a create applies only those to it.
+    excludes: int,
+    ignores: int,
+    tags: int,
 }
 
 /// Everything the command needs from argv.
@@ -131,6 +137,21 @@ pub struct Options {
     /// Positional options given after an operand with no operand after
     /// them, by their long names: they had no effect.
     trailing: List[str],
+    // Pattern options for what follows: wildcards and anchoring (-1 unset,
+    // 0 off, 1 on), `*` matching `/`, and letter case folded.
+    pat_wild: int,
+    pat_anchor: int,
+    pat_slash: bool,
+    pat_fold: bool,
+    // Exclusion patterns, each with the options in force where it was given.
+    excludes: List[globs.Pattern],
+    // Files of exclusion patterns read in each directory a create walks.
+    ignore_files: List[str],
+    // Directory tags: the file's name, 1 contents, 2 under or 3 all, and
+    // whether it must be a cache directory tag with its signature.
+    tag_names: List[str],
+    tag_modes: List[int],
+    tag_caches: List[bool],
     /// `-h`, `--dereference`: archive what symbolic links point to.
     dereference: bool,
     /// `--hard-dereference`: archive every hard link as a whole file.
@@ -253,6 +274,15 @@ fn defaults(prog: str) -> Options {
         unquote: true,
         recursion: true,
         trailing: [],
+        pat_wild: 0 - 1,
+        pat_anchor: 0 - 1,
+        pat_slash: true,
+        pat_fold: false,
+        excludes: [],
+        ignore_files: [],
+        tag_names: [],
+        tag_modes: [],
+        tag_caches: [],
         dereference: false,
         hard_dereference: false,
         check_links: false,
@@ -861,7 +891,15 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "directory" {
-        (mut o.items).push(Item { chdir: true, value: value.bytes(), recurse: o.recursion })
+        let dir = value.bytes()
+        (mut o.items).push(Item {
+            chdir: true,
+            value: copy dir,
+            recurse: o.recursion,
+            excludes: o.excludes.len,
+            ignores: o.ignore_files.len,
+            tags: o.tag_names.len,
+        })
         return
     }
     if name == "add-file" {
@@ -990,6 +1028,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         warning(mut o, value)
         return
     }
+    if pattern_option(mut o, name, value) { return }
     if name == "unquote" || name == "no-unquote" || name == "recursion" || name == "no-recursion" {
         if name == "unquote" || name == "no-unquote" { o.unquote = name == "unquote" }
         if name == "recursion" || name == "no-recursion" { o.recursion = name == "recursion" }
@@ -1208,9 +1247,167 @@ fn operand(o: Options, arg: str) -> List[byte] {
 
 // Add an operand with the positional options in effect before it, which
 // therefore had an effect.
+// A name as a pattern with the options in force: exclusions take
+// wildcards unanchored, member names neither, unless an option said so.
+fn pattern(o: Options, text: List[byte], member: bool) -> globs.Pattern {
+    let wild = if o.pat_wild < 0 then !member else o.pat_wild == 1
+    let anchored = if o.pat_anchor < 0 then member else o.pat_anchor == 1
+    globs.Pattern {
+        text: copy text,
+        wildcards: wild,
+        anchored: anchored,
+        slash: o.pat_slash,
+        fold: o.pat_fold,
+    }
+}
+
+// A positional option given after an operand affects nothing after it.
+fn positional(mut o: Options, shown: str) {
+    var seen = false
+    for it in o.items { if !it.chdir { seen = true } }
+    if seen { (mut o.trailing).push(shown) }
+}
+
+fn add_exclude(mut o: Options, text: List[byte]) {
+    (mut o.excludes).push(pattern(o, text, false))
+}
+
+fn exclude_text(mut o: Options, t: str) {
+    let b = t.bytes()
+    add_exclude(mut o, b)
+}
+
+fn add_tag(mut o: Options, name: str, mode: int, caches: bool) {
+    (mut o.tag_names).push(name)
+    (mut o.tag_modes).push(mode)
+    (mut o.tag_caches).push(caches)
+}
+
+// -X: one pattern a line, trailing white space dropped, blank lines skipped.
+fn exclude_file(mut o: Options, value: str) {
+    var body: List[byte] = []
+    if value == "-" {
+        var f = fs.stdin()
+        loop {
+            let chunk = fs.read_chunk(mut f, 65536) else |_| { break }
+            if chunk.len == 0 { break }
+            for b in chunk { (mut body).push(b) }
+        }
+    } else {
+        body = fs.read_bytes(value) else |_| {
+            fatal(mut o, "{value}: {os_error_text(os_error())}")
+            return
+        }
+    }
+    for line in pattern_lines(body) { add_exclude(mut o, line) }
+}
+
+/// The lines of a pattern file: trailing white space dropped, blank lines
+/// left out.
+pub fn pattern_lines(body: List[byte]) -> List[List[byte]] {
+    var out: List[List[byte]] = []
+    var start = 0
+    var i = 0
+    while i <= body.len {
+        if i == body.len || body[i] as int == 10 {
+            var end = i
+            while end > start &&
+                (
+                    body[end - 1] as int == 32 ||
+                        body[end - 1] as int >= 9 && body[end - 1] as int <= 13
+                ) {
+                end -= 1
+            }
+            if end > start { (mut out).push(names.part(body, start, end)) }
+            start = i + 1
+        }
+        i += 1
+    }
+    out
+}
+
+// The pattern options: modifiers, --exclude, -X and the exclusion families.
+fn pattern_option(mut o: Options, name: str, value: str) -> bool {
+    if name == "wildcards" || name == "no-wildcards" {
+        o.pat_wild = if name == "wildcards" then 1 else 0
+    } else if name == "anchored" || name == "no-anchored" {
+        o.pat_anchor = if name == "anchored" then 1 else 0
+    } else if name == "wildcards-match-slash" || name == "no-wildcards-match-slash" {
+        o.pat_slash = name == "wildcards-match-slash"
+    } else if name == "ignore-case" || name == "no-ignore-case" {
+        o.pat_fold = name == "ignore-case"
+    } else if name == "exclude" {
+        exclude_text(mut o, value)
+        positional(mut o, "--exclude '{value}'")
+        return true
+    } else if name == "exclude-from" {
+        exclude_file(mut o, value)
+        positional(mut o, "--exclude-from '{value}'")
+        return true
+    } else if name == "exclude-vcs" {
+        for v in vcs_names().split(",") {
+            if v == "arch" { add_exclude(mut o, braced(v)) } else { exclude_text(mut o, v) }
+        }
+    } else if name == "exclude-backups" {
+        for v in ".#*,*~,#*#".split(",") { exclude_text(mut o, v) }
+    } else if name == "exclude-vcs-ignores" {
+        for v in ".cvsignore,.gitignore,.bzrignore,.hgignore".split(",") {
+            (mut o.ignore_files).push(v)
+        }
+    } else if name == "exclude-ignore" || name == "exclude-ignore-recursive" {
+        (mut o.ignore_files).push(value)
+        positional(mut o, "--{name} '{value}'")
+        return true
+    } else if name == "exclude-caches" ||
+        name == "exclude-caches-under" ||
+        name == "exclude-caches-all" {
+        add_tag(
+            mut o,
+            "CACHEDIR.TAG",
+            if name == "exclude-caches" then 1 else if name == "exclude-caches-under" then 2 else 3,
+            true,
+        )
+    } else if name == "exclude-tag" || name == "exclude-tag-under" || name == "exclude-tag-all" {
+        add_tag(
+            mut o,
+            value,
+            if name == "exclude-tag" then 1 else if name == "exclude-tag-under" then 2 else 3,
+            false,
+        )
+        positional(mut o, "--{name} '{value}'")
+        return true
+    } else {
+        return false
+    }
+    positional(mut o, "--" + name)
+    true
+}
+
+// The version-control names --exclude-vcs leaves out, as the pinned build
+// does (its manual's `.hgrags` is `.hgtags`); `arch` stands for `{arch}`.
+fn vcs_names() -> str {
+    "CVS,RCS,SCCS,.git,.gitignore,.gitmodules,.gitattributes,.cvsignore,.svn,.arch-ids,arch,=RELEASE-ID,=meta-update,=update,.bzr,.bzrignore,.bzrtags,.hg,.hgignore,.hgtags,_darcs"
+}
+
+// `w` in braces.
+fn braced(w: str) -> List[byte] {
+    var b: List[byte] = []
+    (mut b).push(123 as byte)
+    for x in w.bytes() { (mut b).push(x) }
+    (mut b).push(125 as byte)
+    b
+}
+
 fn push_operand(mut o: Options, arg: str) {
     let value = operand(o, arg)
-    (mut o.items).push(Item { chdir: false, value: value, recurse: o.recursion })
+    (mut o.items).push(Item {
+        chdir: false,
+        value: copy value,
+        recurse: o.recursion,
+        excludes: o.excludes.len,
+        ignores: o.ignore_files.len,
+        tags: o.tag_names.len,
+    })
     o.trailing = []
 }
 

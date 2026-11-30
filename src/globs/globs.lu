@@ -1,0 +1,209 @@
+//! member: true
+//! Shell patterns for `--exclude`, `-X`, the exclusion families and member
+//! names on `-t` and `-x`: `*`, `?`, bracket classes with `!` or `^`
+//! negation, ranges and a leading `]`, and backslash escapes. Sources: GNU
+//! tar 1.35's installed manual, POSIX's description of shell patterns and
+//! black-box runs of the pinned build. No GNU or gnulib implementation
+//! source.
+
+/// One pattern with the matching options in force where it was given.
+pub struct Pattern {
+    /// The pattern's bytes.
+    text: List[byte],
+    /// `*`, `?` and `[...]` are special; otherwise the text is literal.
+    wildcards: bool,
+    /// Only the whole name, not a trailing run of its components.
+    anchored: bool,
+    /// `*`, `?` and classes match `/` too.
+    slash: bool,
+    /// Letters match either case.
+    fold: bool,
+}
+
+fn lower(c: int) -> int {
+    if c >= 65 && c <= 90 then c + 32 else c
+}
+
+fn same(a: int, b: int, fold: bool) -> bool {
+    if fold then lower(a) == lower(b) else a == b
+}
+
+// One byte `c` against the class whose body starts at `i0`, just after
+// `[`: (1 matched or 0 not, the index after `]`), or (-1, i0) when the
+// class has no closing `]`.
+fn class_at(p: List[byte], i0: int, c: int, fold: bool) -> (int, int) {
+    var i = i0
+    var negated = false
+    if i < p.len && (p[i] as int == 33 || p[i] as int == 94) {
+        negated = true
+        i += 1
+    }
+    let start = i
+    var hit = false
+    loop {
+        if i >= p.len { return (0 - 1, i0) }
+        var ch = p[i] as int
+        if ch == 93 && i > start {
+            i += 1
+            break
+        }
+        if ch == 92 && i + 1 < p.len {
+            i += 1
+            ch = p[i] as int
+        }
+        if i + 2 < p.len && p[i + 1] as int == 45 && p[i + 2] as int != 93 {
+            var hi = p[i + 2] as int
+            if hi == 92 && i + 3 < p.len {
+                hi = p[i + 3] as int
+                i += 1
+            }
+            i += 3
+            let x = if fold then lower(c) else c
+            let a = if fold then lower(ch) else ch
+            let b = if fold then lower(hi) else hi
+            if a <= x && x <= b { hit = true }
+            continue
+        }
+        i += 1
+        if same(ch, c, fold) { hit = true }
+    }
+    (if hit != negated then 1 else 0, i)
+}
+
+fn match_from(
+    p: List[byte],
+    pi0: int,
+    s: List[byte],
+    si0: int,
+    slash: bool,
+    fold: bool,
+    leading: bool,
+) -> bool {
+    var pi = pi0
+    var si = si0
+    while pi < p.len {
+        let ch = p[pi] as int
+        if ch == 42 {
+            while pi < p.len && p[pi] as int == 42 { pi += 1 }
+            if pi == p.len {
+                if slash || leading { return true }
+                var k = si
+                while k < s.len {
+                    if s[k] as int == 47 { return false }
+                    k += 1
+                }
+                return true
+            }
+            var k = si
+            while k <= s.len {
+                if !slash && k > si && s[k - 1] as int == 47 { return false }
+                if match_from(p, pi, s, k, slash, fold, leading) { return true }
+                k += 1
+            }
+            return false
+        }
+        if si >= s.len { return false }
+        let c = s[si] as int
+        if ch == 63 {
+            if !slash && c == 47 { return false }
+            pi += 1
+            si += 1
+            continue
+        }
+        if ch == 91 {
+            if !slash && c == 47 { return false }
+            let r = class_at(p, pi + 1, c, fold)
+            if r.0 < 0 {
+                if c != 91 { return false }
+                pi += 1
+                si += 1
+                continue
+            }
+            if r.0 == 0 { return false }
+            pi = r.1
+            si += 1
+            continue
+        }
+        var lit = ch
+        if ch == 92 && pi + 1 < p.len {
+            pi += 1
+            lit = p[pi] as int
+        }
+        if !same(lit, c, fold) { return false }
+        pi += 1
+        si += 1
+    }
+    si == s.len || leading && s[si] as int == 47
+}
+
+/// A shell pattern against `s`. `slash`: `*`, `?` and classes match `/`.
+/// `leading`: a match of a part of `s` that ends right before a `/`
+/// counts too.
+pub fn fnmatch(p: List[byte], s: List[byte], slash: bool, fold: bool, leading: bool) -> bool {
+    match_from(p, 0, s, 0, slash, fold, leading)
+}
+
+fn literal(p: List[byte], s: List[byte], fold: bool, leading: bool) -> bool {
+    if s.len < p.len { return false }
+    for i in 0..p.len {
+        if !same(p[i] as int, s[i] as int, fold) { return false }
+    }
+    s.len == p.len || leading && s[p.len] as int == 47
+}
+
+fn tail(s: List[byte], from: int) -> List[byte] {
+    var out: List[byte] = []
+    for i in from..s.len { (mut out).push(s[i]) }
+    out
+}
+
+fn one(pat: Pattern, text: List[byte], s: List[byte], leading: bool) -> bool {
+    if pat.wildcards {
+        fnmatch(text, s, pat.slash, pat.fold, leading)
+    } else {
+        literal(text, s, pat.fold, leading)
+    }
+}
+
+// The whole name, or unanchored any trailing run of its components.
+fn any_tail(pat: Pattern, text: List[byte], name: List[byte], leading: bool) -> bool {
+    if one(pat, text, name, leading) { return true }
+    if pat.anchored { return false }
+    var i = 0
+    while i < name.len {
+        if name[i] as int == 47 && one(pat, text, tail(name, i + 1), leading) { return true }
+        i += 1
+    }
+    false
+}
+
+/// An exclusion pattern against a file or member name: the whole name or,
+/// unanchored, any trailing run of its components, where a match of a
+/// leading directory also counts.
+pub fn excludes(pat: Pattern, name: List[byte]) -> bool {
+    any_tail(pat, pat.text, name, true)
+}
+
+/// A member name given on `-t` or `-x` against an archive member: with
+/// `recursion`, a match of a leading directory brings the members under it.
+/// A trailing slash on the name is not part of it.
+pub fn includes(pat: Pattern, name: List[byte], recursion: bool) -> bool {
+    var text = copy pat.text
+    if text.len > 1 && text[text.len - 1] as int == 47 { text = tail_to(text, text.len - 1) }
+    any_tail(pat, text, name, recursion)
+}
+
+fn tail_to(s: List[byte], end: int) -> List[byte] {
+    var out: List[byte] = []
+    for i in 0..end { (mut out).push(s[i]) }
+    out
+}
+
+/// The name holds a character a wildcard pattern would treat specially.
+pub fn has_wildcards(text: List[byte]) -> bool {
+    for b in text {
+        let c = b as int
+        if c == 42 || c == 63 || c == 91 { return true }
+    }
+    false
+}
