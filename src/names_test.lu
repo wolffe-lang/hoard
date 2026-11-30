@@ -1,0 +1,42 @@
+//! member: false
+//! Unit rows for name quoting, prefix stripping, mode text and dates.
+
+use names
+
+fn bytes_of(s: str) -> List[byte] {
+    s.bytes()
+}
+
+fn main() {
+    assert(names.quote(bytes_of("plain name")) == "plain name")
+    assert(names.quote(bytes_of("back\\slash")) == "back\\\\slash")
+    var odd: List[byte] = []
+    for v in [10, 9, 7, 127, 195, 169, 1] { (mut odd).push(v as byte) }
+    assert(names.quote(odd) == "\\n\\t\\a\\177\\303\\251\\001")
+    print("PASS names-quote")
+    let a = names.strip_unsafe(bytes_of("/abs/file"))
+    assert(names.text(a.name) == "abs/file" && names.text(a.prefix) == "/")
+    let b = names.strip_unsafe(bytes_of("a/../../escaped"))
+    assert(names.text(b.name) == "escaped" && names.text(b.prefix) == "a/../../")
+    let c = names.strip_unsafe(bytes_of("./d/f"))
+    assert(names.text(c.name) == "./d/f" && c.prefix.len == 0)
+    let d = names.strip_unsafe(bytes_of("d/../d/f"))
+    assert(names.text(d.name) == "d/f" && names.text(d.prefix) == "d/../")
+    assert(names.has_dotdot(bytes_of("a/../b")))
+    assert(!names.has_dotdot(bytes_of("a/..b/c..")))
+    print("PASS names-strip-unsafe")
+    assert(names.mode_text(48, 0o644) == "-rw-r--r--")
+    assert(names.mode_text(53, 0o1777) == "drwxrwxrwt")
+    assert(names.mode_text(48, 0o6644) == "-rwSr-Sr--")
+    assert(names.mode_text(49, 0o4755) == "hrwsr-xr-x")
+    assert(names.mode_text(50, 0o777) == "lrwxrwxrwx")
+    assert(names.mode_text(51, 0o666) == "crw-rw-rw-")
+    print("PASS names-mode-text")
+    assert(names.date_minutes(1700000000) == "2023-11-14 22:13")
+    assert(names.date_minutes(0) == "1970-01-01 00:00")
+    assert(names.date_minutes(0 - 1) == "1969-12-31 23:59")
+    assert(names.date_minutes(951782400) == "2000-02-29 00:00")
+    assert(names.date_seconds(1700000000, 500000000) == "2023-11-14 22:13:20.5")
+    assert(names.date_seconds(1, 0) == "1970-01-01 00:00:01")
+    print("PASS names-dates")
+}

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tomllib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-REQUIRED={'header_test':{'header-numeric-roundtrip','header-i64-minimum','header-i64-maximum','header-checksum','header-full-width-and-overflow','header-gnu-long-name','header-pax-long-name','header-pax-size-override'}}
+REQUIRED={'header_test':{'header-numeric-roundtrip','header-i64-minimum','header-i64-maximum','header-checksum','header-full-width-and-overflow','header-gnu-long-name','header-pax-long-name','header-pax-size-override'},'names_test':{'names-quote','names-strip-unsafe','names-mode-text','names-dates'}}
 
 
 def accept_checked(raw,tool_status,version,required):
