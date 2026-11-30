@@ -2,6 +2,13 @@
 
 ## Unreleased — 0.1.0
 
+- Report an archive that ends right after a GNU long-name or long-link
+  record or a pax extended header, before the member it describes, with the
+  two lines and status 2 used for every other cut (`docs/DIVERGENCES.md`,
+  entry 3), where GNU tar 1.35 drops the record silently. Zero blocks after
+  such a record are still a normal end. The truncation rows grow to 1014
+  cases.
+
 - Build the create controls as GNU tar 1.35 behaves: `-h` follows links (a
   link that dangles inside a directory ends the run with status 1),
   `--hard-dereference` stores every link whole, `-l` names the files whose
