@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Public text stays plain prose: no internal lane, host or ruling names and
+no generated-by lines in any tracked text file."""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SKIP = {'.git', '.wolf-bin', '.oracle', 'target'}
+PATTERNS = [re.compile(p, re.I) for p in (
+    r'\bhd\d\d[a-z]?\b', r'\bR-[a-z]+\d*-\d+\b', r'\bR-\d{4}-\d+\b', r'\bhasu\b', r'\bkasumi\b',
+    r'\bsatoyama\b', r'\bnomad\b', r'\blanes2\b', r'\bdroplet\b', r'\borch-', r'sprints/',
+    r'\bwollf\b', r'\blarder\b', r'generated with', r'co-authored-by',
+)]
+SELF = pathlib.Path(__file__).resolve()
+
+
+def main():
+    bad = []
+    for path in sorted(ROOT.rglob('*')):
+        rel = path.relative_to(ROOT)
+        if rel.parts and rel.parts[0] in SKIP or not path.is_file() or path.resolve() == SELF:
+            continue
+        data = path.read_bytes()
+        if b'\0' in data:
+            continue
+        text = data.decode('utf-8', 'replace')
+        for number, line in enumerate(text.splitlines(), 1):
+            for pattern in PATTERNS:
+                if pattern.search(line):
+                    bad.append('%s:%d: %s' % (rel, number, pattern.pattern))
+    for line in bad:
+        print('FAIL public-text ' + line)
+    if bad:
+        return 1
+    print('PASS public-text')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
