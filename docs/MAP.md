@@ -31,8 +31,14 @@ missing option argument.
     several links, and with two or more operands every file and symbolic link.
   - `list` and `extract` apply GNU `L`/`K` records and pax `path`, `linkpath`,
     `size`, `uid`, `gid`, `uname`, `gname` and `mtime` records, report
-    unreadable headers once per run of bad blocks, and mark each operand found
-    by the first member it selects.
+    unreadable headers once per run of bad blocks, and read past zero blocks
+    under `-i`. Members are selected through one name list: `-K`'s member
+    first, compared as given; each operand counts its exact matches for
+    `--occurrence`, which ends the read once every name has its occurrence;
+    under `-s` one name is matched at a time and the next takes over once
+    it has matched; an empty first name takes every member.
+  - A remote archive name (`HOST:FILE`) is refused before anything is read
+    or written, with status 128.
   - Extraction strips a leading `/` and everything through the last `..`
     component (reported once per distinct prefix), refuses member names that
     contain `..`, creates symbolic links with absolute or `..` targets behind
