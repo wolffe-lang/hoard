@@ -18,6 +18,27 @@ pub const LIST: int = 2
 /// `-x`, `--extract`, `--get`.
 pub const EXTRACT: int = 3
 
+// Operations this version does not build. They are still operations: two
+// different ones conflict before either is refused.
+const CATENATE: int = 4
+
+const DIFF: int = 5
+
+const APPEND: int = 6
+
+const UPDATE: int = 7
+
+const DELETE: int = 8
+
+const TEST_LABEL: int = 9
+
+// Argument kinds, from the table's suffixes.
+const NO_ARG: int = 0
+
+const REQUIRED: int = 1
+
+const OPTIONAL: int = 2
+
 /// One name-list entry: an operand, or a `-C` directory change.
 pub struct Item {
     chdir: bool,
@@ -49,9 +70,16 @@ pub struct Options {
     same_owner: int,
     action: str,
     status: int,
+    /// The program's name in messages: argv[0], or `--program-name`.
+    name: str,
+    /// argv[0] as invoked, for tar's own `Try` lines.
+    invoked: str,
+    /// argp's name for its `Try` lines: the basename of `name`.
+    argp_name: str,
+    refusal: str,
 }
 
-fn defaults() -> Options {
+fn defaults(prog: str) -> Options {
     Options {
         op: NONE,
         archive: "-".bytes(),
@@ -76,46 +104,71 @@ fn defaults() -> Options {
         same_owner: 0 - 1,
         action: "",
         status: 0 - 1,
+        name: prog,
+        invoked: prog,
+        argp_name: short_name(prog),
+        refusal: "",
     }
 }
 
-// Every long spelling the pinned build accepts, for unique-prefix
-// resolution; only some are implemented, the rest refuse as not yet.
-fn long_names() -> List[str] {
-    "absolute-names,acls,add-file,after-date,anchored,append,atime-preserve,auto-compress,backup,block-number,blocking-factor,bzip2,catenate,check-device,check-links,checkpoint,checkpoint-action,clamp-mtime,compare,compress,concatenate,confirmation,create,delay-directory-restore,delete,dereference,diff,directory,exclude,exclude-backups,exclude-caches,exclude-caches-all,exclude-caches-under,exclude-from,exclude-ignore,exclude-ignore-recursive,exclude-tag,exclude-tag-all,exclude-tag-under,exclude-vcs,exclude-vcs-ignores,extract,file,files-from,force-local,format,full-time,get,group,group-map,gunzip,gzip,hard-dereference,help,hole-detection,ignore-case,ignore-command-error,ignore-failed-read,ignore-zeros,incremental,index-file,info-script,interactive,keep-directory-symlink,keep-newer-files,keep-old-files,label,level,list,listed-incremental,lzip,lzma,lzop,mode,mtime,multi-volume,new-volume-script,newer,newer-mtime,no-acls,no-anchored,no-auto-compress,no-check-device,no-delay-directory-restore,no-ignore-case,no-ignore-command-error,no-null,no-overwrite-dir,no-quote-chars,no-recursion,no-same-owner,no-same-permissions,no-seek,no-selinux,no-unquote,no-verbatim-files-from,no-wildcards,no-wildcards-match-slash,no-xattrs,null,numeric-owner,occurrence,old-archive,one-file-system,one-top-level,overwrite,overwrite-dir,owner,owner-map,pax-option,portability,posix,preserve-order,preserve-permissions,quote-chars,quoting-style,read-full-records,record-size,recursion,recursive-unlink,remove-files,restrict,rmt-command,rsh-command,same-order,same-owner,same-permissions,seek,selinux,show-defaults,show-omitted-dirs,show-snapshot-field-ranges,show-stored-names,show-transformed-names,skip-old-files,sort,sparse,sparse-version,starting-file,strip-components,suffix,tape-length,test-label,to-command,to-stdout,totals,touch,transform,uncompress,ungzip,unlink-first,unquote,update,usage,use-compress-program,utc,verbatim-files-from,verbose,verify,version,volno-file,warning,wildcards,wildcards-match-slash,xattrs,xattrs-exclude,xattrs-include,xform,xz,zstd".
-        split(",")
+// Every long option of the pinned build in its own table order, the order
+// its ambiguity messages list them in, with argp's hidden program-name and
+// HANG. A trailing `=` marks a required argument, `?` an optional one.
+fn table() -> List[str] {
+    (
+        "append,atime-preserve?,acls,auto-compress,absolute-names,after-date=,add-file=,anchored," +
+            "blocking-factor=,bzip2,backup?,block-number,create,compare,catenate,concatenate," +
+            "check-device,clamp-mtime,compress,checkpoint?,checkpoint-action=,check-links,confirmation," +
+            "diff,delete,delay-directory-restore,dereference,directory=,extract,exclude=,exclude-from=," +
+            "exclude-caches,exclude-caches-under,exclude-caches-all,exclude-tag=,exclude-ignore=," +
+            "exclude-ignore-recursive=,exclude-tag-under=,exclude-tag-all=,exclude-vcs," +
+            "exclude-vcs-ignores,exclude-backups,file=,force-local,format=,full-time,files-from=,get," +
+            "group=,group-map=,gzip,gunzip,hole-detection=,hard-dereference,help,incremental," +
+            "ignore-failed-read,ignore-command-error,info-script=,ignore-zeros,index-file=,interactive," +
+            "ignore-case,keep-old-files,keep-newer-files,keep-directory-symlink,list,listed-incremental=," +
+            "level=,label=,lzip,lzma,lzop,mtime=,mode=,multi-volume,no-seek,no-check-device," +
+            "no-overwrite-dir,no-ignore-command-error,no-same-owner,numeric-owner,no-same-permissions," +
+            "no-delay-directory-restore,no-xattrs,no-selinux,no-acls,new-volume-script=,no-auto-compress," +
+            "newer=,newer-mtime=,no-quote-chars=,null,no-null,no-unquote,no-verbatim-files-from," +
+            "no-recursion,no-anchored,no-ignore-case,no-wildcards,no-wildcards-match-slash,occurrence?," +
+            "overwrite,overwrite-dir,one-top-level?,owner=,owner-map=,old-archive,one-file-system," +
+            "preserve-permissions,preserve-order,portability,posix,pax-option=,program-name=," +
+            "quoting-style=,quote-chars=,remove-files,recursive-unlink,rmt-command=,rsh-command=," +
+            "record-size=,read-full-records,restrict,recursion,sparse,sparse-version=,seek," +
+            "skip-old-files,same-owner,same-permissions,same-order,sort=,selinux,starting-file=,suffix=," +
+            "strip-components=,show-defaults,show-snapshot-field-ranges,show-omitted-dirs," +
+            "show-transformed-names,show-stored-names,test-label,to-stdout,to-command=,touch," +
+            "tape-length=,transform=,totals?,update,unlink-first,use-compress-program=,ungzip,uncompress," +
+            "utc,unquote,usage,verify,volno-file=,verbose,verbatim-files-from,version,warning=,wildcards," +
+            "wildcards-match-slash,xattrs,xattrs-include=,xattrs-exclude=,xz,xform=,zstd,HANG?"
+    ).split(",")
 }
 
-// The implemented long options that take a required argument.
-fn takes_argument(name: str) -> bool {
-    name == "file" ||
-        name == "directory" ||
-        name == "format" ||
-        name == "blocking-factor" ||
-        name == "mtime" ||
-        name == "owner" ||
-        name == "group" ||
-        name == "pax-option"
+fn entry_name(e: str) -> str {
+    if e.ends_with("=") || e.ends_with("?") { return e.get(0..e.len - 1) else e }
+    e
 }
 
-// The implemented long options without an argument.
-fn plain(name: str) -> bool {
-    name == "create" ||
-        name == "list" ||
-        name == "extract" ||
-        name == "get" ||
-        name == "verbose" ||
-        name == "numeric-owner" ||
-        name == "absolute-names" ||
-        name == "preserve-permissions" ||
-        name == "same-permissions" ||
-        name == "no-same-permissions" ||
-        name == "same-owner" ||
-        name == "no-same-owner" ||
-        name == "help" ||
-        name == "version" ||
-        name == "usage" ||
-        name == "posix"
+fn kind_of(name: str) -> int {
+    for e in table() {
+        if entry_name(e) == name {
+            if e.ends_with("=") { return REQUIRED }
+            if e.ends_with("?") { return OPTIONAL }
+            return NO_ARG
+        }
+    }
+    NO_ARG
+}
+
+// Short options and the long option each stands for; `o` has no long
+// spelling, `?` is help.
+fn short_long(c: int) -> str {
+    for pair in "A:catenate,c:create,d:diff,r:append,t:list,u:update,x:extract,g:listed-incremental,G:incremental,n:seek,S:sparse,C:directory,T:files-from,X:exclude-from,k:keep-old-files,U:unlink-first,W:verify,O:to-stdout,m:touch,p:preserve-permissions,s:preserve-order,f:file,F:info-script,L:tape-length,M:multi-volume,b:blocking-factor,B:read-full-records,i:ignore-zeros,H:format,V:label,a:auto-compress,I:use-compress-program,j:bzip2,J:xz,z:gzip,Z:compress,h:dereference,K:starting-file,N:newer,P:absolute-names,l:check-links,R:block-number,v:verbose,w:interactive,o:,?:help".
+        split(",") {
+        let b = pair.bytes()
+        if b[0] as int == c { return pair.get(2..pair.len) else "" }
+    }
+    "!"
 }
 
 /// The basename of argv[0], for argp's `Try` line.
@@ -125,28 +178,41 @@ pub fn short_name(prog: str) -> str {
     parts[parts.len - 1]
 }
 
-fn argp_error(mut o: Options, prog: str, text: str) {
-    eprint("{prog}: {text}")
-    eprint("Try '{short_name(prog)} --help' or '{short_name(prog)} --usage' for more information.")
+fn try_line(name: str) {
+    eprint("Try '{name} --help' or '{name} --usage' for more information.")
+}
+
+// getopt's own errors: argv[0] names the program, argp's name the Try line.
+fn getopt_error(mut o: Options, text: str) {
+    eprint("{o.invoked}: {text}")
+    try_line(o.argp_name)
     o.status = 64
 }
 
-fn usage_error(mut o: Options, prog: str, text: str) {
-    eprint("{prog}: {text}")
-    eprint("Try '{prog} --help' or '{prog} --usage' for more information.")
+// argp_error from tar's own option handler: argp's name on both lines.
+fn argp_error(mut o: Options, text: str) {
+    eprint("{o.argp_name}: {text}")
+    try_line(o.argp_name)
+    o.status = 64
+}
+
+fn usage_error(mut o: Options, text: str) {
+    eprint("{o.name}: {text}")
+    try_line(o.invoked)
     o.status = 2
 }
 
-fn not_yet(mut o: Options, prog: str, what: str) {
-    eprint("{prog}: {what}: not supported by this version")
-    o.status = 2
+// An option or value this version does not build. The first one is
+// refused once the whole command line has been read, so argp's errors and
+// conflicts come first, as they do in the pinned build.
+fn not_yet(mut o: Options, what: str) {
+    if o.refusal.len == 0 { o.refusal = what }
 }
 
-fn set_op(mut o: Options, prog: str, op: int) {
+fn set_op(mut o: Options, op: int) {
     if o.op != NONE && o.op != op {
         usage_error(
             mut o,
-            prog,
             "You may not specify more than one '-Acdtrux', '--delete' or  '--test-label' option",
         )
         return
@@ -171,18 +237,18 @@ fn number(s: str) -> int {
     v
 }
 
-fn parse_mtime(mut o: Options, prog: str, value: str) {
-    if !value.starts_with("@") { not_yet(mut o, prog, "--mtime={value}"); return }
+fn parse_mtime(mut o: Options, value: str) {
+    if !value.starts_with("@") { not_yet(mut o, "--mtime={value}"); return }
     let body = value.get(1..value.len) else ""
     let pieces = body.split(".")
     if pieces.len > 2 || !digits(pieces[0]) || pieces[0].len > 15 {
-        not_yet(mut o, prog, "--mtime={value}")
+        not_yet(mut o, "--mtime={value}")
         return
     }
     var ns: int = 0
     if pieces.len == 2 {
         if !digits(pieces[1]) || pieces[1].len > 9 {
-            not_yet(mut o, prog, "--mtime={value}")
+            not_yet(mut o, "--mtime={value}")
             return
         }
         var frac = pieces[1]
@@ -195,7 +261,7 @@ fn parse_mtime(mut o: Options, prog: str, value: str) {
     o.mtime_text = value
 }
 
-fn parse_identity(mut o: Options, prog: str, value: str, owner: bool) {
+fn parse_identity(mut o: Options, value: str, owner: bool) {
     var name = value
     var id: int = 0 - 1
     let pieces = value.split(":")
@@ -206,7 +272,7 @@ fn parse_identity(mut o: Options, prog: str, value: str, owner: bool) {
         name = ""
         id = number(value)
     } else {
-        not_yet(mut o, prog, if owner then "--owner={value}" else "--group={value}")
+        not_yet(mut o, if owner then "--owner={value}" else "--group={value}")
         return
     }
     if owner {
@@ -220,12 +286,28 @@ fn parse_identity(mut o: Options, prog: str, value: str, owner: bool) {
     }
 }
 
-fn apply_long(mut o: Options, prog: str, name: str, value: str) {
-    if name == "create" { set_op(mut o, prog, CREATE); return }
-    if name == "list" { set_op(mut o, prog, LIST); return }
-    if name == "extract" || name == "get" { set_op(mut o, prog, EXTRACT); return }
+// Apply one option by its long name; `spelling` names it in a refusal.
+fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) {
+    if name == "create" { set_op(mut o, CREATE); return }
+    if name == "list" { set_op(mut o, LIST); return }
+    if name == "extract" || name == "get" { set_op(mut o, EXTRACT); return }
+    var other = NONE
+    if name == "catenate" || name == "concatenate" { other = CATENATE }
+    if name == "diff" || name == "compare" { other = DIFF }
+    if name == "append" { other = APPEND }
+    if name == "update" { other = UPDATE }
+    if name == "delete" { other = DELETE }
+    if name == "test-label" { other = TEST_LABEL }
+    if other != NONE {
+        set_op(mut o, other)
+        not_yet(mut o, spelling)
+        return
+    }
     if name == "verbose" { o.verbose += 1; return }
-    if name == "file" { o.archive = value.bytes(); return }
+    if name == "file" {
+        o.archive = value.bytes()
+        return
+    }
     if name == "directory" { (mut o.items).push(Item { chdir: true, value: value.bytes() }); return }
     if name == "format" {
         if value == "gnu" {
@@ -235,24 +317,24 @@ fn apply_long(mut o: Options, prog: str, name: str, value: str) {
         } else if value == "pax" || value == "posix" {
             o.format = 1
         } else if value == "v7" || value == "oldgnu" {
-            not_yet(mut o, prog, "--format={value}")
+            not_yet(mut o, "--format={value}")
         } else {
-            usage_error(mut o, prog, "{value}: Invalid archive format")
+            usage_error(mut o, "{value}: Invalid archive format")
         }
         return
     }
     if name == "posix" { o.format = 1; return }
     if name == "blocking-factor" {
         if !digits(value) || number(value) <= 0 || number(value) > 4194304 {
-            usage_error(mut o, prog, "{value}: Invalid blocking factor")
+            usage_error(mut o, "{value}: Invalid blocking factor")
             return
         }
         o.blocking = number(value)
         return
     }
-    if name == "mtime" { parse_mtime(mut o, prog, value); return }
-    if name == "owner" { parse_identity(mut o, prog, value, true); return }
-    if name == "group" { parse_identity(mut o, prog, value, false); return }
+    if name == "mtime" { parse_mtime(mut o, value); return }
+    if name == "owner" { parse_identity(mut o, value, true); return }
+    if name == "group" { parse_identity(mut o, value, false); return }
     if name == "numeric-owner" { o.numeric = true; return }
     if name == "pax-option" {
         for piece in value.split(",") {
@@ -261,7 +343,7 @@ fn apply_long(mut o: Options, prog: str, name: str, value: str) {
                 piece == "exthdr.name=%d/PaxHeaders/%f" {
                 if piece == "delete=atime" || piece == "delete=ctime" { o.keep_times = false }
             } else {
-                not_yet(mut o, prog, "--pax-option={value}")
+                not_yet(mut o, "--pax-option={value}")
                 return
             }
         }
@@ -273,38 +355,7 @@ fn apply_long(mut o: Options, prog: str, name: str, value: str) {
     if name == "same-owner" { o.same_owner = 1; return }
     if name == "no-same-owner" { o.same_owner = 0; return }
     if name == "help" || name == "version" || name == "usage" { o.action = name; return }
-    not_yet(mut o, prog, "--" + name)
-}
-
-fn short_long(c: int) -> str {
-    if c == 99 { return "create" }
-    if c == 116 { return "list" }
-    if c == 120 { return "extract" }
-    if c == 118 { return "verbose" }
-    if c == 102 { return "file" }
-    if c == 67 { return "directory" }
-    if c == 98 { return "blocking-factor" }
-    if c == 72 { return "format" }
-    if c == 80 { return "absolute-names" }
-    if c == 112 { return "preserve-permissions" }
-    if c == 63 { return "help" }
-    ""
-}
-
-// Short options the pinned build accepts that this version does not
-// implement; each one is refused by name rather than guessed.
-fn known_short(c: int) -> bool {
-    "AcdrtuxgGnSCTXkUWOmpsfFLMbBiHVaIjJzZhKNPlRvwo?".bytes().len > 0 &&
-        contains_byte("AcdrtuxgGnSCTXkUWOmpsfFLMbBiHVaIjJzZhKNPlRvwo?".bytes(), c)
-}
-
-fn short_needs(c: int) -> bool {
-    contains_byte("bCfFgHIKLNTVX".bytes(), c)
-}
-
-fn contains_byte(set: List[byte], c: int) -> bool {
-    for b in set { if b as int == c { return true } }
-    false
+    not_yet(mut o, spelling)
 }
 
 fn one_char(c: int) -> str {
@@ -314,12 +365,16 @@ fn one_char(c: int) -> str {
 }
 
 /// Resolve `--word` to one long name: exact, else a unique prefix.
-/// Answers "" for no match and "?a,b" for an ambiguous prefix.
+/// Answers "" for no match and "?" with the possibilities, in table order,
+/// for an ambiguous prefix.
 fn resolve(word: str) -> str {
-    let all = long_names()
-    for n in all { if n == word { return n } }
+    let all = table()
+    for e in all { if entry_name(e) == word { return entry_name(e) } }
     var found: List[str] = []
-    for n in all { if n.starts_with(word) { (mut found).push(n) } }
+    for e in all {
+        let n = entry_name(e)
+        if n.starts_with(word) { (mut found).push(n) }
+    }
     if found.len == 1 { return found[0] }
     if found.len == 0 { return "" }
     var joined = "?"
@@ -327,7 +382,7 @@ fn resolve(word: str) -> str {
     joined
 }
 
-fn long_option(mut o: Options, prog: str, args: List[str], mut at: int) {
+fn long_option(mut o: Options, args: List[str], mut at: int) {
     let arg = args[at]
     at += 1
     let body = arg.get(2..arg.len) else ""
@@ -342,70 +397,65 @@ fn long_option(mut o: Options, prog: str, args: List[str], mut at: int) {
     }
     let name = resolve(word)
     if name.len == 0 {
-        argp_error(mut o, prog, "unrecognized option '{arg}'")
+        getopt_error(mut o, "unrecognized option '{arg}'")
         return
     }
     if name.starts_with("?") {
-        argp_error(
+        getopt_error(
             mut o,
-            prog,
             "option '{arg}' is ambiguous; possibilities:" + (name.get(1..name.len) else ""),
         )
         return
     }
-    if takes_argument(name) {
-        if !has_value {
-            if at >= args.len {
-                argp_error(mut o, prog, "option '--{name}' requires an argument")
-                return
-            }
-            value = args[at]
-            at += 1
-        }
-    } else if plain(name) {
-        if has_value {
-            argp_error(mut o, prog, "option '--{name}' doesn't allow an argument")
-            return
-        }
-    } else {
-        not_yet(mut o, prog, "--" + name)
+    let kind = kind_of(name)
+    if kind == NO_ARG && has_value {
+        getopt_error(mut o, "option '--{name}' doesn't allow an argument")
         return
     }
-    apply_long(mut o, prog, name, value)
+    if kind == REQUIRED && !has_value {
+        if at >= args.len {
+            getopt_error(mut o, "option '--{name}' requires an argument")
+            return
+        }
+        value = args[at]
+        has_value = true
+        at += 1
+    }
+    apply(mut o, name, value, has_value, "--" + name)
 }
 
-fn short_cluster(mut o: Options, prog: str, args: List[str], mut at: int) {
+fn short_cluster(mut o: Options, args: List[str], mut at: int) {
     let arg = args[at].bytes()
     at += 1
     var i = 1
     while i < arg.len && o.status < 0 && o.action.len == 0 {
         let c = arg[i] as int
         i += 1
-        if !known_short(c) {
-            argp_error(mut o, prog, "invalid option -- '{one_char(c)}'")
-            return
-        }
         let name = short_long(c)
-        if name.len == 0 {
-            not_yet(mut o, prog, "-" + one_char(c))
+        if name == "!" {
+            getopt_error(mut o, "invalid option -- '{one_char(c)}'")
             return
         }
-        if short_needs(c) {
+        if name.len == 0 {
+            not_yet(mut o, "-" + one_char(c))
+            continue
+        }
+        if kind_of(name) == REQUIRED {
             var value = ""
             if i < arg.len {
                 value = str_from_utf8(slice(arg, i, arg.len)) else ""
                 i = arg.len
             } else {
                 if at >= args.len {
-                    argp_error(mut o, prog, "option requires an argument -- '{one_char(c)}'")
+                    getopt_error(mut o, "option requires an argument -- '{one_char(c)}'")
                     return
                 }
                 value = args[at]
                 at += 1
             }
-            apply_long(mut o, prog, name, value)
+            apply(mut o, name, value, true, "-" + one_char(c))
         } else {
-            apply_long(mut o, prog, name, "")
+            apply(mut o, name, "", false, "-" + one_char(c))
         }
     }
 }
@@ -420,51 +470,72 @@ fn slice(b: List[byte], from: int, to: int) -> List[byte] {
     out
 }
 
-/// Parse argv (without argv[0]). On a refusal the diagnostic is already
-/// written and `status` holds the exit status.
-pub fn parse(prog: str, args: List[str]) -> Options {
-    var o = defaults()
+// Read a list of words as options and operands, in order; answers the
+// number of operands.
+fn parse_words(mut o: Options, args: List[str]) -> int {
     var at = 0
-    // The old-style first word: a bundle of letters whose arguments follow
-    // it in the order of the letters that need them.
-    if args.len > 0 && !args[0].starts_with("-") {
-        let word = args[0].bytes()
-        at = 1
-        for b in word {
-            let c = b as int
-            if !known_short(c) {
-                argp_error(mut o, prog, "invalid option -- '{one_char(c)}'")
-                return o
-            }
-            let name = short_long(c)
-            if name.len == 0 { not_yet(mut o, prog, "-" + one_char(c)); return o }
-            if short_needs(c) {
-                if at >= args.len {
-                    usage_error(mut o, prog, "Old option '{one_char(c)}' requires an argument.")
-                    return o
-                }
-                apply_long(mut o, prog, name, args[at])
-                at += 1
-            } else {
-                apply_long(mut o, prog, name, "")
-            }
-            if o.status >= 0 || o.action.len > 0 { return o }
-        }
-    }
+    var operands = 0
     var operands_only = false
     while at < args.len && o.status < 0 && o.action.len == 0 {
         let arg = args[at]
         if operands_only || arg == "-" || !arg.starts_with("-") {
+            operands += 1
             (mut o.items).push(Item { chdir: false, value: arg.bytes() })
             at += 1
         } else if arg == "--" {
             operands_only = true
             at += 1
         } else if arg.starts_with("--") {
-            long_option(mut o, prog, args, mut at)
+            long_option(mut o, args, mut at)
         } else {
-            short_cluster(mut o, prog, args, mut at)
+            short_cluster(mut o, args, mut at)
         }
+    }
+    operands
+}
+
+// The old-style first word: each letter becomes its own option, a dash
+// becomes `--`, and the letters that need an argument take the following
+// words in order.
+fn expand_old(mut o: Options, args: List[str]) -> List[str] {
+    var out: List[str] = []
+    var next = 1
+    for b in args[0].bytes() {
+        let c = b as int
+        (mut out).push("-" + one_char(c))
+        let name = short_long(c)
+        if name != "!" && name.len > 0 && kind_of(name) == REQUIRED {
+            if next >= args.len {
+                usage_error(mut o, "Old option '{one_char(c)}' requires an argument.")
+                return out
+            }
+            (mut out).push(args[next])
+            next += 1
+        }
+    }
+    while next < args.len {
+        (mut out).push(args[next])
+        next += 1
+    }
+    out
+}
+
+/// Parse argv (without argv[0]). On a refusal the diagnostic is already
+/// written and `status` holds the exit status.
+pub fn parse(prog: str, args: List[str]) -> Options {
+    var o = defaults(prog)
+    var words: List[str] = []
+    if args.len > 0 && !args[0].starts_with("-") {
+        words = expand_old(mut o, args)
+        if o.status >= 0 { return o }
+    } else {
+        words = copy args
+    }
+    let _ = parse_words(mut o, words)
+    if o.status >= 0 || o.action.len > 0 { return o }
+    if o.refusal.len > 0 {
+        eprint("{o.name}: {o.refusal}: not supported by this version")
+        o.status = 2
     }
     o
 }
