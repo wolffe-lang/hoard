@@ -387,6 +387,17 @@ fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -
 /// Names/link targets are capped at 1 MiB each; invalid times or fields fail.
 /// All output is returned together, so a failed ustar link emits no partial entry.
 pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
+    member_with(h, format, [], [])
+}
+
+/// `member`, with the user and group names GNU writes into its
+/// `././@LongLink` headers (those of id 0, or empty for numeric owners).
+pub fn member_with(
+    h: Header,
+    format: int,
+    long_user: List[byte],
+    long_group: List[byte],
+) -> List[byte] ! EncodeErrors {
     if h.name.len > MAX_META ||
         h.linkname.len > MAX_META ||
         h.mtime_ns < 0 ||
@@ -401,6 +412,8 @@ pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
     if format == GNU {
         if h.linkname.len > 100 {
             var long = regular("././@LongLink".bytes())
+            long.uname = copy long_user
+            long.gname = copy long_group
             long.kind = 75
             long.mtime = 0
             long.size = (h.linkname.len + 1) as i64
@@ -410,6 +423,8 @@ pub fn member(h: Header, format: int) -> List[byte] ! EncodeErrors {
         }
         if h.name.len > 100 {
             var long = regular("././@LongLink".bytes())
+            long.uname = copy long_user
+            long.gname = copy long_group
             long.kind = 76
             long.mtime = 0
             long.size = (h.name.len + 1) as i64
