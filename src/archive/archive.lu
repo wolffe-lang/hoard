@@ -52,6 +52,8 @@ pub struct Run {
     walk_recurse: bool,
     /// A file named in a directory was gone when it was read: status 1.
     differ: bool,
+    /// The archive is /dev/null: file data is accounted for, never read.
+    null_archive: bool,
     links_dev: List[int],
     links_ino: List[int],
     links_name: List[List[byte]],
@@ -134,6 +136,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         done: false,
         walk_recurse: true,
         differ: false,
+        null_archive: false,
         links_dev: [],
         links_ino: [],
         links_name: [],
@@ -467,6 +470,19 @@ fn put_zeros(mut w: Writer, n: int) {
 }
 
 /// Two zero blocks, then zeros to the end of the record.
+// `n` bytes of an archive that is /dev/null: whole records are counted
+// without being written, the rest go through the record as zeros.
+fn discard(mut w: Writer, n: int) {
+    var left = n
+    while left > 0 && w.fill > 0 {
+        put_zeros(mut w, 1)
+        left -= 1
+    }
+    let whole = left - left % w.record
+    w.total += whole
+    put_zeros(mut w, left - whole)
+}
+
 fn finish(mut w: Writer) {
     put_zeros(mut w, 1024)
     if w.fill > 0 { put_zeros(mut w, w.record - w.fill) }
@@ -718,6 +734,15 @@ fn dump(
         r.failed = true
         return
     }
+    if r.null_archive {
+        // As the pinned build does for /dev/null: the file is not opened,
+        // its blocks only counted.
+        h.size = info.size as i64
+        if !write_header(mut r, mut w, h, member, path) { return }
+        discard(mut w, info.size + (512 - info.size % 512) % 512)
+        if track { remember(mut r, info, member, prefix) }
+        return
+    }
     var src = fs.open(path_text(path)) else |_| {
         read_fail(mut r, path, "Cannot open", os_error())
         return
@@ -907,6 +932,12 @@ fn missing_links(r: Run) {
     }
 }
 
+// Whether the archive just opened is /dev/null itself.
+fn is_dev_null(r: Run) -> bool {
+    let null = fs.stat("/dev/null") else |_| { return false }
+    null.kind == 6 && null.dev == r.archive_dev && null.ino == r.archive_ino
+}
+
 /// `-c`: archive every operand in order, honouring `-C` between them.
 pub fn create(mut r: Run) {
     var count = 0
@@ -921,6 +952,7 @@ pub fn create(mut r: Run) {
     if !open_index(mut r) { return }
     mtime_note(r)
     let out = open_output(mut r) else |_| { return }
+    r.null_archive = is_dev_null(r)
     var w = writer(out, r.o.blocking * 512)
     let items = copy r.o.items
     for it in items {
