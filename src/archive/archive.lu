@@ -1077,7 +1077,10 @@ fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
         var want = left
         if want > CHUNK { want = CHUNK }
         let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
-        if got == 0 { return false }
+        if got == 0 {
+            fs.write_chunk(mut out, held) else |_| {}
+            return false
+        }
         left -= got
         if held.len == 0 && got % 512 == 0 {
             unwritten = put_blocks(mut out, r.scratch, unwritten)
