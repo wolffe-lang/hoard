@@ -434,7 +434,7 @@ pub fn member_with(
         }
     } else if format == PAX {
         var payload: List[byte] = []
-        if h.name.len > 100 || !ascii(h.name) { append(mut payload, record("path", h.name)) }
+        if !ascii(h.name) { append(mut payload, record("path", h.name)) }
         if h.linkname.len > 100 || !ascii(h.linkname) {
             append(mut payload, record("linkpath", h.linkname))
         }
