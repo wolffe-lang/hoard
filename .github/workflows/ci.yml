@@ -124,19 +124,25 @@ jobs:
             .oracle/gzip
             .oracle/identity.json
           key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
+      # The scratch tree lives in the runner's own temporary directory, made
+      # by the runner before any container runs: the containerised build
+      # below leaves the checkout's target/ owned by root.
+      - name: Create an empty dedicated scratch tree the runner owns
+        run: |
+          rm -rf "$RUNNER_TEMP/root-devices"
+          mkdir "$RUNNER_TEMP/root-devices"
+          test -w "$RUNNER_TEMP/root-devices" && test -z "$(ls -A "$RUNNER_TEMP/root-devices")"
       - name: Build the pinned root-measurement environment
         run: docker build --memory=6g --memory-swap=6g --cpu-period=100000 --cpu-quota=200000 -t hoard-oracle -f ci/oracle.Containerfile ci
       - name: Build the command and assert oracle identity
         run: docker run --rm --cpus=2 --memory=6g --memory-swap=6g -v "$PWD:/work" -w /work hoard-oracle /bin/sh -ec 'umask 022; tools/fetch-toolchain; tools/fetch-oracle; tools/build --release'
-      - name: Create an empty dedicated scratch tree
-        run: mkdir -p target/root-devices
       - name: Oracle and hoard under sudo, null and loop nodes only
         run: |
           sudo docker run --rm --user 0 --network=none --read-only --cap-add=MKNOD \
             --cpus=2 --memory=6g --memory-swap=6g \
             -e HOARD_HEAD="$(git rev-parse HEAD)" -e SHELL=/bin/sh \
             -e HOME=/scratch/home -e TMPDIR=/scratch/tmp \
-            -v "$PWD:/work:ro" -v "$PWD/target/root-devices:/scratch:rw" \
+            -v "$PWD:/work:ro" -v "$RUNNER_TEMP/root-devices:/scratch:rw" \
             -w /scratch hoard-oracle python3 -I /work/tests/root_devices.py --scratch /scratch
       - name: Retain root comparisons without uploading device nodes
         if: ${{ !cancelled() }}
@@ -144,7 +150,7 @@ jobs:
         with:
           name: root-device-evidence
           if-no-files-found: warn
-          path: target/root-devices/result.json
+          path: ${{ runner.temp }}/root-devices/result.json
   tier:
     name: tier ${{ needs.plan.outputs.tier || 'unplanned' }}
     needs: [plan, linux, macos, root-devices]
