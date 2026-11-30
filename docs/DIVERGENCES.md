@@ -51,9 +51,86 @@ none. Scripts that check the status see 2 from both.
 pins the oracle's exact archive, standard error and status;
 `hoard-ustar-overlong-link-no-entry` holds hoard's.
 
+## 2. An archive that ends inside member data
+
+Command: any `-t` or `-x` of an archive cut short inside a member's data or
+the padding after it, read from a file or from standard input. The rows cut
+oracle-made GNU, ustar and pax archives of a 123456-byte member at its first
+data byte, inside a block, on a block edge, one byte before its end, and
+inside its padding.
+
+**Oracle.** Status 2 and one of four texts, chosen by how the archive is
+read and where the cut falls rather than by what went wrong:
+
+    tar: rmtlseek not stopped at a record boundary
+    tar: Error is not recoverable: exiting now
+
+from a file with `-t` when the cut lies beyond the record being read;
+
+    tar: Unexpected EOF in archive
+    tar: rmtlseek not stopped at a record boundary
+    tar: Error is not recoverable: exiting now
+
+from a file with `-x` in the same place; `tar: Unexpected EOF in archive`
+once before the last line when the archive is a pipe with `-t`, or a file
+with `-t` and the cut in the last record; and twice before it with `-x` in
+those places. Extraction keeps only the whole 512-byte blocks of the cut
+member, leaves it mode 0600 with the time of extraction, and still settles
+the directories extracted before it.
+
+**hoard.** Every form prints
+
+    tar: Unexpected EOF in archive
+    tar: Error is not recoverable: exiting now
+
+with status 2. Standard output and the extracted tree are the oracle's,
+including the whole-block rule and the settled directories.
+
+**Why.** The archive is merely short. A message about seeking on a remote
+tape is not what happened, and one condition should have one message, the
+same whether the archive is a file or a pipe. The status is unchanged.
+
+**Rows.** `tests/truncated_archive.py`: `oracle-truncated-CASE` pins the
+oracle's status, standard error, standard output and tree for every case
+(`tests/truncated-archive.json`); `hoard-truncated-CASE` holds hoard's.
+
+## 3. An archive that ends inside a header or a long-name record
+
+Command: `-t` or `-x` of an archive whose last member header, GNU long-name
+record or pax extended header is cut short, or that ends in fewer than 512
+trailing bytes holding a nonzero byte, after at least one whole member.
+
+**Oracle.** A cut header block is ignored: the members before it are
+listed or extracted, nothing is printed on standard error and the status is
+0, so the lost member is reported nowhere. A cut inside a GNU long-name
+record prints
+
+    tar: Unexpected EOF in archive
+    tar: Exiting with failure status due to previous errors
+
+with status 2. A cut inside a pax extended header's data already prints the
+two lines below, and hoard matches it there.
+
+**hoard.** The members before the cut are listed or extracted as the oracle
+does, then
+
+    tar: Unexpected EOF in archive
+    tar: Error is not recoverable: exiting now
+
+with status 2. Member names given as operands are not reported missing
+after a cut, as the oracle does not report them after a cut inside data.
+
+**Why.** A partial header holding data is the start of a member the archive
+lost; succeeding silently hides that from every script that checks the
+status. The long-name text is a third message for the same condition.
+A partial first block still prints the oracle's `This does not look like a
+tar archive`, and fewer than 512 zero bytes after the last member, or a
+lone zero block, are still a normal end, as in the oracle.
+
+**Rows.** As for entry 2, in the same file.
+
 ## Own text
 
 `--help` and `--version` print hoard's own text, since hoard is not GNU tar.
 Their streams and status (standard output, 0) follow the oracle. Every other
 diagnostic is GNU's byte for byte, with the program name taken from argv[0].
-This exception is pending review.
