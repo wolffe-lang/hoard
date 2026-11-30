@@ -958,11 +958,8 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             let at = rd.blocks
             block_line(mut r, at - 1, "** Block of NULs **")
             let more = read_block(mut r, mut rd)
-            if more == 512 && !zero_block(r.block) {
-                // A zero block inside the archive ends it all the same.
-                return eof_end(header.regular("?".bytes()))
-            }
-            if more < 512 && opts.warns(r.o, "alone-zero-block") {
+            if (more < 512 || !zero_block(r.block)) && opts.warns(r.o, "alone-zero-block") {
+                // One zero block, then anything but a second one.
                 err_line(r, "A lone zero block at {fmt.to_str(at)}")
             }
             return eof_end(header.regular("?".bytes()))
