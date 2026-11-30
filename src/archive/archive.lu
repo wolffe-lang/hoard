@@ -1127,7 +1127,7 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
         return true
     }
     if h.kind == 50 {
-        if !r.o.absolute && unsafe_target(h.linkname) {
+        if !r.o.absolute {
             var f = open_new(mut r, path, name) else |_| { return true }
             fs.close(take f) else |_| {}
             let info = fs.lstat(path) else |_| { return true }
