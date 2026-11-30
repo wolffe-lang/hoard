@@ -129,8 +129,37 @@ lone zero block, are still a normal end, as in the oracle.
 
 **Rows.** As for entry 2, in the same file.
 
+## 4. A quote inside a TAR_OPTIONS word
+
+Command: any command with `TAR_OPTIONS` holding a word with a quote after its
+first character, such as `--owner="a b":7`, `--owner=a"b"c:7` or
+`"--owner=a b":7`, for example `-cvvf - one`.
+
+**Oracle.** It aborts. Standard error is
+
+    *** buffer overflow detected ***: terminated
+
+the process is killed by signal 6, and nothing is written. A word that is
+quoted whole, or holds a quote only through a backslash escape, is read
+normally.
+
+**hoard.** It joins the quoted and unquoted parts of the word as a shell does,
+so `--owner="a b":7` is `--owner=a b:7`, and runs the command as the oracle
+runs that word written without the inner quotes.
+
+**Why.** A crash is not behaviour to match. The oracle's own handling of the
+same word quoted whole shows what the option means.
+
+**Rows.** `tests/tar_options_quotes.py`: `oracle-tar-options-inner-quote-FORM`
+pins the oracle's abort for six forms; `hoard-tar-options-inner-quote-FORM`
+requires hoard's run of each form to equal the oracle's run of the same word
+without its inner quotes.
+
 ## Own text
 
 `--help` and `--version` print hoard's own text, since hoard is not GNU tar.
 Their streams and status (standard output, 0) follow the oracle. Every other
 diagnostic is GNU's byte for byte, with the program name taken from argv[0].
+`--usage` inside `TAR_OPTIONS` makes the oracle print its usage text and go on
+to read the command line; hoard prints its own usage text and stops there, as
+it does for `--usage` on the command line.
