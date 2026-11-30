@@ -1440,6 +1440,16 @@ def date_slug(s):
     return '%s-%s' % (slug.strip('-')[:28].strip('-') or 'empty', hashlib.sha256(s.encode()).hexdigest()[:6])
 
 
+def old_dirs(w):
+    """A directory tree a day older than T, with files either side of it."""
+    (w / 'dd/sub').mkdir(parents=True)
+    for name, when in (('dd/old', T - 86400), ('dd/new', T + 86400), ('dd/sub/old2', T - 86400)):
+        (w / name).write_bytes(b'abc')
+        os.utime(w / name, (when, when))
+    for name in ('dd/sub', 'dd'):
+        os.utime(w / name, (T - 86400, T - 86400))
+
+
 def date_cases():
     """The date grammar through --mtime, --newer, --after-date, -N,
     --newer-mtime and --clamp-mtime, on the frozen clock, with the file
@@ -1485,6 +1495,18 @@ def date_cases():
                        ('day', ['--mtime=2023-11-14', '--clamp-mtime']),
                        ('first', ['--clamp-mtime', '--mtime=@1699999999'])):
         case('clamp-' + name, ['-cvf', '-'] + owners + argv + ['old', 'mid', 'new'])
+    # Directories are archived whatever the date; only files are left out.
+    for opt in ('--newer=@1700000000', '--newer-mtime=@1700000000', '--newer-mtime=@1800000000'):
+        name = date_slug(opt)
+        case('newer-dir-' + name, ['-cvf', '-', opt, 'dd'], clock=None, prepare=old_dirs)
+        case('newer-dir-norec-' + name, ['-cvf', '-', opt, '--no-recursion', 'dd', 'dd/old', 'dd/new'],
+             clock=None, prepare=old_dirs)
+    # Three-letter months and days, and longer cuts the grammar refuses.
+    for s in ('jun 5 2022', 'jul 4 2022', '5 jun 2022', 'Jun. 5 2022', 'june 5 2022', 'july 4 2022', 'aug 1 2022',
+              'dec 25 2022', 'febr 1 2022', 'janu 1 2022'):
+        case('month-' + date_slug(s), ['-cvf', '-'] + owners + ['--mtime=' + s, 'one'], clock=None)
+    for s in ('tue', 'wed', 'thu', 'fri', 'sat', 'sun', 'wednesday,'):
+        case('weekday-' + date_slug(s), ['-cvf', '-'] + owners + ['--mtime=' + s, 'one'])
     # One row on the real clock: a time of day today.
     case('real-clock-1200', ['-cvf', '-', '--mtime=12:00', 'one'], clock=None)
     return out
