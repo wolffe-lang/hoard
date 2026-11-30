@@ -651,8 +651,9 @@ fn dump(
     }
     // GNU remembers files that may be reached twice: those with more than
     // one link, and with two or more operands or under -h every file and
-    // symlink.
-    let track = info.kind != 1 &&
+    // symlink; under --hard-dereference none.
+    let track = !r.o.hard_dereference &&
+        info.kind != 1 &&
         (info.nlink > 1 || (r.multi || r.o.dereference) && (info.kind == 0 || info.kind == 3))
     if track {
         var i = 0
