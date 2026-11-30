@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Small explicit CI tiers: no planner-only pull-request gate."""
+"""Small explicit CI tiers: no planner-only pull-request gate. Every tier runs
+Linux and the root device leg; full adds macOS."""
 import json
 import os
 import pathlib
@@ -16,9 +17,14 @@ def select(event,payload,ref,requested):
     raise ValueError('event or requested tier does not select a gate')
 
 
+def legs(tier):
+    if tier not in ('pr','full'):raise ValueError('no valid planned tier')
+    return dict(tier=tier,linux='true',macos=str(tier=='full').lower(),root='true')
+
+
 def verdict(tier,jobs):
     if tier not in ('pr','full'):raise ValueError('no valid planned tier')
-    required={'linux'} if tier=='pr' else {'linux','macos','root-devices'}
+    required={'linux','root-devices'} if tier=='pr' else {'linux','macos','root-devices'}
     for name in ('linux','macos','root-devices'):
         expected='success' if name in required else 'skipped'
         if jobs.get(name,{}).get('result')!=expected:raise ValueError(name+' did not finish as planned ('+expected+')')
@@ -32,7 +38,7 @@ def main():
     if sys.argv[1:]:raise ValueError('unknown planner arguments')
     path=os.environ.get('GITHUB_EVENT_PATH');payload=json.loads(pathlib.Path(path).read_text()) if path else {}
     tier=select(os.environ.get('GITHUB_EVENT_NAME',''),payload,os.environ.get('GITHUB_REF',''),os.environ.get('REQUESTED_TIER',''))
-    values=dict(tier=tier,linux='true',macos=str(tier=='full').lower(),root=str(tier=='full').lower())
+    values=legs(tier)
     print('tiers: event='+os.environ.get('GITHUB_EVENT_NAME','')+' '+' '.join(k+'='+v for k,v in values.items()))
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:
