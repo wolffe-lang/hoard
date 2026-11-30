@@ -58,6 +58,11 @@ missing option argument.
 - `src/names/`: the ten quoting styles for messages and listings (a colon
   quoted too in messages about a file), unsafe-prefix stripping, the
   ten-character mode column and dates in local time through `std.time`.
+- `src/dates/`: the date grammar of `--mtime` and `--newer` (calendar
+  dates, times of day, zones and corrections, days of the week, relative
+  items, pure numbers, `@SECONDS`, `TZ="RULE"` prefixes), the times it
+  yields in the process's zone through `std.time`, and the `Treating date`
+  rendering.
 
 ## Tools
 
@@ -86,6 +91,9 @@ missing option argument.
   read from a file and a pipe; pins the oracle's results
   (`tests/truncated-archive.json`, rewritten by `--record`) and holds
   hoard's.
+- `tests/vv_mtime.py`: the long listing of a create with `--mtime` or
+  `--clamp-mtime`; pins the oracle's listing of each file's own time and
+  holds hoard's listing of the stored time (divergence 6).
 - `tools/memory`: peak resident size creating and extracting a 4 GiB member
   through a pipe.
 - `tools/gate`: every leaf above, in order, with an `END` line for each.
