@@ -1,0 +1,82 @@
+//! member: false
+//! hoard: create, list and extract tar archives. The process edge turns
+//! argv into options, runs one operation and maps its outcome to GNU tar's
+//! exit statuses (0, 2, and 64 for a command-line usage error).
+
+use std.env
+use std.process
+use archive
+use opts
+
+fn version_text() {
+    print("hoard 0.1.0")
+    print("A tar archiver written in wolf. Archives, listings and messages")
+    print("follow GNU tar 1.35; see docs/DIVERGENCES.md for the exceptions.")
+    print("License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.")
+}
+
+fn help_text(prog: str) {
+    print("Usage: {prog} [OPTION...] [FILE]...")
+    print("hoard saves many files together into a single archive, and can")
+    print("restore individual files from the archive.")
+    print("")
+    print(" Operations:")
+    print("  -c, --create               create a new archive")
+    print("  -t, --list                 list the contents of an archive")
+    print("  -x, --extract, --get       extract files from an archive")
+    print("")
+    print(" Options:")
+    print("  -C, --directory=DIR        change to directory DIR")
+    print("  -f, --file=ARCHIVE         use archive file ARCHIVE ('-' is standard")
+    print("                             input or output)")
+    print("  -b, --blocking-factor=N    N x 512 bytes per record")
+    print("  -H, --format=FORMAT        gnu (default), ustar, pax or posix")
+    print("  -v, --verbose              list files processed; twice for details")
+    print("  -P, --absolute-names       keep leading '/' and '..' in names")
+    print("  -p, --preserve-permissions keep permission bits on extraction")
+    print("      --no-same-permissions  apply the umask on extraction")
+    print("      --same-owner, --no-same-owner")
+    print("                             restore, or do not restore, ownership")
+    print("      --numeric-owner        use numeric user and group ids")
+    print("      --owner=NAME[:ID], --group=NAME[:ID], --mtime=@SECONDS[.FRACTION]")
+    print("                             override recorded identity and time")
+    print("      --pax-option=delete=atime,delete=ctime")
+    print("                             omit access and change times in pax")
+    print("  -?, --help                 give this help list")
+    print("      --version              print program version")
+}
+
+fn main() {
+    let prog = env.arg0()
+    let o = opts.parse(prog, env.args())
+    if o.status >= 0 { process.exit(o.status); return }
+    if o.action == "help" { help_text(prog); return }
+    if o.action == "version" { version_text(); return }
+    if o.action == "usage" {
+        print("Usage: {prog} [-ctxvpP?] [-b N] [-C DIR] [-f ARCHIVE] [-H FORMAT] [FILE...]")
+        return
+    }
+    if o.op == opts.NONE {
+        eprint(
+            "{prog}: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options",
+        )
+        eprint("Try '{prog} --help' or '{prog} --usage' for more information.")
+        process.exit(2)
+        return
+    }
+    var r = archive.start(prog, o)
+    if o.op == opts.CREATE {
+        archive.create(mut r)
+    } else if o.op == opts.LIST {
+        archive.list(mut r)
+    } else {
+        archive.extract(mut r)
+    }
+    archive.flush_text(mut r)
+    if r.fatal { process.exit(2); return }
+    if r.failed {
+        eprint("{prog}: Exiting with failure status due to previous errors")
+        process.exit(2)
+        return
+    }
+}
