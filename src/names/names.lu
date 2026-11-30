@@ -284,6 +284,58 @@ pub fn part(b: List[byte], from: int, to: int) -> List[byte] {
     out
 }
 
+// The byte a one-letter escape stands for in an operand, or -1.
+fn escaped(d: int) -> int {
+    if d == 97 { return 7 }
+    if d == 98 { return 8 }
+    if d == 102 { return 12 }
+    if d == 110 { return 10 }
+    if d == 114 { return 13 }
+    if d == 116 { return 9 }
+    if d == 118 { return 11 }
+    if d == 92 { return 92 }
+    if d == 63 { return 127 }
+    0 - 1
+}
+
+/// An operand as the pinned build unquotes it: `\a \b \f \n \r \t
+/// \v`, a doubled backslash, `\?` for DEL and one to three octal digits
+/// (the low eight bits kept) are replaced; any other backslash stays as it
+/// is. A NUL ends the name.
+pub fn unquote(b: List[byte]) -> List[byte] {
+    var out: List[byte] = []
+    var i = 0
+    while i < b.len {
+        let c = b[i] as int
+        if c != 92 || i + 1 >= b.len {
+            (mut out).push(b[i])
+            i += 1
+            continue
+        }
+        let d = b[i + 1] as int
+        let hit = escaped(d)
+        if hit >= 0 {
+            (mut out).push(hit as byte)
+            i += 2
+        } else if d >= 48 && d <= 55 {
+            var v = 0
+            var j = i + 1
+            while j < b.len && j < i + 4 && b[j] >= 48 as byte && b[j] <= 55 as byte {
+                v = v * 8 + (b[j] as int - 48)
+                j += 1
+            }
+            (mut out).push((v & 255) as byte)
+            i = j
+        } else {
+            (mut out).push(b[i])
+            i += 1
+        }
+    }
+    var end = 0
+    while end < out.len && out[end] != 0 as byte { end += 1 }
+    part(out, 0, end)
+}
+
 /// Whether `a` and `b` hold the same bytes.
 pub fn same(a: List[byte], b: List[byte]) -> bool {
     if a.len != b.len { return false }
