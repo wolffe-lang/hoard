@@ -241,6 +241,7 @@ def cases():
     out += grammar_cases()
     out += listing_cases()
     out += read_cases()
+    out += create_cases()
     return out
 
 
@@ -1122,6 +1123,269 @@ def read_cases():
         case('conflict-' + name, argv)
     for name, argv in [('occ', ['--occurrence', 'f']), ('s', ['-s']), ('K', ['-K', 'g'])]:
         case('conflict-no-op-' + name, argv)
+    return out
+
+
+def create_world(w):
+    """Everything the create-control rows name, beside the files fixture."""
+    (w / 'sub').mkdir()
+    (w / 'sub/x').write_bytes(b'x')
+    k = w / 'k'
+    (k / 'sub').mkdir(parents=True)
+    (k / 'target').write_bytes(b'target')
+    os.symlink('target', k / 'rel')
+    os.symlink('missing', k / 'dangling')
+    os.symlink('sub', k / 'dirlink')
+    os.link(k / 'target', k / 'sub/hard')
+    (k / 'sub/inner').write_bytes(b'inner')
+    (w / 'h1').write_bytes(b'shared')
+    os.link(w / 'h1', w / 'h2')
+    os.link(w / 'h1', w / 'h3')
+    os.symlink('b', w / 'a')
+    os.symlink('c', w / 'b')
+    (w / 'c').write_bytes(b'c')
+    os.symlink('loop2', w / 'loop1')
+    os.symlink('loop1', w / 'loop2')
+    os.symlink('self', w / 'self')
+    (w / 'ld').mkdir()
+    (w / 'ld/f').write_bytes(b'f')
+    os.symlink('gone', w / 'ld/dangling')
+    (w / 'real').mkdir()
+    (w / 'real/x').write_bytes(b'x')
+    os.symlink('real', w / 'dl')
+    (w / 'tgt').write_bytes(b'tgt')
+    os.symlink('tgt', w / 'p1')
+    os.symlink('tgt', w / 'p2')
+    os.mkfifo(w / 'ff')
+    os.symlink('ff', w / 'fl')
+    for name in ('sp a', "q'a", 't\tb', 'b\\s', 'n\nl', 'café', 'd"q'):
+        (w / name).write_bytes(b'l')
+        os.link(w / name, w / (name + '.2'))
+    o = w / 'o'
+    o.mkdir()
+    for name in ('m', 'b', 'z', 'a', 'k'):
+        (o / name).write_bytes(name.encode())
+    n = w / 'n'
+    n.mkdir()
+    for name in ('sp ace', 'tab\there', 'back\\slash', 'café', 'q"u\'ote', 'nl\nname', 'bell\x07', 'del\x7f'):
+        (n / name).write_bytes(name.encode()[:5])
+    for name in ('tab\there', 'x\\q', 'end\\', 'A', '-dash', '-C', '--x'):
+        (w / name).write_bytes(b'-')
+    for p in sorted(w.rglob('*'), key=lambda p: -len(p.parts)):
+        touch(p)
+
+
+def nested_sort(w):
+    create_world(w)
+    o = w / 'o'
+    (o / 'zz').mkdir()
+    (o / 'zz/b').write_bytes(b'b')
+    (o / 'zz/a').write_bytes(b'a')
+    (o / 'aa').mkdir()
+    (o / 'aa/y').write_bytes(b'y')
+    for p in (o / 'zz/b', o / 'zz/a', o / 'zz', o / 'aa/y', o / 'aa', o):
+        touch(p)
+
+
+def by_inode(w):
+    """ino/ holds six files whose names are given after their inode numbers
+    are read (a rename keeps the inode), so on any file system the inode
+    order is the reverse of the name order."""
+    d = w / 'ino'
+    d.mkdir()
+    made = []
+    for i in range(6):
+        p = d / ('tmp%d' % i)
+        p.write_bytes(b'')
+        made.append(p)
+    for p, name in zip(sorted(made, key=lambda p: p.stat().st_ino), 'fedcba'):
+        p.rename(d / name)
+    for name in 'abcdef':
+        (d / name).write_bytes(name.encode())
+        touch(d / name)
+    touch(d)
+
+
+def unreadable_world(w):
+    (w / 'secret').write_bytes(b's')
+    (w / 'closed').mkdir()
+    (w / 'closed/in').write_bytes(b'i')
+    (w / 'empty').write_bytes(b'')
+    (w / 'dd').mkdir()
+    (w / 'dd/ok').write_bytes(b'o')
+    (w / 'dd/secret').write_bytes(b's')
+    (w / 'dd/closed').mkdir()
+    (w / 'dd/closed/in').write_bytes(b'i')
+    for p in sorted(w.rglob('*'), key=lambda p: -len(p.parts)):
+        touch(p)
+    for p in ('secret', 'closed', 'empty', 'dd/secret', 'dd/closed'):
+        os.chmod(w / p, 0)
+    os.chmod(w, 0o755)
+
+
+def xdev_world(work):
+    """/xdev holds a file, a plain directory and, on its own mount, inner/f."""
+    for top in (XDEV / 'inner', XDEV):
+        for p in top.iterdir():
+            if top == XDEV and p.name == 'inner':
+                continue
+            subprocess.run(['rm', '-rf', str(p)], check=True)
+    (XDEV / 'a').write_bytes(b'a')
+    (XDEV / 'plain').mkdir()
+    (XDEV / 'plain/g').write_bytes(b'g')
+    (XDEV / 'inner/f').write_bytes(b'f')
+    for p in (XDEV / 'inner/f', XDEV / 'inner', XDEV / 'plain/g', XDEV / 'plain', XDEV / 'a', XDEV):
+        touch(p)
+
+
+def create_cases():
+    """Create controls: -h, --hard-dereference, -l, --recursion, --sort,
+    --ignore-failed-read, --atime-preserve, --add-file, --mode,
+    --one-file-system and --unquote, with the rows that read them."""
+    out = []
+    add = out.append
+
+    def case(name, argv, prepare=create_world, **kw):
+        kw.setdefault('outputs', ('../out.tar',))
+        add(Case('cc-' + name, 'create', ['tar'] + argv, 'files', prepare=prepare, **kw))
+
+    def read(name, argv, data, **kw):
+        add(Case('cc-' + name, 'read', ['tar'] + argv, archive_bytes=data, **kw))
+    R = RECIPE
+    # -h and --hard-dereference
+    for name, argv in [('h-symlink', ['-h', '-cvvf', '-', 'k/rel', 'k/dirlink'] + R),
+                       ('h-dangling', ['--dereference', '-cvf', '-', 'k/dangling']), ('h-dir', ['-h', '-cvf', '-', 'k']),
+                       ('h-chain', ['-h', '-cvvf', '-', 'a'] + R), ('no-h-chain', ['-cvvf', '-', 'a'] + R),
+                       ('h-loop', ['-h', '-cvf', '-', 'loop1']), ('h-self', ['-h', '-cvf', '-', 'self']),
+                       ('h-dangling-in-dir', ['-h', '-cvf', '-', 'ld']), ('h-dangling-in-dir-q', ['-h', '-cf', '-', 'ld']),
+                       ('h-dirlink', ['-h', '-cvf', '-', 'dl']), ('h-dirlink-norec', ['-h', '--no-recursion', '-cvf', '-', 'dl']),
+                       ('h-two-same', ['-h', '-cvvf', '-', 'p1', 'p2'] + R), ('h-link-and-target', ['-h', '-cvvf', '-', 'p1', 'tgt'] + R),
+                       ('h-fifo', ['-h', '-cvvf', '-', 'fl'] + R), ('h-pax', ['--format=pax', '-h', '-cvvf', '-', 'a'] + R + PAX_RECIPE),
+                       ('h-l', ['-h', '-l', '-cvf', '-', 'p1']), ('h-hard', ['-h', '-cvvf', '-', 'h1', 'h2'] + R),
+                       ('hd-two', ['--hard-dereference', '-cvvf', '-', 'h1', 'h2'] + R),
+                       ('hd-dir', ['--hard-dereference', '-cvvf', '-', 'k'] + R),
+                       ('hd-three', ['--hard-dereference', '-cvvf', '-', 'h1', 'h2', 'h3'] + R),
+                       ('hd-l', ['--hard-dereference', '-l', '-cvf', '-', 'h1', 'h2']),
+                       ('hd-h', ['-h', '--hard-dereference', '-cvvf', '-', 'h1', 'h2'] + R)]:
+        case(name, argv)
+    # -l
+    for name, argv in [('l-partial', ['-l', '-cvf', '-', 'h1', 'h2']), ('l-all', ['--check-links', '-cvf', '-', 'h1', 'h2', 'h3']),
+                       ('l-dir', ['-l', '-cf', '-', 'k']), ('l-one', ['-l', '-cvf', '-', 'h1']), ('l-twice', ['-l', '-cvf', '-', 'h1', 'h1']),
+                       ('l-space', ['-l', '-cf', '-', 'sp a']), ('l-space-c', ['--quoting-style=c', '-l', '-cf', '-', 'sp a']),
+                       ('l-both-space', ['-l', '-cf', '-', 'sp a', 'sp a.2']), ('l-dir-target', ['-l', '-cvf', '-', 'k/target']),
+                       ('l-x', ['-l', '-cf', '-', 'h1', 'h2', 'h3', 'one'])]:
+        case(name, argv)
+    for i, n in enumerate(("q'a", 't\tb', 'b\\s', 'n\nl', 'café', 'd"q')):
+        case('l-quote-%d' % i, ['--no-unquote', '-l', '-cf', '/dev/null', n])
+        case('l-quote-shell-%d' % i, ['--no-unquote', '--quoting-style=shell', '-l', '-cf', '/dev/null', n])
+    # --recursion and --no-recursion, positional
+    for name, argv in [('norec', ['--no-recursion', '-cvf', '-', 'sub']),
+                       ('norec-then-rec', ['--no-recursion', '-cvf', '-', 'sub', '--recursion', 'sub/x']),
+                       ('norec-after', ['-cvf', '-', 'sub', '--no-recursion']), ('rec-after', ['-cvf', '-', 'sub', '--recursion']),
+                       ('rec-after-both', ['-cvf', '-', 'sub', '--no-recursion', '--recursion']),
+                       ('norec-C', ['--no-recursion', '-cvf', '-', '-C', 'sub', '.']),
+                       ('norec-vv', ['--no-recursion', '-cvvf', '-', 'sub', 'sub/x'] + R),
+                       ('norec-then-dir', ['--no-recursion', '-cvf', '-', 'sub', '--recursion', 'sub']),
+                       ('unquote-after', ['-cvf', '-', 'one', '--unquote']), ('no-unquote-after', ['-cvf', '-', 'one', '--no-unquote']),
+                       ('two-after', ['-cvf', '-', 'one', '--no-recursion', '--no-unquote']),
+                       ('after-and-file', ['-cf', '../out.tar', 'one', '--no-recursion']),
+                       ('norec-no-operands', ['-cvf', '-', '--no-recursion'])]:
+        case(name, argv)
+    case('norec-env', ['-cvf', '-', 'sub'], env={'TAR_OPTIONS': '--no-recursion'})
+    D = members_of([(b'd/',), (b'd/one', b'0', b'1'), (b'd/sub/',), (b'd/sub/two', b'0', b'22')])
+    for name, argv in [('norec-x', ['--no-recursion', '-xvf', '../a.tar', 'd']), ('norec-t', ['--no-recursion', '-tf', '../a.tar', 'd']),
+                       ('norec-t-after', ['-tf', '../a.tar', 'd', '--no-recursion']),
+                       ('norec-t-sub', ['--no-recursion', '-tf', '../a.tar', 'd/sub']),
+                       ('norec-x-v', ['--no-recursion', '-xvf', '../a.tar', 'd', 'd/sub']),
+                       ('norec-x-after', ['-xvf', '../a.tar', 'd', '--no-recursion'])]:
+        read(name, argv, D)
+    # --sort (inode rows read ino/, whose inode order is fixed by construction)
+    for v in ('none', 'name', 'bogus', '', 'n', 'na', 'nam', 'NAME', 'name ', 'nonE', 'inodes'):
+        case('sort-%s' % (v.replace(' ', 'sp') or 'empty'), ['--sort=' + v, '-cvf', '-', 'o'])
+    case('sort-name-nested', ['--sort=name', '-cvf', '-', 'o'], prepare=nested_sort)
+    case('sort-name-operands', ['--sort=name', '-cvf', '-', 'three', 'one', 'two'])
+    case('sort-name-C', ['--sort=name', '-cvf', '-', '-C', 'o', '.'])
+    for v in ('inode', 'i', 'name', 'none'):
+        case('sort-ino-' + v, ['--sort=' + v, '-cvf', '-', 'ino'], prepare=by_inode)
+    # --ignore-failed-read, as an ordinary user
+    for name, argv in [('unreadable', ['-cf', '-', 'secret', 'one']), ('ifr', ['--ignore-failed-read', '-cf', '-', 'secret', 'one']),
+                       ('ifr-missing', ['--ignore-failed-read', '-cf', '-', 'missing', 'one']),
+                       ('ifr-dir', ['--ignore-failed-read', '-cf', '-', 'closed']),
+                       ('ifr-v', ['--ignore-failed-read', '-cvf', '-', 'secret', 'one']),
+                       ('ifr-quiet', ['--ignore-failed-read', '--warning=no-failed-read', '-cf', '-', 'secret', 'one']),
+                       ('ifr-walk', ['--ignore-failed-read', '-cvf', '-', 'dd']), ('no-ifr-walk', ['-cvf', '-', 'dd']),
+                       ('ifr-walk-quiet', ['--ignore-failed-read', '--warning=no-failed-read', '-cf', '-', 'dd']),
+                       ('ifr-missing-v', ['--ignore-failed-read', '-cvf', '-', 'missing', 'one']),
+                       ('ifr-missing-and-secret', ['--ignore-failed-read', '-cf', '-', 'missing', 'secret']),
+                       ('null-secret', ['-cf', '/dev/null', 'secret', 'one']), ('null-secret-v', ['-cvf', '/dev/null', 'secret', 'one']),
+                       ('null-closed', ['-cf', '/dev/null', 'dd']), ('null-empty', ['-cf', '/dev/null', 'empty']),
+                       ('dash-empty', ['-cf', '-', 'empty']), ('null-ifr', ['--ignore-failed-read', '-cf', '/dev/null', 'secret'])]:
+        case(name, argv, prepare=unreadable_world, user=65534, outputs=())
+    case('null-totals', ['--totals', '-cf', '/dev/null', 'one', 'secret'], prepare=unreadable_world, user=65534, outputs=(),
+         clock=(T, 0))
+    case('null-vv', ['-cvvf', '/dev/null', 'one', 'sub'] + R)
+    # --atime-preserve (its effect on the files is tests/atime_preserve.py)
+    for v in ('', '=replace', '=bogus', '=r', '=', '=REPLACE', '=replace,system'):
+        case('atime' + v.replace('=', '-').replace(',', '_'), ['--atime-preserve' + v, '-cf', '-', 'one'])
+    case('atime-pax', ['--format=pax', '--atime-preserve=replace', '-cf', '-', '--pax-option=delete=ctime', 'one'])
+    # --add-file
+    for name, argv in [('add', ['-cvf', '-', '--add-file=-dash', 'one']), ('add-missing', ['-cf', '-', '--add-file=-nosuch']),
+                       ('dash-operand', ['-cvf', '-', '-dash']), ('add-plain', ['-cvf', '-', '--add-file=one']),
+                       ('add-dir', ['-cvf', '-', '--add-file=sub']), ('add-C-name', ['-cvf', '-', '--add-file=-C', 'one']),
+                       ('add-empty', ['-cvf', '-', '--add-file=', 'one']), ('add-after-C', ['-cvf', '-', '-C', 'sub', '--add-file=x']),
+                       ('add-dashdash', ['-cvf', '-', '--add-file=--x']), ('add-escaped', ['-cvf', '-', '--add-file=tab\\there']),
+                       ('add-escaped-no', ['--no-unquote', '-cvf', '-', '--add-file=tab\\there']),
+                       ('add-twice', ['-cvf', '-', '--add-file=-dash', '--add-file=-dash']),
+                       ('empty-operand', ['-cvf', '-', '']), ('empty-operand-and', ['-cvf', '-', '', 'one'])]:
+        case(name, argv)
+    read('add-t', ['-tf', '-', '--add-file=-dash'], b'', stdin='archive')
+    # --mode
+    modes = ['go-w', 'a+x', '0600', '600', 'u=rwX,go=rX', 'a-r', 'u+s', '+t', 'bogus', '', '7777', '8', 'u=', 'g=u', 'o=g',
+             'u+X', '=r', '+x', '-w', 'o-t', 'u+s,g+s', '1755', '04755', '0', '17777', '777x', 'u+rw,', ',u+r', 'u+r,,g+w',
+             'ugo+r', 'a=', 'u+rwxXst', 'u+', 'x', '-', '=', 'a+=r', 'u=rw,o', '0o755', ' 755', '+0', '755 ', 'g-s',
+             'u=rwx,g=rx,o=', 'a-x+X', 'u=g-w', 'o=rwxt', '+s', 'a+st', '00644', '000644', '7', '77']
+    for m in modes:
+        t = m.replace('=', '_').replace(',', 'C').replace(' ', 'sp').replace('+', 'P').replace('-', 'M') or 'empty'
+        case('mode-' + t, ['--mode=' + m, '-cvvf', '-', 'one', 'sub'] + R)
+    for m in ('+w', '=rw', '+x', '-r', '=', 'u+w', '+r', 'a+w', '=rwx', '+s', '+t', 'go+w', '+X'):
+        t = m.replace('=', '_').replace('+', 'P').replace('-', 'M')
+        case('mode-um077-' + t, ['--mode=' + m, '-cvvf', '-', 'one', 'sub'] + R, umask=0o077)
+        case('mode-um000-' + t, ['--mode=' + m, '-cvvf', '-', 'one', 'sub'] + R, umask=0)
+    case('mode-symlink', ['--mode=0', '-cvvf', '-', 'k/rel', 'k/dirlink'] + R)
+    case('mode-symlink-sym', ['--mode=go-rwx', '-cvvf', '-', 'k/rel'] + R)
+    case('mode-hard', ['--mode=0600', '-cvvf', '-', 'h1', 'h2'] + R)
+    one = members_of([(b'one', b'0', b'1')])
+    read('mode-extract', ['--mode=0', '-xvf', '../a.tar'], one)
+    read('mode-list', ['--mode=0', '-tvf', '../a.tar'], one)
+    # --one-file-system, over /xdev and /xdev/inner
+    for name, argv in [('ofs', ['--one-file-system', '-cvf', '-', '-C', '/xdev', '.']),
+                       ('ofs-explicit', ['--one-file-system', '-cvf', '-', '-C', '/xdev', '.', 'inner/f']),
+                       ('ofs-off', ['-cvf', '-', '-C', '/xdev', '.']),
+                       ('ofs-inner-op', ['--one-file-system', '-cvf', '-', '-C', '/xdev', '.', 'inner']),
+                       ('ofs-abs', ['--one-file-system', '-cvf', '-', '-C', '/', 'xdev']),
+                       ('ofs-mountpoint', ['--one-file-system', '-cvf', '-', '-C', '/xdev', 'inner']),
+                       ('ofs-vv', ['--one-file-system', '-cvvf', '-', '-C', '/xdev', '.'] + R),
+                       ('ofs-norec', ['--one-file-system', '--no-recursion', '-cvf', '-', '-C', '/xdev', '.', 'inner'])]:
+        case(name, argv, prepare=xdev_world, xdev=True)
+    # --unquote (the default) and --no-unquote
+    for name, op in [('uq-tab', 'tab\\there'), ('uq-backslash', 'n/back\\\\slash'), ('uq-octal', 'n/caf\\303\\251'),
+                     ('uq-literal-backslash', 'n/back\\slash'), ('uq-nl', 'n/nl\\nname'), ('uq-bell', 'n/bell\\a'),
+                     ('uq-del', 'n/del\\177'), ('uq-hex', '\\x41'), ('uq-unknown', 'x\\q'), ('uq-trailing', 'end\\'),
+                     ('uq-zero', 'one\\0'), ('uq-alone', '\\'), ('uq-sp040', 'n/sp\\040ace'), ('uq-dq', 'n/q\\"u\'ote'),
+                     ('uq-octal-short', 'n/caf\\3\\251'), ('uq-n-tab', 'n/tab\\there')]:
+        case(name, ['-cvf', '-', op])
+    case('uq-no', ['--no-unquote', '-cvf', '-', 'n/back\\slash'])
+    case('uq-C', ['-cvf', '-', '-C', 'su\\142', 'x'])
+    case('uq-no-then-yes', ['--no-unquote', '-cvf', '-', 'n/tab\\there', '--unquote', 'n/tab\\there'])
+    for code in range(32, 127):
+        case('uq-esc-%02x' % code, ['-cf', '/dev/null', 'Q\\' + chr(code) + 'Z'])
+    for v in ('\\0Q', '\\00Q', '\\000Q', '\\0000', '\\8', '\\18', '\\400', '\\777', '\\1234', '\\3a', '\\03a', '\\003a'):
+        case('uq-oct-' + v.replace('\\', 'B'), ['-cf', '/dev/null', 'P' + v])
+    NT = members_of([(b'tab\there', b'0', b't'), (b'back\\slash', b'0', b'b')])
+    read('uq-t-tab', ['-tf', '../a.tar', 'tab\\there'], NT)
+    read('uq-t-backslash', ['-tf', '../a.tar', 'back\\\\slash'], NT)
+    read('uq-t-no', ['--no-unquote', '-tf', '../a.tar', 'back\\slash'], NT)
+    read('uq-x-tab', ['-xvf', '../a.tar', 'tab\\there'], NT)
     return out
 
 
