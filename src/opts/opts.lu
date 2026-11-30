@@ -75,6 +75,8 @@ pub struct Options {
     newer_noted: bool,
     // `--newer-mtime`: the modification time alone is compared.
     newer_mtime_only: bool,
+    // `--clamp-mtime`: `--mtime` only lowers later times.
+    clamp: bool,
     owner_set: bool,
     owner: int,
     owner_name: List[byte],
@@ -212,6 +214,7 @@ fn defaults(prog: str) -> Options {
         newer_text: "",
         newer_noted: false,
         newer_mtime_only: false,
+        clamp: false,
         owner_set: false,
         owner: 0,
         owner_name: [],
@@ -895,6 +898,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         parse_newer(mut o, value, name == "newer-mtime")
         return
     }
+    if name == "clamp-mtime" { o.clamp = true; return }
     if name == "owner" { parse_identity(mut o, value, true); return }
     if name == "group" { parse_identity(mut o, value, false); return }
     if name == "numeric-owner" { o.numeric = true; return }
@@ -1446,6 +1450,10 @@ pub fn parse(prog: str, args: List[str]) -> Options {
     }
     if o.archives > 1 {
         usage_error(mut o, "Multiple archive files require '-M' option")
+        return o
+    }
+    if o.clamp && !o.mtime_set {
+        usage_error(mut o, "--clamp-mtime needs a date specified using --mtime")
         return o
     }
     if o.archives == 0 {

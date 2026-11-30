@@ -571,7 +571,9 @@ fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
     h.gid = info.gid as i64
     h.mtime = info.mtime_s as i64
     h.mtime_ns = info.mtime_ns
-    if r.o.mtime_set {
+    // --mtime sets every time; with --clamp-mtime it only lowers later ones.
+    if r.o.mtime_set &&
+        (!r.o.clamp || time_before(r.o.mtime_s, r.o.mtime_ns, info.mtime_s, info.mtime_ns)) {
         h.mtime = r.o.mtime_s as i64
         h.mtime_ns = r.o.mtime_ns
     }
