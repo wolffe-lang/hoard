@@ -162,4 +162,6 @@ Their streams and status (standard output, 0) follow the oracle. Every other
 diagnostic is GNU's byte for byte, with the program name taken from argv[0].
 `--usage` inside `TAR_OPTIONS` makes the oracle print its usage text and go on
 to read the command line; hoard prints its own usage text and stops there, as
-it does for `--usage` on the command line.
+it does for `--usage` on the command line. `--show-defaults` prints hoard's own
+defaults, `--format=gnu -f- -b20 --quoting-style=escape`; the oracle adds the
+path of an `rmt` program hoard does not have.
