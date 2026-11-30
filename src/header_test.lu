@@ -89,7 +89,10 @@ fn row_full_width() -> bool {
 fn row_gnu_long() -> bool {
     let long = header.regular(repeated(97 as byte, 101))
     let gnu = header.member(long, header.GNU) else |_| { return false }
-    gnu.len == 1536 && gnu[156] == 76 as byte && gnu[512 + 101] == 0 as byte && gnu[1024 + 99] == 97 as byte
+    gnu.len == 1536 &&
+        gnu[156] == 76 as byte &&
+        gnu[512 + 101] == 0 as byte &&
+        gnu[1024 + 99] == 97 as byte
 }
 
 fn row_pax_long() -> bool {
