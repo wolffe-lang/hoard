@@ -3,6 +3,7 @@
 [environment]
 image = "docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b"
 snapshot = "20261129T000000Z"
+packages_sha256 = "fa0f30975ed8d2083e5aadf1065e6efccb698d094e3116cfc7d751216122f6c3"
 glibc_line = "ldd (Ubuntu GLIBC 2.39-0ubuntu8.12) 2.39"
 LC_ALL = "C"
 TZ = "UTC"
