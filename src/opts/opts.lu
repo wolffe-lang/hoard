@@ -397,6 +397,122 @@ fn blocking_value(s: str) -> int {
     v
 }
 
+// The largest count a 64-bit unsigned number holds, in decimal.
+fn umax_digits() -> List[byte] {
+    "18446744073709551615".bytes()
+}
+
+// Decimal digits without their leading zeros ("0" when nothing is left).
+fn strip_zeros(d: List[byte]) -> List[byte] {
+    var i = 0
+    while i + 1 < d.len && d[i] == 48 as byte { i += 1 }
+    slice(d, i, d.len)
+}
+
+// Whether decimal digits `d` exceed the 64-bit unsigned limit.
+fn over_umax(d: List[byte]) -> bool {
+    let s = strip_zeros(d)
+    let m = umax_digits()
+    if s.len != m.len { return s.len > m.len }
+    var i = 0
+    while i < s.len {
+        if s[i] != m[i] { return s[i] > m[i] }
+        i += 1
+    }
+    false
+}
+
+// The int decimal digits `d` stand for, saturating at the largest int.
+fn saturated(d: List[byte]) -> int {
+    var v: int = 0
+    for b in d {
+        let k = b as int - 48
+        if v > (9223372036854775807 - k) / 10 { return 9223372036854775807 }
+        v = v * 10 + k
+    }
+    v
+}
+
+// Decimal digits `d` times a multiplier below 2^51, as decimal digits.
+fn times(d: List[byte], m: int) -> List[byte] {
+    var rev: List[byte] = []
+    var carry: int = 0
+    var i = d.len - 1
+    while i >= 0 {
+        let v = (d[i] as int - 48) * m + carry
+        (mut rev).push((v % 10 + 48) as byte)
+        carry = v / 10
+        i -= 1
+    }
+    while carry > 0 {
+        (mut rev).push((carry % 10 + 48) as byte)
+        carry = carry / 10
+    }
+    var out: List[byte] = []
+    var j = rev.len - 1
+    while j >= 0 {
+        (mut out).push(rev[j])
+        j -= 1
+    }
+    strip_zeros(out)
+}
+
+// The bytes one unit of a `--record-size` suffix stands for; 0 for a letter
+// the pinned build does not take.
+fn size_suffix(c: int) -> int {
+    if c == 98 { return 512 }
+    if c == 99 { return 1 }
+    if c == 119 { return 2 }
+    if c == 107 || c == 75 || c == 66 { return 1024 }
+    if c == 109 || c == 77 { return 1048576 }
+    if c == 103 || c == 71 { return 1073741824 }
+    if c == 116 || c == 84 { return 1099511627776 }
+    if c == 80 { return 1125899906842624 }
+    0
+}
+
+// `--record-size`: blanks, an optional '+', decimal digits and at most one
+// size suffix (the digits may be left out before a suffix), up to the
+// 64-bit unsigned limit; a positive multiple of 512.
+fn record_size(mut o: Options, value: str) {
+    let b = value.bytes()
+    var i = 0
+    while i < b.len && is_space(b[i] as int) { i += 1 }
+    if i < b.len && b[i] == 43 as byte { i += 1 }
+    var d: List[byte] = []
+    while i < b.len && b[i] >= 48 as byte && b[i] <= 57 as byte {
+        (mut d).push(b[i])
+        i += 1
+    }
+    var unit = 1
+    var bad = false
+    if i < b.len {
+        unit = size_suffix(b[i] as int)
+        bad = unit == 0
+        i += 1
+        if d.len == 0 { d = "1".bytes() }
+    }
+    if bad || i < b.len || d.len == 0 || over_umax(times(d, unit)) {
+        usage_error(mut o, "{names.quote(value.bytes())}: Invalid record size")
+        return
+    }
+    let total = times(d, unit)
+    var rest = 0
+    for c in total { rest = (rest * 10 + (c as int - 48)) % 512 }
+    if total.len == 1 && total[0] == 48 as byte {
+        fatal(mut o, "Invalid value for record_size")
+        return
+    }
+    if rest != 0 {
+        usage_error(mut o, "Record size must be a multiple of 512.")
+        return
+    }
+    // A record past 2^62 bytes cannot be allocated either way.
+    var blocks = saturated(total) / 512
+    if blocks > 9007199254740992 { blocks = 9007199254740992 }
+    o.blocking = blocks
+}
+
 // --HANG's seconds as the pinned build reads them: blanks, a sign and the
 // leading decimal digits, saturating at the 64-bit limits, then the low 32
 // bits as a signed count. Anything else reads as 0.
@@ -619,6 +735,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         // restricted mode change nothing hoard's own reader does.
         return
     }
+    if name == "record-size" { record_size(mut o, value); return }
     if name == "program-name" {
         o.name = value
         o.argp_name = short_name(value)
