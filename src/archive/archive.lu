@@ -100,9 +100,30 @@ fn err_line(r: Run, msg: str) {
     eprint("{r.prog}: {msg}")
 }
 
+/// `name` quoted for a message about a file: the quoting style, and a
+/// colon quoted too.
+fn qn(r: Run, name: List[byte]) -> List[byte] {
+    var out: List[byte] = []
+    names.quote_as(mut out, r.o.quoting, name, true)
+    out
+}
+
+/// `PROG: NAME: text`, with the name quoted as a message about a file.
+fn name_err(r: Run, name: List[byte], text: str) {
+    var b: List[byte] = []
+    names.add(mut b, r.prog)
+    names.add(mut b, ": ")
+    names.add_bytes(mut b, qn(r, name))
+    names.add(mut b, ": ")
+    names.add(mut b, text)
+    (mut b).push(10 as byte)
+    var e = fs.stderr()
+    fs.write_chunk(mut e, b) else |_| {}
+}
+
 /// Report `NAME: what: reason` and remember the failure.
 fn fail(mut r: Run, name: List[byte], what: str, code: int) {
-    err_line(r, "{names.quote(name)}: {what}: {os_error_text(code)}")
+    name_err(r, name, "{what}: {os_error_text(code)}")
     r.failed = true
 }
 
@@ -115,7 +136,7 @@ fn chdir_code(path: List[byte]) -> int {
 }
 
 fn fatal_open(mut r: Run, name: List[byte], code: int) {
-    err_line(r, "{names.quote(name)}: Cannot open: {os_error_text(code)}")
+    name_err(r, name, "Cannot open: {os_error_text(code)}")
     err_line(r, "Error is not recoverable: exiting now")
     r.fatal = true
 }
@@ -410,19 +431,16 @@ fn write_header(
     let bytes = header.member_with(h, r.o.format, owners.0, owners.1) else |e| {
         match e {
             path => {
-                err_line(
-                    r,
-                    "{names.quote(path)}: file name is too long (cannot be split); not dumped",
-                )
+                name_err(r, path, "file name is too long (cannot be split); not dumped")
             },
             link => {
-                err_line(r, "{names.quote(h.linkname)}: link name is too long; not dumped")
+                name_err(r, h.linkname, "link name is too long; not dumped")
             },
             number_range => {
-                err_line(r, "{names.quote(path)}: value out of range; not dumped")
+                name_err(r, path, "value out of range; not dumped")
             },
             invalid => {
-                err_line(r, "{names.quote(path)}: cannot encode header; not dumped")
+                name_err(r, path, "cannot encode header; not dumped")
             },
         }
         r.failed = true
@@ -446,7 +464,7 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
         return
     }
     if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {
-        err_line(r, "{names.quote(path)}: file is the archive; not dumped")
+        name_err(r, path, "file is the archive; not dumped")
         return
     }
     if info.kind == 5 {
@@ -518,7 +536,7 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
         return
     }
     if info.kind != 0 {
-        err_line(r, "{names.quote(path)}: Unknown file type; file ignored")
+        name_err(r, path, "Unknown file type; file ignored")
         r.failed = true
         return
     }
@@ -536,10 +554,7 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
     if track { remember(mut r, info, member, prefix) }
     if got < info.size {
         let short = info.size - got
-        err_line(
-            r,
-            "{names.quote(path)}: File shrank by {fmt.to_str(short)} bytes; padding with zeros",
-        )
+        name_err(r, path, "File shrank by {fmt.to_str(short)} bytes; padding with zeros")
         r.failed = true
     }
 }
@@ -873,7 +888,7 @@ fn report_missing(mut r: Run) {
     for it in r.o.items {
         if !it.chdir {
             if !r.found[k] {
-                err_line(r, "{names.quote(it.value)}: Not found in archive")
+                name_err(r, it.value, "Not found in archive")
                 r.failed = true
             }
             k += 1
@@ -1226,7 +1241,7 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
         return true
     }
     if h.kind == 51 || h.kind == 52 {
-        err_line(r, "{names.quote(name)}: Cannot mknod: Operation not supported")
+        name_err(r, name, "Cannot mknod: Operation not supported")
         r.failed = true
         return true
     }
@@ -1349,7 +1364,7 @@ pub fn extract(mut r: Run) {
             let s = names.strip_unsafe(h.name)
             report_prefix(mut r, s.prefix, false)
             if names.has_dotdot(h.name) {
-                err_line(r, "{names.quote(h.name)}: Member name contains '..'")
+                name_err(r, h.name, "Member name contains '..'")
                 r.failed = true
                 refused = true
             }
