@@ -36,7 +36,6 @@ NOT_YET = [
     ('compression', '-z/-j/-J/--zstd/-a/-I: the in-process codecs come later'),
     ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
     ('totals-signal', '--totals=SIGNAL: totals printed on a signal need a handler while the archive is read or written'),
-    ('create-controls', '-h, --hard-dereference, -l, --recursion, --sort, --ignore-failed-read, --atime-preserve, --add-file, --mode, --one-file-system, --unquote'),
     ('date-grammar', '--mtime and --newer date forms other than @SECONDS[.FRACTION]'),
     ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
     ('patterns', '-X/--exclude and its families, wildcards and anchoring'),
