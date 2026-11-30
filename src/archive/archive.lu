@@ -270,15 +270,17 @@ fn long_line(mut r: Run, h: header.Header, shown: List[byte]) -> List[byte] {
     out
 }
 
-fn announce(mut r: Run, h: header.Header, shown: List[byte]) {
+/// The verbose line for a member, after `block N: ` with `-R`.
+fn announce(mut r: Run, h: header.Header, shown: List[byte], block: int) {
+    if r.o.verbose == 0 { return }
+    var line: List[byte] = []
+    if r.o.block_number { names.add(mut line, "block {fmt.to_str(block)}: ") }
     if r.o.verbose >= 2 {
-        let line = long_line(mut r, h, shown)
-        say(mut r, line)
-    } else if r.o.verbose == 1 {
-        var line: List[byte] = []
-        names.quote_into(mut line, shown)
-        say(mut r, line)
+        names.add_bytes(mut line, long_line(mut r, h, shown))
+    } else {
+        names.quote_as(mut line, r.o.quoting, shown, false)
     }
+    say(mut r, line)
 }
 
 // ------------------------------------------------------------ writer
@@ -291,14 +293,24 @@ pub struct Writer {
     fill: int,
     record: int,
     failed: bool,
+    /// Bytes written so far, in whole records.
+    total: int,
 }
 
 fn writer(file: fs.File, record: int) -> Writer {
-    Writer { file: file, rec: header.zeros(record), fill: 0, record: record, failed: false }
+    Writer {
+        file: file,
+        rec: header.zeros(record),
+        fill: 0,
+        record: record,
+        failed: false,
+        total: 0,
+    }
 }
 
 fn emit(mut w: Writer) {
     fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
+    w.total += w.record
     w.fill = 0
 }
 
@@ -350,6 +362,7 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
         if n > 0 {
             if w.fill == 0 && n % w.record == 0 {
                 fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
+                w.total += r.scratch.len
             } else {
                 put(mut w, r.scratch)
             }
@@ -450,7 +463,7 @@ fn write_header(
         r.failed = true
         return false
     }
-    announce(mut r, h, shown)
+    announce(mut r, h, shown, (w.total + w.fill) / 512)
     put(mut w, bytes)
     true
 }
@@ -731,10 +744,20 @@ fn time_value(b: List[byte]) -> (i64, int) ! {invalid} {
 pub struct Next {
     end: bool,
     h: header.Header,
+    /// The block of the member's first header, extensions included.
+    at: int,
 }
 
 fn eof_end(h: header.Header) -> Next {
-    Next { end: true, h: copy h }
+    Next { end: true, h: copy h, at: 0 }
+}
+
+/// `-R`: a line about the archive itself, numbered by block.
+fn block_line(mut r: Run, at: int, what: str) {
+    if !r.o.block_number { return }
+    var line: List[byte] = []
+    names.add(mut line, "block {fmt.to_str(at)}: {what}")
+    say(mut r, line)
 }
 
 /// The archive ended inside a member, its header or its extended header:
@@ -752,7 +775,9 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
     var have_pax = false
     var skipping = false
     var first = rd.blocks == 0
+    var chain = 0 - 1
     loop {
+        let here = rd.blocks
         let got = read_block(mut r, mut rd)
         if got < 512 {
             if first && rd.blocks == 0 {
@@ -766,6 +791,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
         }
         if zero_block(r.block) {
             let at = rd.blocks
+            block_line(mut r, at - 1, "** Block of NULs **")
             let more = read_block(mut r, mut rd)
             if more == 512 && !zero_block(r.block) {
                 // A zero block inside the archive ends it all the same.
@@ -785,11 +811,15 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 r.failed = true
             }
             first = false
+            chain = 0 - 1
             continue
         }
         first = false
         skipping = false
         var h = decoded
+        // -R numbers a member from its first header, a GNU long-name record
+        // included, but from the header after any pax extended header.
+        if chain < 0 && h.kind != 120 && h.kind != 103 { chain = here }
         if h.kind == 76 || h.kind == 75 {
             let payload = read_payload(mut r, mut rd, h.size as int) else |_| {
                 cut_short(mut r)
@@ -839,7 +869,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 h.mtime_ns = t.1
             }
         }
-        return Next { end: false, h: h }
+        return Next { end: false, h: h, at: chain }
     }
 }
 
@@ -1381,7 +1411,7 @@ pub fn extract(mut r: Run) {
             }
             continue
         }
-        announce(mut r, h, h.name)
+        announce(mut r, h, h.name, rd.blocks)
         name = trimmed(name)
         apply_nonancestors(mut r, name)
         if name.len == 0 {
