@@ -16,19 +16,24 @@ formats, with `-f FILE`, `-f -` (standard input or output), `-C DIR`, `-v` and
 `-vv`, `-b`, `-H`/`--format`, `-P`, `-p`, `--same-owner`/`--no-same-owner`,
 `--numeric-owner`, `--owner`, `--group`, `--mtime=@SECONDS[.FRACTION]` and the
 pax recipe `--pax-option=delete=atime,delete=ctime`, with `TAR_OPTIONS` and
-`TAPE` read as GNU tar reads them. Character and block devices are archived;
+`TAPE` read as GNU tar reads them, and the listing controls: the quoting
+styles, local time with `--utc` and `--full-time`, `-R`, `--totals`,
+`--index-file`, `--show-omitted-dirs`, `--show-stored-names` and `--warning`. Character and block devices are archived;
 creating device nodes on extraction is not yet supported. Other options are
 refused by name.
 
-The command corpus (`tools/oracle`) runs **963 cases** against the pinned
+The command corpus (`tools/oracle`) runs **1251 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
-argp's hidden options), statuses, malformed archives, extraction safety (`..`,
-absolute names, symbolic-link traversal, hard links, `-P`) and permissions as
-root and as an ordinary user. Each case compares the exit status, standard output, standard
-error, every archive written and the extracted tree. The families not yet
-covered are printed at the end of every run.
+argp's hidden options), the listing controls (quoting styles, time zones,
+block numbers, totals, warnings), statuses, malformed archives, extraction
+safety (`..`, absolute names, symbolic-link traversal, hard links, `-P`) and
+permissions as root and as an ordinary user. Each case compares the exit
+status, standard output, standard error, every archive written and the
+extracted tree. Rows that read the wall clock run on a frozen clock and are
+reported as not measured on the static binary. The families not yet covered
+are printed at the end of every run.
 
 hoard does the correct thing where GNU tar contradicts POSIX or its own
 manual, and publishes each such case in [docs/DIVERGENCES.md](docs/DIVERGENCES.md).
