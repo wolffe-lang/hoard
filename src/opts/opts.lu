@@ -312,9 +312,9 @@ fn warning(mut o: Options, value: str) {
         word = word.get(3..word.len) else ""
     }
     var bits = 0
-    if word == "none" {
+    if word == "none" && !off {
         bits = all_warnings()
-        off = !off
+        off = true
     } else {
         var hit = ""
         var count = 0

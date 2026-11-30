@@ -558,7 +558,7 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
         return
     }
     if info.kind == 5 {
-        err_line(r, "{names.quote(path)}: socket ignored")
+        if opts.warns(r.o, "file-ignored") { name_err(r, path, "socket ignored") }
         return
     }
     var h = header.regular(copy member)
@@ -843,6 +843,33 @@ fn cut_short(mut r: Run) {
     r.fatal = true
 }
 
+// Keywords the pinned build reads in a pax extended header; it warns
+// about every other one, each time it appears.
+fn known_keyword(k: str) -> bool {
+    for w in "atime,ctime,mtime,gid,gname,uid,uname,size,path,linkpath,comment,charset,GNU.dumpdir,GNU.sparse.name,GNU.sparse.major,GNU.sparse.minor,GNU.sparse.realsize,GNU.sparse.size,GNU.sparse.numblocks,GNU.sparse.offset,GNU.sparse.numbytes,GNU.sparse.map,GNU.volume.label,GNU.volume.filename,GNU.volume.size,GNU.volume.offset,SCHILY.acl.access,SCHILY.acl.default,RHT.security.selinux".
+        split(",") {
+        if w == k { return true }
+    }
+    k.starts_with("SCHILY.xattr.")
+}
+
+fn unknown_keywords(r: Run, pax: List[byte]) {
+    if !opts.warns(r.o, "unknown-keyword") { return }
+    var at = 0
+    while at < pax.len {
+        var sp = at
+        while sp < pax.len && pax[sp] != 32 as byte { sp += 1 }
+        let len = decimal_value(names.part(pax, at, sp)) else |_| { return }
+        let end = at + len as int
+        if len <= 0 || end > pax.len || sp >= end { return }
+        var eq = sp + 1
+        while eq < end && pax[eq] != 61 as byte { eq += 1 }
+        let key = names.text(names.part(pax, sp + 1, eq))
+        if !known_keyword(key) { err_line(r, "Ignoring unknown extended header keyword '{key}'") }
+        at = end
+    }
+}
+
 fn next_member(mut r: Run, mut rd: Reader) -> Next {
     var long_name: List[byte] = []
     var long_link: List[byte] = []
@@ -860,6 +887,11 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 r.failed = true
             } else if !skipping && !zero_block(r.block) {
                 cut_short(mut r)
+            } else if got == 0 && !skipping {
+                block_line(mut r, rd.blocks, "** End of File **")
+                if opts.warns(r.o, "missing-zero-blocks") {
+                    err_line(r, "Terminating zero blocks missing at {fmt.to_str(rd.blocks)}")
+                }
             }
             if skipping { r.failed = true }
             return eof_end(header.regular("?".bytes()))
@@ -872,7 +904,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 // A zero block inside the archive ends it all the same.
                 return eof_end(header.regular("?".bytes()))
             }
-            if more < 512 {
+            if more < 512 && opts.warns(r.o, "alone-zero-block") {
                 err_line(r, "A lone zero block at {fmt.to_str(at)}")
             }
             return eof_end(header.regular("?".bytes()))
@@ -915,6 +947,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 return eof_end(h)
             }
             if h.kind == 120 {
+                unknown_keywords(r, payload)
                 pax = payload
                 have_pax = true
             }
@@ -1510,6 +1543,7 @@ pub fn extract(mut r: Run) {
             }
             continue
         }
+        check_time(r, h, name)
         if !extract_one(mut r, mut rd, h, name) {
             cut_short(mut r)
             break
@@ -1519,9 +1553,27 @@ pub fn extract(mut r: Run) {
     finish_extract(mut r)
     if r.fatal { return }
     report_missing(mut r)
+    totals(r, "read", read_bytes(r, rd))
 }
 
 /// `--show-omitted-dirs`: a directory member the operands left out.
 fn omitted(r: Run, h: header.Header) {
     if r.o.show_omitted && h.kind == 53 { name_err(r, trimmed(h.name), "Omitting") }
+}
+
+/// The pinned build's warnings about a member's time on extraction: in
+/// the future of the wall clock, or before the epoch.
+fn check_time(r: Run, h: header.Header, name: List[byte]) {
+    if !opts.warns(r.o, "timestamp") { return }
+    let now = time.unix_ms()
+    let mt: int = h.mtime as int
+    let diff: int = (mt - now / 1000) * 1000000000 + h.mtime_ns - now % 1000 * 1000000
+    let stamp = names.date_seconds_in(mt, h.mtime_ns, r.o.utc)
+    if diff > 0 {
+        var d = fmt.to_str(diff / 1000000000)
+        if diff % 1000000000 != 0 { d = d + "." + names.fraction(diff % 1000000000) }
+        name_err(r, name, "time stamp {stamp} is {d} s in the future")
+    } else if mt < 0 {
+        name_err(r, name, "implausibly old time stamp {stamp}")
+    }
 }
