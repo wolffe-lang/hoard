@@ -2,6 +2,23 @@
 
 ## Unreleased — 0.1.0
 
+- Build the create controls as GNU tar 1.35 behaves: `-h` follows links (a
+  link that dangles inside a directory ends the run with status 1),
+  `--hard-dereference` stores every link whole, `-l` names the files whose
+  links were not all archived, `--recursion`/`--no-recursion` and
+  `--unquote`/`--no-unquote` are positional and reported when they follow
+  the last operand, `--sort` orders by name or inode, `--ignore-failed-read`
+  turns read failures into warnings, `--atime-preserve` puts access times
+  back, `--add-file` adds a name, `--mode` takes POSIX's symbolic and octal
+  forms, and `--one-file-system` stays on each operand's file system.
+  Operands are unquoted as GNU tar unquotes them. An archive that is
+  `/dev/null` counts file data without opening the files, a directory that
+  cannot be read is left out, and an empty operand is reported, all as GNU
+  tar does. `--atime-preserve=system` is refused by name. The corpus grows
+  to 2114 cases; the gate's container gets two tmpfs mounts for the
+  `--one-file-system` rows, and `tests/atime_preserve.py` compares the times
+  a create leaves.
+
 - Build the read controls as GNU tar 1.35 behaves: `-i` reads past zero
   blocks, `--record-size` takes its digits, suffixes and errors,
   `--occurrence` acts on the given occurrence of each name and stops reading
