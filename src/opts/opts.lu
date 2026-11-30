@@ -121,6 +121,8 @@ pub struct Options {
     dereference: bool,
     /// `--hard-dereference`: archive every hard link as a whole file.
     hard_dereference: bool,
+    /// `-l`, `--check-links`: report files whose links were not all archived.
+    check_links: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -220,6 +222,7 @@ fn defaults(prog: str) -> Options {
         trailing: [],
         dereference: false,
         hard_dereference: false,
+        check_links: false,
     }
 }
 
@@ -804,6 +807,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     }
     if name == "dereference" { o.dereference = true; return }
     if name == "hard-dereference" { o.hard_dereference = true; return }
+    if name == "check-links" { o.check_links = true; return }
     if name == "ignore-zeros" { o.ignore_zeros = true; return }
     if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
         // Reading whole records, seeking past member data and the

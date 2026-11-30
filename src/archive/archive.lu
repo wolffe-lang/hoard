@@ -55,6 +55,9 @@ pub struct Run {
     links_dev: List[int],
     links_ino: List[int],
     links_name: List[List[byte]],
+    /// How many of each remembered file's links were archived, of how many.
+    links_seen: List[int],
+    links_count: List[int],
     archive_dev: int,
     archive_ino: int,
     multi: bool,
@@ -134,6 +137,8 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         links_dev: [],
         links_ino: [],
         links_name: [],
+        links_seen: [],
+        links_count: [],
         archive_dev: 0 - 1,
         archive_ino: 0 - 1,
         multi: false,
@@ -591,6 +596,8 @@ fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
     (mut r.links_ino).push(info.ino)
     (mut r.links_dev).push(info.dev)
     (mut r.links_name).push(copy member)
+    (mut r.links_seen).push(1)
+    (mut r.links_count).push(info.nlink)
     report_prefix(mut r, prefix, true)
 }
 
@@ -659,6 +666,7 @@ fn dump(
         var i = 0
         while i < r.links_ino.len {
             if r.links_ino[i] == info.ino && r.links_dev[i] == info.dev {
+                r.links_seen[i] += 1
                 h.kind = 49
                 h.size = 0
                 h.linkname = copy r.links_name[i]
@@ -812,6 +820,31 @@ fn trailing_options(mut r: Run) {
     r.failed = true
 }
 
+// -l: every file with more links than were archived, by the name it was
+// archived under, quoted as the pinned build quotes it here whatever
+// --quoting-style says.
+fn missing_links(r: Run) {
+    if !r.o.check_links { return }
+    var i = 0
+    while i < r.links_name.len {
+        if r.links_count[i] > 1 && r.links_seen[i] < r.links_count[i] {
+            var b: List[byte] = []
+            names.add(mut b, "{r.prog}: Missing links to ")
+            names.quote_as(
+                mut b,
+                names.Quoting { style: names.LOCALE, extra: [] },
+                r.links_name[i],
+                false,
+            )
+            names.add(mut b, ".")
+            (mut b).push(10 as byte)
+            var e = fs.stderr()
+            fs.write_chunk(mut e, b) else |_| {}
+        }
+        i += 1
+    }
+}
+
 /// `-c`: archive every operand in order, honouring `-C` between them.
 pub fn create(mut r: Run) {
     var count = 0
@@ -843,6 +876,7 @@ pub fn create(mut r: Run) {
     }
     if r.fatal { return }
     trailing_options(mut r)
+    missing_links(r)
     finish(mut w)
     totals(r, "written", w.total)
 }
