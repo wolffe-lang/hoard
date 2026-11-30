@@ -197,6 +197,33 @@ second colon and the names that stay local (a slash before the colon, a
 leading colon, a newline anywhere, `--force-local`). A host that resolves is
 not rowed: the oracle's behaviour then depends on the machine it runs on.
 
+## 6. The verbose listing of a create with `--mtime`
+
+Command: a create whose verbose listing is long (`-cvv`, or `-cv` with
+`--utc`) and that stores another modification time than the file's own, by
+`--mtime` alone or with `--clamp-mtime`; for example
+`-cvvf out.tar --mtime=@0 one`.
+
+**Oracle.** It stores the time `--mtime` gives, and lists each file with its
+own modification time, as though `--mtime` had not been given. Listing the
+archive afterwards with `-tv` shows the stored time. Ownership given by
+`--owner` and `--group` is listed as stored.
+
+**hoard.** It stores the same bytes and lists the stored time, the time a
+later `-tv` of the archive shows. The status and the archive are the
+oracle's.
+
+**Why.** The listing of a create describes what was written. Listing one
+time while storing another, for the time alone among the fields an option
+can override, misleads whoever reads the listing to check the archive.
+
+**Rows.** `tests/vv_mtime.py`: `oracle-vv-stored-time-FORM` pins that the
+oracle lists the same times with and without the time options while the
+archive differs; `hoard-vv-stored-time-FORM` requires hoard's archive and
+status to equal the oracle's, and its listing to be the oracle's own `-tv`
+listing of that archive. Seven forms: `--mtime` in gnu and pax, under
+`--utc`, and `--clamp-mtime` four ways.
+
 ## Own text
 
 `--help` and `--version` print hoard's own text, since hoard is not GNU tar.
