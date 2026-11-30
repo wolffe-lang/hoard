@@ -27,8 +27,15 @@ missing option argument.
     arrived whole; any cut after the first member ends the run with one
     report and status 2, after directories are settled.
   - `create` walks operands in order, directories in the host's entry order
-    (never sorted), and remembers files that can be reached twice: those with
-    several links, and with two or more operands every file and symbolic link.
+    unless `--sort` asks for name or inode order, and remembers files that
+    can be reached twice: those with several links, and with two or more
+    operands or under `-h` every file and symbolic link (none under
+    `--hard-dereference`). Each operand keeps the positional `--recursion`
+    and `--unquote` state it was given under; `--one-file-system` stops at
+    a directory on another device than its operand's. `--mode` changes
+    every stored mode, `-l` counts the links archived, `--atime-preserve`
+    puts back the access times a read moved, and an archive that is
+    `/dev/null` counts file data without opening the files.
   - `list` and `extract` apply GNU `L`/`K` records and pax `path`, `linkpath`,
     `size`, `uid`, `gid`, `uname`, `gname` and `mtime` records, report
     unreadable headers once per run of bad blocks, and read past zero blocks
@@ -67,7 +74,14 @@ missing option argument.
   the oracle's.
 - `tools/oracle`: the command corpus. `--only NAME` runs one case. Rows that
   read the wall clock preload `tests/fixedclock.c`, built with the
-  container's `cc`; on a static binary they print `NOT-MEASURED`.
+  container's `cc`; on a static binary they print `NOT-MEASURED`. The
+  `--one-file-system` rows read `/xdev` and `/xdev/inner`, two tmpfs mounts
+  the container is started with: a preflight checks they are distinct
+  devices, and without them those rows print `NOT-MEASURED` (red where the
+  job sets `HOARD_REQUIRE_XDEV`, as the gate's job does).
+- `tests/atime_preserve.py`: which access and change times a create leaves
+  moved, with and without `--atime-preserve`, for each program on a fresh
+  tree.
 - `tests/truncated_archive.py`: oracle-made archives cut at named points,
   read from a file and a pipe; pins the oracle's results
   (`tests/truncated-archive.json`, rewritten by `--record`) and holds
