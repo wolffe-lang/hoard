@@ -96,6 +96,8 @@ pub struct Options {
     totals: bool,
     /// The warnings `--warning` leaves on, one bit per keyword.
     warnings: int,
+    /// `-i`, `--ignore-zeros`: read past zero blocks.
+    ignore_zeros: bool,
     /// `--force-local`: a colon in the archive's name is part of a local name.
     force_local: bool,
 }
@@ -186,6 +188,7 @@ fn defaults(prog: str) -> Options {
         show_stored: false,
         totals: false,
         warnings: default_warnings(),
+        ignore_zeros: false,
         force_local: false,
     }
 }
@@ -733,6 +736,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         warning(mut o, value)
         return
     }
+    if name == "ignore-zeros" { o.ignore_zeros = true; return }
     if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
         // Reading whole records, seeking past member data and the
         // restricted mode change nothing hoard's own reader does.

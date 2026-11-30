@@ -927,6 +927,8 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
     // -R: the block read after "Skipping to next header" is announced
     // with its number alone, before whatever that block turns out to be.
     var announce_next = false
+    // -i: a zero block was just read past.
+    var after_zero = false
     loop {
         let here = rd.blocks
         let got = read_block(mut r, mut rd)
@@ -942,8 +944,8 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if first && rd.blocks == 0 {
                 err_line(r, "This does not look like a tar archive")
                 r.failed = true
-            } else if skipping {
-                // Past a bad header: just the end.
+            } else if skipping || r.o.ignore_zeros && (got == 0 || after_zero) {
+                // Past a bad header, or past zero blocks under -i: just the end.
             } else if !zero_block(r.block) {
                 cut_short(mut r)
             } else if got == 0 {
@@ -954,9 +956,14 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if skipping { r.failed = true }
             return eof_end(header.regular("?".bytes()))
         }
+        after_zero = false
         if zero_block(r.block) {
             let at = rd.blocks
             block_line(mut r, at - 1, "** Block of NULs **")
+            if r.o.ignore_zeros {
+                after_zero = true
+                continue
+            }
             let more = read_block(mut r, mut rd)
             if (more < 512 || !zero_block(r.block)) && opts.warns(r.o, "alone-zero-block") {
                 // One zero block, then anything but a second one.
