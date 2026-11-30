@@ -534,7 +534,9 @@ fn write_header(
         r.failed = true
         return false
     }
-    announce(mut r, h, shown, (w.total + w.fill) / 512)
+    // --show-stored-names lists the name as stored, its prefix removed.
+    let listed = if r.o.show_stored then copy h.name else copy shown
+    announce(mut r, h, listed, (w.total + w.fill) / 512)
     put(mut w, bytes)
     true
 }
@@ -1031,15 +1033,25 @@ pub fn list(mut r: Run) {
         let next = next_member(mut r, mut rd)
         if next.end { break }
         let h = next.h
-        if selected(mut r, h.name) {
-            if r.o.verbose >= 1 {
-                let line = long_line(mut r, h, h.name)
-                say(mut r, line)
-            } else {
-                var line: List[byte] = []
-                names.quote_into(mut line, h.name)
-                say(mut r, line)
+        if !selected(mut r, h.name) {
+            omitted(r, h)
+        } else {
+            if !r.o.absolute {
+                // A listed member reports the prefix extraction would remove;
+                // its name is listed as stored.
+                report_prefix(mut r, names.strip_unsafe(h.name).prefix, false)
+                if h.kind == 49 {
+                    report_prefix(mut r, names.strip_unsafe(h.linkname).prefix, true)
+                }
             }
+            var line: List[byte] = []
+            if r.o.block_number { names.add(mut line, "block {fmt.to_str(next.at)}: ") }
+            if r.o.verbose >= 1 {
+                names.add_bytes(mut line, long_line(mut r, h, h.name))
+            } else {
+                names.quote_as(mut line, r.o.quoting, h.name, false)
+            }
+            say(mut r, line)
         }
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
         if data > 0 && !skip_data(mut r, mut rd, data) {
@@ -1462,6 +1474,7 @@ pub fn extract(mut r: Run) {
         let h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
         if !selected(mut r, h.name) {
+            omitted(r, h)
             if data > 0 && !skip_data(mut r, mut rd, data) {
                 cut_short(mut r)
                 break
@@ -1506,4 +1519,9 @@ pub fn extract(mut r: Run) {
     finish_extract(mut r)
     if r.fatal { return }
     report_missing(mut r)
+}
+
+/// `--show-omitted-dirs`: a directory member the operands left out.
+fn omitted(r: Run, h: header.Header) {
+    if r.o.show_omitted && h.kind == 53 { name_err(r, trimmed(h.name), "Omitting") }
 }
