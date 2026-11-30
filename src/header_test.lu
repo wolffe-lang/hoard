@@ -1,7 +1,10 @@
 //! member: false
+//! Header codec rows. Each row reports PASS or FAIL by name and the run
+//! continues, so one broken rule is red on its own row only.
 
 use header
 use std.bytes as byteops
+use std.process
 
 fn repeated(value: byte, count: int) -> List[byte] {
     var out: List[byte] = []
@@ -9,27 +12,45 @@ fn repeated(value: byte, count: int) -> List[byte] {
     out
 }
 
-fn check_roundtrip(fmt: int, uid: i64, size: i64, seconds: i64) -> () ! {
-    invalid,
-    number_range,
-    path,
-    link,
-    checksum,
-} {
+fn roundtrip(fmt: int, uid: i64, size: i64, seconds: i64) -> bool {
     var value = header.regular("f".bytes())
     value.uid = uid
     value.size = size
     value.mtime = seconds
-    let bytes = header.block(value, fmt)?
-    let decoded = header.decode(bytes)?
-    assert(decoded.uid == uid)
-    assert(decoded.size == size)
-    assert(decoded.mtime == seconds)
-    assert(decoded.mode == 0o644)
+    let bytes = header.block(value, fmt) else |_| { return false }
+    let decoded = header.decode(bytes) else |_| { return false }
+    decoded.uid == uid && decoded.size == size && decoded.mtime == seconds && decoded.mode == 0o644
 }
 
-fn bad_checksum() -> bool {
-    var bytes = header.block(header.regular("f".bytes()), header.USTAR) else |_| { return false }
+fn row_numeric() -> bool {
+    roundtrip(header.USTAR, 0, 4, 1700000000) && roundtrip(header.GNU, 2097152, 8589934592, 0 - 1)
+}
+
+fn row_minimum() -> bool {
+    roundtrip(header.GNU, 0, 0, 0 as i64 - 9223372036854775807 - 1)
+}
+
+fn row_maximum() -> bool {
+    roundtrip(header.GNU, 4294967294, 9223372036854775807, 9223372036854775807)
+}
+
+fn row_checksum() -> bool {
+    var basic_value = header.regular("f".bytes())
+    basic_value.size = 4
+    let basic = header.block(basic_value, header.USTAR) else |_| { return false }
+    if basic.len != 512 { return false }
+    let expected = [
+        48 as byte,
+        48 as byte,
+        54 as byte,
+        49 as byte,
+        53 as byte,
+        49 as byte,
+        0 as byte,
+        32 as byte,
+    ]
+    if !byteops.is_equal_fixed_work(header.field(basic, 148, 8), expected) { return false }
+    var bytes = copy basic
     bytes[0] = 120 as byte
     let decoded = header.decode(bytes) else |e| {
         return match e {
@@ -53,67 +74,57 @@ fn long_link_refused() -> bool {
     bytes.len == 0
 }
 
-fn main() -> () ! {invalid, number_range, path, link, checksum} {
-    check_roundtrip(header.USTAR, 0, 4, 1700000000)?
-    check_roundtrip(header.GNU, 2097152, 8589934592, 0 - 1)?
-    print("PASS header-numeric-roundtrip")
-    check_roundtrip(header.GNU, 0, 0, 0 as i64 - 9223372036854775807 - 1)?
-    print("PASS header-i64-minimum")
-    check_roundtrip(header.GNU, 4294967294, 9223372036854775807, 9223372036854775807)?
-    print("PASS header-i64-maximum")
-    var basic_value = header.regular("f".bytes())
-    basic_value.size = 4
-    let basic = header.block(basic_value, header.USTAR)?
-    assert(basic.len == 512)
-    assert(
-        byteops.is_equal_fixed_work(
-            header.field(basic, 148, 8),
-            [
-                48 as byte,
-                48 as byte,
-                54 as byte,
-                49 as byte,
-                53 as byte,
-                49 as byte,
-                0 as byte,
-                32 as byte,
-            ],
-        ),
-    )
-    assert(bad_checksum())
-    print("PASS header-checksum")
+fn row_full_width() -> bool {
     var full = header.regular(repeated(97 as byte, 100))
-    let full_bytes = header.block(full, header.USTAR)?
-    assert(full_bytes[99] == 97 as byte)
-    assert(header.decode(full_bytes)?.name.len == 100)
+    let full_bytes = header.block(full, header.USTAR) else |_| { return false }
+    if full_bytes[99] != 97 as byte { return false }
+    let back = header.decode(full_bytes) else |_| { return false }
+    if back.name.len != 100 { return false }
     full.kind = 50
     full.linkname = repeated(115 as byte, 100)
-    let full_link = header.block(full, header.USTAR)?
-    assert(full_link[256] == 115 as byte)
-    assert(long_link_refused())
-    print("PASS header-full-width-and-overflow")
-    var long = header.regular(repeated(97 as byte, 101))
-    let gnu = header.member(long, header.GNU)?
-    assert(gnu.len == 1536)
-    assert(gnu[156] == 76 as byte)
-    assert(gnu[512 + 101] == 0 as byte)
-    assert(gnu[1024 + 99] == 97 as byte)
-    print("PASS header-gnu-long-name")
-    let pax = header.member(long, header.PAX)?
-    assert(pax.len == 1536)
-    assert(pax[156] == 120 as byte)
-    assert(pax[1024 + 99] == 97 as byte)
-    print("PASS header-pax-long-name")
+    let full_link = header.block(full, header.USTAR) else |_| { return false }
+    full_link[256] == 115 as byte && long_link_refused()
+}
+
+fn row_gnu_long() -> bool {
+    let long = header.regular(repeated(97 as byte, 101))
+    let gnu = header.member(long, header.GNU) else |_| { return false }
+    gnu.len == 1536 && gnu[156] == 76 as byte && gnu[512 + 101] == 0 as byte && gnu[1024 + 99] == 97 as byte
+}
+
+fn row_pax_long() -> bool {
+    let long = header.regular(repeated(97 as byte, 101))
+    let pax = header.member(long, header.PAX) else |_| { return false }
+    if pax.len != 1536 || pax[156] != 120 as byte || pax[1024 + 99] != 97 as byte { return false }
+    let path = header.pax_value(header.field(pax, 512, 512), "path".bytes())
+    byteops.is_equal_fixed_work(path, repeated(97 as byte, 101))
+}
+
+fn row_pax_size() -> bool {
     var huge = header.regular("huge".bytes())
     huge.size = 8589934592
-    let pax_huge = header.member(huge, header.PAX)?
-    let main = header.decode(header.field(pax_huge, 1024, 512))?
-    assert(main.size == 0)
-    assert(
+    let pax_huge = header.member(huge, header.PAX) else |_| { return false }
+    let main = header.decode(header.field(pax_huge, 1024, 512)) else |_| { return false }
+    main.size == 0 &&
         byteops.is_equal_fixed_work(
             header.pax_value(header.field(pax_huge, 512, 512), "size".bytes()),
             "8589934592".bytes(),
-        ),
-    )
-    print("PASS header-pax-size-override")
+        )
+}
+
+fn report(name: str, ok: bool) -> bool {
+    if ok { print("PASS {name}") } else { print("FAIL {name}") }
+    ok
+}
+
+fn main() {
+    var ok = report("header-numeric-roundtrip", row_numeric())
+    ok = report("header-i64-minimum", row_minimum()) && ok
+    ok = report("header-i64-maximum", row_maximum()) && ok
+    ok = report("header-checksum", row_checksum()) && ok
+    ok = report("header-full-width-and-overflow", row_full_width()) && ok
+    ok = report("header-gnu-long-name", row_gnu_long()) && ok
+    ok = report("header-pax-long-name", row_pax_long()) && ok
+    ok = report("header-pax-size-override", row_pax_size()) && ok
+    if !ok { process.exit(1) }
 }
