@@ -718,6 +718,14 @@ fn eof_end(h: header.Header) -> Next {
     Next { end: true, h: copy h }
 }
 
+/// The archive ended inside a member, its header or its extended header:
+/// report it and stop, wherever in the member the end fell.
+fn cut_short(mut r: Run) {
+    err_line(r, "Unexpected EOF in archive")
+    err_line(r, "Error is not recoverable: exiting now")
+    r.fatal = true
+}
+
 fn next_member(mut r: Run, mut rd: Reader) -> Next {
     var long_name: List[byte] = []
     var long_link: List[byte] = []
@@ -731,6 +739,8 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if first && rd.blocks == 0 {
                 err_line(r, "This does not look like a tar archive")
                 r.failed = true
+            } else if !skipping && !zero_block(r.block) {
+                cut_short(mut r)
             }
             if skipping { r.failed = true }
             return eof_end(header.regular("?".bytes()))
@@ -907,15 +917,12 @@ pub fn list(mut r: Run) {
             }
         }
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if data > 0 {
-            if !skip_data(mut r, mut rd, data) {
-                err_line(r, "Unexpected EOF in archive")
-                err_line(r, "Error is not recoverable: exiting now")
-                r.fatal = true
-                return
-            }
+        if data > 0 && !skip_data(mut r, mut rd, data) {
+            cut_short(mut r)
+            return
         }
     }
+    if r.fatal { return }
     report_missing(mut r)
 }
 
