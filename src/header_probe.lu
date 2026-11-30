@@ -1,0 +1,58 @@
+//! member: false
+//! Test-only metadata encoder. This is not the hoard command-line interface.
+
+use std.env
+use std.hex
+use std.fs
+use std.process
+use header
+
+fn integer(s: str) -> i64 ! {parse} {
+    let digits = s.bytes()
+    if digits.len == 0 { return parse }
+    let negative = digits[0] == 45 as byte
+    var at = if negative { 1 } else { 0 }
+    if at == digits.len { return parse }
+    let limit: i64 = if negative {
+        0 as i64 - 9223372036854775807 - 1
+    } else {
+        0 as i64 - 9223372036854775807
+    }
+    var value: i64 = 0
+    while at < digits.len {
+        let digit = digits[at] as int as i64 - 48
+        if digit < 0 || digit > 9 || value < limit / 10 { return parse }
+        value *= 10
+        if value < limit + digit { return parse }
+        value -= digit
+        at += 1
+    }
+    if negative { value } else { 0 - value }
+}
+
+fn main() -> () ! {parse, invalid, io} {
+    let args = env.args()
+    if args.len != 19 { process.exit(64); return }
+    let format = integer(args[0])? as int
+    var h = header.regular(hex.decode(args[1])?)
+    h.mode = integer(args[2])? as int
+    h.uid = integer(args[3])?
+    h.gid = integer(args[4])?
+    h.size = integer(args[5])?
+    h.mtime = integer(args[6])?
+    h.mtime_ns = integer(args[7])? as int
+    h.kind = integer(args[8])? as int
+    h.linkname = hex.decode(args[9])?
+    h.major = integer(args[10])?
+    h.minor = integer(args[11])?
+    h.times = args[12] == "1"
+    h.atime = integer(args[13])?
+    h.atime_ns = integer(args[14])? as int
+    h.ctime = integer(args[15])?
+    h.ctime_ns = integer(args[16])? as int
+    h.uname = hex.decode(args[17])?
+    h.gname = hex.decode(args[18])?
+    let encoded = header.member(h, format) else |_| { process.exit(2); return }
+    var output = fs.stdout()
+    fs.write_chunk(mut output, encoded)?
+}
