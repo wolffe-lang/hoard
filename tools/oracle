@@ -1330,7 +1330,7 @@ def create_cases():
     # --atime-preserve (its effect on the files is tests/atime_preserve.py)
     for v in ('', '=replace', '=bogus', '=r', '=', '=REPLACE', '=replace,system'):
         case('atime' + v.replace('=', '-').replace(',', '_'), ['--atime-preserve' + v, '-cf', '-', 'one'])
-    case('atime-pax', ['--format=pax', '--atime-preserve=replace', '-cf', '-', '--pax-option=delete=ctime', 'one'])
+    case('atime-pax', ['--format=pax', '--atime-preserve=replace', '-cf', '-', 'one'] + PAX_RECIPE)
     # --add-file
     for name, argv in [('add', ['-cvf', '-', '--add-file=-dash', 'one']), ('add-missing', ['-cf', '-', '--add-file=-nosuch']),
                        ('dash-operand', ['-cvf', '-', '-dash']), ('add-plain', ['-cvf', '-', '--add-file=one']),
