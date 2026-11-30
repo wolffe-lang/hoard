@@ -696,8 +696,12 @@ fn path_shown(path: List[byte], dir: bool) -> List[byte] {
 
 fn member_for(mut r: Run, path: List[byte]) -> names.Stripped {
     if r.o.absolute { return names.Stripped { name: copy path, prefix: [] } }
-    let s = names.strip_unsafe(path)
+    var s = names.strip_unsafe(path)
     report_prefix(mut r, s.prefix, false)
+    if s.name.len == 0 {
+        err_line(r, "Substituting `.' for empty member name")
+        s.name = ".".bytes()
+    }
     s
 }
 
