@@ -46,7 +46,7 @@ def run():
     env=dict(os.environ,LC_ALL='C',TZ='UTC',SHELL='/bin/sh',HOME=str(ROOT/'target/header-home'),TMPDIR=str(ROOT/'target/tmp'))
     pathlib.Path(env['HOME']).mkdir(parents=True,exist_ok=True)
     work=ROOT/'target/header-cases';work.mkdir(parents=True,exist_ok=True)
-    records=[]
+    records=[];failed=[]
     for fmt,format_name in enumerate(('ustar','pax','gnu')):
         for i in range(120):
             case=f'{format_name}-{i:03d}'
@@ -95,14 +95,17 @@ def run():
                 rec=dict(case=case,format=format_name,category=category,argv=command,stat=[dict(mode=s.st_mode,uid=s.st_uid,gid=s.st_gid,size=s.st_size,atime_ns=s.st_atime_ns,mtime_ns=s.st_mtime_ns,ctime_ns=s.st_ctime_ns) for s in before],oracle_sha256=hashlib.sha256(observed.stdout).hexdigest(),codec_sha256=hashlib.sha256(actual).hexdigest(),bytes=len(actual))
                 records.append(rec)
                 if actual!=observed.stdout:
-                    failure=ROOT/'target/header-mismatch';failure.mkdir(exist_ok=True)
+                    failure=ROOT/'target/header-mismatch'/case;failure.mkdir(parents=True,exist_ok=True)
                     (failure/'oracle.tar').write_bytes(observed.stdout);(failure/'codec.tar').write_bytes(actual);(failure/'case.json').write_text(json.dumps(rec,indent=2)+'\n')
                     offset=next((n for n,(a,b) in enumerate(zip(actual,observed.stdout)) if a!=b),min(len(actual),len(observed.stdout)))
-                    print(f'FAIL header-oracle-integration {case} first-difference={offset}');return 1
+                    print(f'FAIL header-codec {case} first-difference={offset}',flush=True);failed.append(case);continue
                 print('PASS header-codec '+case,flush=True)
     if not records:raise ValueError('selector matched no header case')
     (ROOT/'target/header-capture.json').write_text(json.dumps(records,indent=2)+'\n')
-    print(f'PASS header-oracle-integration {len(records)}/{len(records)} codec archives; CLI acceptance not run')
+    if failed:
+        print(f'FAIL header-oracle-integration {len(records)-len(failed)}/{len(records)} codec archives')
+        return 1
+    print(f'PASS header-oracle-integration {len(records)}/{len(records)} codec archives')
     return 0
 
 if __name__=='__main__':
