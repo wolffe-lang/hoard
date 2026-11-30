@@ -30,6 +30,10 @@ covered are printed at the end of every run.
 
 hoard does the correct thing where GNU tar contradicts POSIX or its own
 manual, and publishes each such case in [docs/DIVERGENCES.md](docs/DIVERGENCES.md).
+One of them is the archive that ends too soon: hoard reports every cut after
+the first member with one message and status 2, where the oracle prints one
+of four texts or, for a cut header, nothing at all
+(`tests/truncated_archive.py`, 708 cases).
 
 Member data is never held whole: creating and extracting a 4 GiB member
 through a pipe peaks near 2.3 MiB resident (`tools/memory`, gated at 32 MiB).
