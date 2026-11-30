@@ -13,6 +13,7 @@ use std.time
 use header
 use names
 use opts
+use dates
 
 const CHUNK: int = 65536
 
@@ -598,6 +599,11 @@ fn write_header(
     path: List[byte],
     shown: List[byte],
 ) -> bool {
+    if r.o.format == header.USTAR && (h.mtime < 0 || h.mtime > 8589934591) {
+        err_line(r, "value {fmt.to_str(h.mtime as int)} out of time_t range 0..8589934591")
+        r.failed = true
+        return false
+    }
     let owners = long_names_owner(mut r)
     let bytes = header.member_with(h, r.o.format, owners.0, owners.1) else |e| {
         match e {
@@ -844,13 +850,17 @@ fn member_for(mut r: Run, path: List[byte]) -> names.Stripped {
     s
 }
 
+// Under -v, how a date string was read, when that differs from the string.
 fn mtime_note(r: Run) {
-    if r.o.verbose > 0 && r.o.mtime_set {
-        err_line(
-            r,
-            "Option --mtime: Treating date '{r.o.mtime_text}' as {names.date_seconds_in(r.o.mtime_s, r.o.mtime_ns, r.o.utc)}",
-        )
+    if r.o.verbose == 0 { return }
+    if r.o.mtime_set && r.o.mtime_noted {
+        date_note(r, "mtime", r.o.mtime_text, r.o.mtime_s, r.o.mtime_ns)
     }
+}
+
+fn date_note(r: Run, option: str, text: str, s: int, ns: int) {
+    let shown = dates.shown(s, ns, r.o.utc)
+    if shown != text { err_line(r, "Option --{option}: Treating date '{text}' as {shown}") }
 }
 
 /// A remote archive name, `[USER@]HOST:FILE` with the colon before any

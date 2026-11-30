@@ -1,0 +1,860 @@
+//! member: true
+//! The date grammar of `--mtime`, `--newer`, `--after-date`, `-N` and
+//! `--newer-mtime`. Sources: GNU tar 1.35's installed manual (chapter
+//! "Date input formats") and black-box runs of the pinned build for every
+//! string it accepts or refuses. No GNU or gnulib implementation source.
+
+use std.time
+use std.fmt
+use names
+
+/// A parsed date: seconds since the Epoch and nanoseconds 0..999999999,
+/// or `ok` false for a string the grammar refuses.
+pub struct When {
+    /// The string was a date.
+    ok: bool,
+    /// Whole seconds, rounded toward minus infinity.
+    s: int,
+    /// Nanoseconds past `s`.
+    ns: int,
+}
+
+fn refused() -> When {
+    When { ok: false, s: 0, ns: 0 }
+}
+
+// ---- civil arithmetic, floor division throughout ----
+
+fn fdiv(a: int, b: int) -> int {
+    let q = a / b
+    if a % b != 0 && (a < 0) != (b < 0) then q - 1 else q
+}
+
+fn fmod(a: int, b: int) -> int {
+    a - fdiv(a, b) * b
+}
+
+fn days_from_civil(y0: int, m: int, d: int) -> int {
+    let y = if m <= 2 then y0 - 1 else y0
+    let era = fdiv(y, 400)
+    let yoe = y - era * 400
+    let mp = if m > 2 then m - 3 else m + 9
+    let doy = (153 * mp + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+fn civil_from_days(z0: int) -> (int, int, int) {
+    let z = z0 + 719468
+    let era = fdiv(z, 146097)
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 then mp + 3 else mp - 9
+    let y = yoe + era * 400
+    (if m <= 2 then y + 1 else y, m, d)
+}
+
+fn month_days(y: int, m: int) -> int {
+    if m == 2 {
+        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+        return if leap then 29 else 28
+    }
+    if m == 4 || m == 6 || m == 9 || m == 11 { return 30 }
+    31
+}
+
+// ---- zones ----
+
+// Seconds east of UTC at `t`: the date's own TZ="..." rule when it has
+// one, else the process's TZ; a zone that cannot be read is UTC.
+fn offset(rule: str, has_rule: bool, t: int) -> int {
+    if has_rule {
+        return time.offset_at(rule, t) else 0
+    }
+    let l = time.local(t) else |_| { return 0 }
+    l.offset_s
+}
+
+// Local seconds `local` in the zone, as UTC seconds.
+fn from_local(rule: str, has_rule: bool, local: int) -> int {
+    let guess = local - offset(rule, has_rule, local)
+    local - offset(rule, has_rule, guess)
+}
+
+// ---- tokens ----
+
+struct Tok {
+    // 0 number, 1 word, 2 punctuation
+    kind: int,
+    value: int,
+    digits: int,
+    // no space before it
+    glued: bool,
+    // 0 none, 1 '+', -1 '-'
+    sign: int,
+    word: str,
+}
+
+fn is_digit(c: int) -> bool {
+    c >= 48 && c <= 57
+}
+
+fn is_alpha(c: int) -> bool {
+    c >= 97 && c <= 122 || c >= 65 && c <= 90
+}
+
+fn is_space(c: int) -> bool {
+    c == 32 || c >= 9 && c <= 13
+}
+
+// Numbers (a sign right before a digit folded in), lowercased words with
+// their periods, and punctuation. Comments and a hyphen that is not before
+// a digit are dropped. `ok` false for anything else.
+fn tokens(b: List[byte]) -> (bool, List[Tok]) {
+    var out: List[Tok] = []
+    var i = 0
+    var glued = false
+    while i < b.len {
+        let c = b[i] as int
+        if is_space(c) {
+            i += 1
+            glued = false
+            continue
+        }
+        if c == 40 {
+            var depth = 0
+            while i < b.len {
+                let x = b[i] as int
+                if x == 40 { depth += 1 }
+                if x == 41 {
+                    depth -= 1
+                    if depth == 0 { break }
+                }
+                i += 1
+            }
+            if i >= b.len { return (false, out) }
+            i += 1
+            glued = false
+            continue
+        }
+        var sign = 0
+        var at = i
+        if c == 43 || c == 45 {
+            if i + 1 < b.len && is_digit(b[i + 1] as int) {
+                sign = if c == 45 then 0 - 1 else 1
+                at = i + 1
+            } else if c == 45 {
+                i += 1
+                continue
+            } else {
+                return (false, out)
+            }
+        }
+        if is_digit(b[at] as int) {
+            var j = at
+            var v = 0
+            while j < b.len && is_digit(b[j] as int) {
+                if j - at >= 18 { return (false, out) }
+                v = v * 10 + (b[j] as int - 48)
+                j += 1
+            }
+            (mut out).push(Tok {
+                kind: 0,
+                value: if sign < 0 then 0 - v else v,
+                digits: j - at,
+                glued: glued,
+                sign: sign,
+                word: "",
+            })
+            i = j
+            glued = true
+            continue
+        }
+        if is_alpha(c) {
+            var j = i
+            var w: List[byte] = []
+            while j < b.len && (is_alpha(b[j] as int) || b[j] as int == 46) {
+                let x = b[j] as int
+                (mut w).push((if x >= 65 && x <= 90 then x + 32 else x) as byte)
+                j += 1
+            }
+            (mut out).push(Tok {
+                kind: 1,
+                value: 0,
+                digits: 0,
+                glued: glued,
+                sign: 0,
+                word: names.text(w),
+            })
+            i = j
+            glued = true
+            continue
+        }
+        if c == 58 || c == 44 || c == 47 || c == 46 || c == 64 {
+            (mut out).push(Tok { kind: 2, value: c, digits: 0, glued: glued, sign: 0, word: "" })
+            i += 1
+            glued = true
+            continue
+        }
+        return (false, out)
+    }
+    (true, out)
+}
+
+// ---- words ----
+
+// Word kinds: 0 none, 1 month, 2 day of the week, 3 unit, 4 ordinal,
+// 5 meridian, 6 ago, 7 dst, 8 a shift in days, 9 zone.
+
+fn bare(w: str) -> str {
+    var out: List[byte] = []
+    for b in w.bytes() {
+        if b as int != 46 { (mut out).push(b) }
+    }
+    names.text(out)
+}
+
+fn index_of(words: str, w: str) -> int {
+    var i = 0
+    for x in words.split(",") {
+        if x == w { return i }
+        i += 1
+    }
+    0 - 1
+}
+
+// Full names, then three-letter abbreviations of the full names, then the
+// extra spellings.
+fn named(full: str, extra: str, extra_values: str, w: str) -> int {
+    let hit = index_of(full, w)
+    if hit >= 0 { return hit }
+    if w.len == 3 {
+        var i = 0
+        for x in full.split(",") {
+            if x.len > 3 && x.starts_with(w) { return i }
+            i += 1
+        }
+    }
+    let e = index_of(extra, w)
+    if e >= 0 { return number(extra_values.split(",")[e]) }
+    0 - 1
+}
+
+fn number(s: str) -> int {
+    var v = 0
+    var neg = false
+    for b in s.bytes() {
+        let c = b as int
+        if c == 45 { neg = true } else { v = v * 10 + (c - 48) }
+    }
+    if neg then 0 - v else v
+}
+
+// Single-letter zones, in minutes east: a..i +1..+9, k..m +10..+12,
+// n..y -1..-12, j and z 0. -100000 when not one.
+fn military(w: str) -> int {
+    if w.len != 1 { return 0 - 100000 }
+    let c = w.bytes()[0] as int - 97
+    if c < 0 || c > 25 { return 0 - 100000 }
+    if c == 9 || c == 25 { return 0 }
+    if c <= 8 { return (c + 1) * 60 }
+    if c <= 12 { return c * 60 }
+    0 - (c - 12) * 60
+}
+
+// (kind, value) of a word: months 1..12, days 0..6 (Sunday 0), units
+// 0..9, ordinals, meridian 0 am / 1 pm, shifts in days, zones in minutes.
+fn word_value(w0: str) -> (int, int) {
+    let w = bare(w0)
+    let month = named(
+        "january,february,march,april,may,june,july,august,september,october,november,december",
+        "sept",
+        "8",
+        w,
+    )
+    if month >= 0 { return (1, month + 1) }
+    let day = named(
+        "sunday,monday,tuesday,wednesday,thursday,friday,saturday",
+        "tues,wednes,thur,thurs",
+        "2,3,4,4",
+        w,
+    )
+    if day >= 0 { return (2, day) }
+    let units = "year,month,fortnight,week,day,hour,minute,min,second,sec"
+    let unit = index_of(units, w)
+    if unit >= 0 { return (3, unit) }
+    if w.ends_with("s") {
+        let single = index_of(units, w.get(0..w.len - 1) else "")
+        if single >= 0 { return (3, single) }
+    }
+    let ordinal = index_of(
+        "last,this,next,first,,third,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh,twelfth",
+        w,
+    )
+    if ordinal >= 0 && w.len > 0 {
+        return (
+            4,
+            if ordinal == 0 {
+                0 - 1
+            } else if ordinal == 1 {
+                0
+            } else if ordinal <= 3 {
+                1
+            } else {
+                ordinal - 2
+            },
+        )
+    }
+    if w == "am" { return (5, 0) }
+    if w == "pm" { return (5, 1) }
+    if w == "ago" { return (6, 0) }
+    if w == "dst" { return (7, 0) }
+    if w == "tomorrow" { return (8, 1) }
+    if w == "yesterday" { return (8, 0 - 1) }
+    if w == "now" || w == "today" { return (8, 0) }
+    let zone = index_of(
+        "utc,ut,gmt,z,wet,est,edt,cst,pst,pdt,akst,hst,bst,cet,cest,eet,msk,jst,nzst,ist",
+        w,
+    )
+    if zone >= 0 {
+        return (
+            9,
+            number(
+                "0,0,0,0,0,-300,-240,-360,-480,-420,-540,-600,60,60,120,120,180,540,720,330".split(
+                    ",",
+                )[zone],
+            ),
+        )
+    }
+    let m = military(w)
+    if m != 0 - 100000 { return (9, m) }
+    (0, 0)
+}
+
+// (months, days or seconds index, multiplier) of a unit.
+fn unit_scale(u: int) -> (int, int) {
+    if u == 0 { return (0, 12) }
+    if u == 1 { return (0, 1) }
+    if u == 2 { return (1, 14) }
+    if u == 3 { return (1, 7) }
+    if u == 4 { return (1, 1) }
+    if u == 5 { return (2, 3600) }
+    if u <= 7 { return (2, 60) }
+    (2, 1)
+}
+
+// ---- items ----
+
+struct Items {
+    has_date: bool,
+    has_year: bool,
+    year: int,
+    month: int,
+    day: int,
+    has_time: bool,
+    hour: int,
+    minute: int,
+    second: int,
+    ns: int,
+    has_zone: bool,
+    zone: int,
+    has_wday: bool,
+    wday_ordinal: int,
+    wday: int,
+    rel0: int,
+    rel1: int,
+    rel2: int,
+    rel_seen: bool,
+    last_index: int,
+    last_amount: int,
+}
+
+fn two_digit(year: int, digits: int) -> int {
+    if digits == 2 {
+        return if year <= 68 then year + 2000 else year + 1900
+    }
+    year
+}
+
+fn is_punct(t: List[Tok], k: int, c: int) -> bool {
+    k < t.len && t[k].kind == 2 && t[k].value == c
+}
+
+fn is_plain(t: List[Tok], k: int) -> bool {
+    k < t.len && t[k].kind == 0 && t[k].sign == 0
+}
+
+fn kind_at(t: List[Tok], k: int) -> int {
+    if k >= t.len || t[k].kind != 1 { return 0 }
+    word_value(t[k].word).0
+}
+
+fn add_rel(mut it: Items, n: int, unit: int) {
+    let scale = unit_scale(unit)
+    rel_add(mut it, scale.0, n * scale.1)
+    it.last_index = scale.0
+    it.last_amount = n * scale.1
+    it.rel_seen = true
+}
+
+// A signed zone correction at `k`: +h, +hh, +hhmm or +hh:mm, in minutes.
+// (next index, minutes, ok).
+fn correction(t: List[Tok], k0: int) -> (int, int, bool) {
+    var k = k0
+    let v = if t[k].value < 0 then 0 - t[k].value else t[k].value
+    let n = t[k].digits
+    let sign = t[k].sign
+    k += 1
+    var h = v
+    var m = 0
+    if n <= 2 {
+        if is_punct(t, k, 58) && is_plain(t, k + 1) {
+            m = t[k + 1].value
+            k += 2
+        }
+    } else {
+        h = v / 100
+        m = v % 100
+    }
+    if h > 24 || m > 59 { return (k, 0, false) }
+    (k, sign * (h * 60 + m), true)
+}
+
+fn signed_zone_next(t: List[Tok], k: int) -> bool {
+    k < t.len && t[k].kind == 0 && t[k].sign != 0 && kind_at(t, k + 1) != 3
+}
+
+// Every item of the date; `ok` false when one is malformed or repeated.
+fn items(t: List[Tok]) -> (bool, Items) {
+    var it = Items {
+        has_date: false,
+        has_year: false,
+        year: 0,
+        month: 0,
+        day: 0,
+        has_time: false,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        ns: 0,
+        has_zone: false,
+        zone: 0,
+        has_wday: false,
+        wday_ordinal: 0,
+        wday: 0,
+        rel0: 0,
+        rel1: 0,
+        rel2: 0,
+        rel_seen: false,
+        last_index: 0 - 1,
+        last_amount: 0,
+    }
+    var k = 0
+    while k < t.len {
+        let tk = copy t[k]
+        if is_plain(t, k) && is_punct(t, k + 1, 58) && is_plain(t, k + 2) {
+            // Time of day: H:M[:S[.frac]] [am|pm | correction]
+            if it.has_time { return (false, it) }
+            var h = tk.value
+            let mi = t[k + 2].value
+            var s = 0
+            var ns = 0
+            k += 3
+            if is_punct(t, k, 58) && is_plain(t, k + 1) {
+                s = t[k + 1].value
+                k += 2
+                if (is_punct(t, k, 46) || is_punct(t, k, 44)) && t[k].glued {
+                    if !(is_plain(t, k + 1) && t[k + 1].glued) { return (false, it) }
+                    ns = nanos(t[k + 1].value, t[k + 1].digits)
+                    k += 2
+                }
+            }
+            var meridian = 0 - 1
+            if kind_at(t, k) == 5 {
+                meridian = word_value(t[k].word).1
+                k += 1
+            }
+            if meridian >= 0 {
+                if h < 1 || h > 12 { return (false, it) }
+                h = h % 12 + 12 * meridian
+            } else if h > 23 {
+                return (false, it)
+            }
+            if mi > 59 || s > 59 { return (false, it) }
+            it.has_time = true
+            it.hour = h
+            it.minute = mi
+            it.second = s
+            it.ns = ns
+            if meridian < 0 && signed_zone_next(t, k) {
+                let c = correction(t, k)
+                if !c.2 { return (false, it) }
+                k = c.0
+                it.has_zone = true
+                it.zone = c.1
+            }
+            continue
+        }
+        if is_plain(t, k) && kind_at(t, k + 1) == 5 {
+            // 8pm
+            if it.has_time || tk.value < 1 || tk.value > 12 { return (false, it) }
+            it.has_time = true
+            it.hour = tk.value % 12 + 12 * word_value(t[k + 1].word).1
+            it.minute = 0
+            it.second = 0
+            it.ns = 0
+            k += 2
+            continue
+        }
+        if is_plain(t, k) &&
+            k + 2 < t.len &&
+            t[k + 1].kind == 0 &&
+            t[k + 1].sign < 0 &&
+            t[k + 1].glued &&
+            t[k + 2].kind == 0 &&
+            t[k + 2].sign < 0 &&
+            t[k + 2].glued {
+            // ISO 8601 date, then T and a time
+            if it.has_date { return (false, it) }
+            set_date(
+                mut it,
+                true,
+                two_digit(tk.value, tk.digits),
+                0 - t[k + 1].value,
+                0 - t[k + 2].value,
+            )
+            k += 3
+            if k < t.len && t[k].kind == 1 && t[k].word == "t" && t[k].glued {
+                if !(k + 1 < t.len && t[k + 1].kind == 0 && t[k + 1].glued) { return (false, it) }
+                k += 1
+            }
+            continue
+        }
+        if is_plain(t, k) && is_punct(t, k + 1, 47) && k + 2 < t.len && t[k + 2].kind == 0 {
+            // MONTH/DAY[/YEAR]
+            if it.has_date { return (false, it) }
+            let m = tk.value
+            let d = t[k + 2].value
+            k += 3
+            if is_punct(t, k, 47) && k + 1 < t.len && t[k + 1].kind == 0 {
+                set_date(mut it, true, two_digit(t[k + 1].value, t[k + 1].digits), m, d)
+                k += 2
+            } else {
+                set_date(mut it, false, 0, m, d)
+            }
+            continue
+        }
+        if is_plain(t, k) && kind_at(t, k + 1) == 1 {
+            // DAY MONTH [YEAR]
+            if it.has_date { return (false, it) }
+            let d = tk.value
+            let m = word_value(t[k + 1].word).1
+            k += 2
+            if k < t.len && t[k].kind == 0 && t[k].sign <= 0 && !is_punct(t, k + 1, 58) {
+                let y = if t[k].value < 0 then 0 - t[k].value else t[k].value
+                set_date(mut it, true, two_digit(y, t[k].digits), m, d)
+                k += 1
+            } else {
+                set_date(mut it, false, 0, m, d)
+            }
+            continue
+        }
+        if tk.kind == 1 {
+            let wv = word_value(tk.word)
+            if wv.0 == 1 && is_plain(t, k + 1) {
+                // MONTH DAY [[,] YEAR]
+                if it.has_date { return (false, it) }
+                let d = t[k + 1].value
+                k += 2
+                let j = if is_punct(t, k, 44) then k + 1 else k
+                if is_plain(t, j) && !is_punct(t, j + 1, 58) {
+                    set_date(mut it, true, two_digit(t[j].value, t[j].digits), wv.1, d)
+                    k = j + 1
+                } else {
+                    set_date(mut it, false, 0, wv.1, d)
+                }
+                continue
+            }
+            if wv.0 == 2 {
+                if it.has_wday { return (false, it) }
+                it.has_wday = true
+                it.wday_ordinal = 0
+                it.wday = wv.1
+                k += 1
+                if is_punct(t, k, 44) { k += 1 }
+                continue
+            }
+            if wv.0 == 4 {
+                let next = if k + 1 < t.len && t[k + 1].kind == 1 {
+                    word_value(t[k + 1].word)
+                } else {
+                    (0, 0)
+                }
+                if next.0 == 3 {
+                    add_rel(mut it, wv.1, next.1)
+                    k += 2
+                    continue
+                }
+                if next.0 == 2 {
+                    if it.has_wday { return (false, it) }
+                    it.has_wday = true
+                    it.wday_ordinal = wv.1
+                    it.wday = next.1
+                    k += 2
+                    continue
+                }
+                return (false, it)
+            }
+            if wv.0 == 3 {
+                add_rel(mut it, 1, wv.1)
+                k += 1
+                continue
+            }
+            if wv.0 == 6 {
+                if it.last_index < 0 { return (false, it) }
+                rel_add(mut it, it.last_index, 0 - 2 * it.last_amount)
+                it.last_index = 0 - 1
+                k += 1
+                continue
+            }
+            if wv.0 == 8 {
+                add_rel(mut it, wv.1, 4)
+                k += 1
+                continue
+            }
+            if wv.0 == 9 {
+                if it.has_zone { return (false, it) }
+                var z = wv.1
+                k += 1
+                if kind_at(t, k) == 7 {
+                    z += 60
+                    k += 1
+                } else if signed_zone_next(t, k) {
+                    let c = correction(t, k)
+                    if !c.2 { return (false, it) }
+                    k = c.0
+                    z += c.1
+                }
+                it.has_zone = true
+                it.zone = z
+                continue
+            }
+            return (false, it)
+        }
+        if tk.kind == 0 && kind_at(t, k + 1) == 3 {
+            // [+-]N unit
+            add_rel(mut it, tk.value, word_value(t[k + 1].word).1)
+            k += 2
+            continue
+        }
+        if is_plain(t, k) {
+            // A pure number: a date of more than four digits, else a time.
+            if it.has_date && it.has_time { return (false, it) }
+            if tk.digits > 4 {
+                if it.has_date { return (false, it) }
+                set_date(mut it, true, tk.value / 10000, tk.value / 100 % 100, tk.value % 100)
+            } else {
+                if it.has_time { return (false, it) }
+                it.has_time = true
+                it.hour = if tk.digits > 2 then tk.value / 100 else tk.value
+                it.minute = if tk.digits > 2 then tk.value % 100 else 0
+                it.second = 0
+                it.ns = 0
+                if it.hour > 23 || it.minute > 59 { return (false, it) }
+            }
+            k += 1
+            continue
+        }
+        return (false, it)
+    }
+    (true, it)
+}
+
+fn rel_add(mut it: Items, index: int, amount: int) {
+    if index == 0 {
+        it.rel0 += amount
+    } else if index == 1 {
+        it.rel1 += amount
+    } else {
+        it.rel2 += amount
+    }
+}
+
+fn set_date(mut it: Items, has_year: bool, y: int, m: int, d: int) {
+    it.has_date = true
+    it.has_year = has_year
+    it.year = y
+    it.month = m
+    it.day = d
+}
+
+// Digits after a seconds separator as nanoseconds, cut at nine digits.
+fn nanos(v: int, digits: int) -> int {
+    var x = v
+    var n = digits
+    while n > 9 {
+        x = x / 10
+        n -= 1
+    }
+    while n < 9 {
+        x = x * 10
+        n += 1
+    }
+    x
+}
+
+// `@SECONDS[.FRACTION]`, the whole string.
+fn epoch(b: List[byte]) -> When {
+    var i = 1
+    while i < b.len && is_space(b[i] as int) { i += 1 }
+    var neg = false
+    if i < b.len && (b[i] as int == 43 || b[i] as int == 45) {
+        neg = b[i] as int == 45
+        i += 1
+    }
+    let start = i
+    var s = 0
+    while i < b.len && is_digit(b[i] as int) {
+        if i - start >= 18 { return refused() }
+        s = s * 10 + (b[i] as int - 48)
+        i += 1
+    }
+    if i == start { return refused() }
+    var ns = 0
+    if i < b.len && (b[i] as int == 46 || b[i] as int == 44) {
+        i += 1
+        let f = i
+        var digits = 0
+        while i < b.len && is_digit(b[i] as int) {
+            if digits < 9 {
+                ns = ns * 10 + (b[i] as int - 48)
+                digits += 1
+            }
+            i += 1
+        }
+        if i == f { return refused() }
+        while digits < 9 {
+            ns = ns * 10
+            digits += 1
+        }
+    }
+    if i != b.len { return refused() }
+    if neg {
+        s = 0 - s
+        if ns != 0 {
+            s -= 1
+            ns = 1000000000 - ns
+        }
+    }
+    When { ok: true, s: s, ns: ns }
+}
+
+fn trimmed(text: str) -> List[byte] {
+    let b = text.bytes()
+    var start = 0
+    var end = b.len
+    while start < end && is_space(b[start] as int) { start += 1 }
+    while end > start && is_space(b[end - 1] as int) { end -= 1 }
+    names.part(b, start, end)
+}
+
+/// Parse `text` as GNU tar 1.35 does, with `now_s`/`now_ns` the current
+/// time and the process's TZ as the default zone.
+pub fn parse(text: str, now_s: int, now_ns: int) -> When {
+    var b = trimmed(text)
+    if b.len > 0 && b[0] as int == 64 { return epoch(b) }
+    var rule = ""
+    var has_rule = false
+    let head = names.text(names.part(b, 0, if b.len < 4 then b.len else 4))
+    if head == "TZ=\"" {
+        var r: List[byte] = []
+        var j = 4
+        while j < b.len && b[j] as int != 34 {
+            if b[j] as int == 92 && j + 1 < b.len { j += 1 }
+            (mut r).push(b[j])
+            j += 1
+        }
+        if j >= b.len { return refused() }
+        rule = names.text(r)
+        has_rule = true
+        b = names.part(b, j + 1, b.len)
+    }
+    let tk = tokens(b)
+    if !tk.0 { return refused() }
+    let found = items(tk.1)
+    if !found.0 { return refused() }
+    let it = found.1
+    let off_now = offset(rule, has_rule, now_s)
+    var day_no = fdiv(now_s + off_now, 86400)
+    let today = civil_from_days(day_no)
+    var y = today.0
+    var mo = today.1
+    var d = today.2
+    let sod = fmod(now_s + off_now, 86400)
+    var h = sod / 3600
+    var mi = sod / 60 % 60
+    var sec = sod % 60
+    var ns = now_ns
+    let nothing = !it.has_date && !it.has_time && !it.has_wday && !it.rel_seen && !it.has_zone
+    if it.has_date {
+        if it.has_year { y = it.year }
+        mo = it.month
+        d = it.day
+        if mo < 1 || mo > 12 || d < 1 || d > month_days(y, mo) { return refused() }
+    }
+    if it.has_time {
+        h = it.hour
+        mi = it.minute
+        sec = it.second
+        ns = it.ns
+    } else if it.has_date || it.has_wday || nothing || it.has_zone && !it.rel_seen {
+        h = 0
+        mi = 0
+        sec = 0
+        ns = 0
+    }
+    day_no = days_from_civil(y, mo, d)
+    if it.has_wday && !it.has_date {
+        let current = fmod(day_no + 4, 7)
+        day_no = day_no + fmod(it.wday - current, 7) + 7 * it.wday_ordinal
+        let c = civil_from_days(day_no)
+        y = c.0
+        mo = c.1
+        d = c.2
+    }
+    if it.rel0 != 0 {
+        let total = y * 12 + (mo - 1) + it.rel0
+        y = fdiv(total, 12)
+        mo = fmod(total, 12) + 1
+        day_no = days_from_civil(y, mo, 1) + d - 1
+    }
+    day_no = day_no + it.rel1
+    let local = day_no * 86400 + h * 3600 + mi * 60 + sec
+    let utc = if it.has_zone then local - it.zone * 60 else from_local(rule, has_rule, local)
+    When { ok: true, s: utc + it.rel2, ns: ns }
+}
+
+/// `Y-MM-DD HH:MM:SS[.fraction]` in local time, or UTC under `--utc`, the
+/// year unpadded; a negative time with a fraction shows its whole part
+/// rounded toward zero and the fraction's size, as the pinned build does.
+pub fn shown(s0: int, ns0: int, utc: bool) -> str {
+    var s = s0
+    var ns = ns0
+    if s < 0 && ns != 0 {
+        s += 1
+        ns = 1000000000 - ns
+    }
+    let t = s + (if utc then 0 else offset("", false, s))
+    let c = civil_from_days(fdiv(t, 86400))
+    let r = fmod(t, 86400)
+    var out = "{fmt.to_str(c.0)}-{two(c.1)}-{two(c.2)} {two(r / 3600)}:{two(r / 60 % 60)}:{two(r % 60)}"
+    if ns != 0 { out = out + "." + names.fraction(ns) }
+    out
+}
+
+fn two(v: int) -> str {
+    if v < 10 then "0" + fmt.to_str(v) else fmt.to_str(v)
+}

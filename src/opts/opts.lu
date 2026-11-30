@@ -7,8 +7,10 @@
 
 use std.env
 use std.fmt
+use std.fs
 use std.time
 use names
+use dates
 
 /// No operation selected yet.
 pub const NONE: int = 0
@@ -63,6 +65,8 @@ pub struct Options {
     mtime_s: int,
     mtime_ns: int,
     mtime_text: str,
+    // A date string was parsed, so `-v` may note how it was read.
+    mtime_noted: bool,
     owner_set: bool,
     owner: int,
     owner_name: List[byte],
@@ -193,6 +197,7 @@ fn defaults(prog: str) -> Options {
         mtime_s: 0,
         mtime_ns: 0,
         mtime_text: "",
+        mtime_noted: false,
         owner_set: false,
         owner: 0,
         owner_name: [],
@@ -746,27 +751,36 @@ fn hang_seconds(s: str) -> int {
     low
 }
 
-fn parse_mtime(mut o: Options, value: str) {
-    if !value.starts_with("@") { not_yet(mut o, "--mtime={value}"); return }
-    let body = value.get(1..value.len) else ""
-    let pieces = body.split(".")
-    if pieces.len > 2 || !digits(pieces[0]) || pieces[0].len > 15 {
-        not_yet(mut o, "--mtime={value}")
-        return
-    }
-    var ns: int = 0
-    if pieces.len == 2 {
-        if !digits(pieces[1]) || pieces[1].len > 9 {
-            not_yet(mut o, "--mtime={value}")
-            return
+// A date for `--mtime` or `--newer`: (seconds, nanoseconds, noted, ok).
+// A value starting with `/` or `.` names a file whose modification time is
+// used; a missing one ends the run. A string the grammar refuses is warned
+// about and read as the earliest time, as the pinned build does.
+fn date_value(mut o: Options, value: str) -> (int, int, bool, bool) {
+    if value.starts_with("/") || value.starts_with(".") {
+        let info = fs.stat(value) else |_| {
+            let code = os_error()
+            eprint("{o.name}: {value}: Cannot stat: {os_error_text(code)}")
+            usage_error(mut o, "Date sample file not found")
+            return (0, 0, false, false)
         }
-        var frac = pieces[1]
-        while frac.len < 9 { frac = frac + "0" }
-        ns = number(frac)
+        return (info.mtime_s, info.mtime_ns, false, true)
     }
+    let now = time.unix_ms()
+    let w = dates.parse(value, now / 1000, now % 1000 * 1000000)
+    if !w.ok {
+        eprint("{o.name}: Substituting -9223372036854775807 for unknown date format '{value}'")
+        return (0 - 9223372036854775807 - 1, 0, false, true)
+    }
+    (w.s, w.ns, true, true)
+}
+
+fn parse_mtime(mut o: Options, value: str) {
+    let d = date_value(mut o, value)
+    if !d.3 { return }
     o.mtime_set = true
-    o.mtime_s = number(pieces[0])
-    o.mtime_ns = ns
+    o.mtime_s = d.0
+    o.mtime_ns = d.1
+    o.mtime_noted = d.2
     o.mtime_text = value
 }
 
