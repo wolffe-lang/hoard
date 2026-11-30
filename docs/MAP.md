@@ -42,8 +42,9 @@ missing option argument.
   octal and base-256 numbers, the checksum, the 155/100 ustar split, pax
   extended records with self-inclusive lengths, GNU `././@LongLink` records.
   It never sees member data.
-- `src/names/`: escape-style quoting of names in messages and listings,
-  unsafe-prefix stripping, the ten-character mode column and UTC dates.
+- `src/names/`: the ten quoting styles for messages and listings (a colon
+  quoted too in messages about a file), unsafe-prefix stripping, the
+  ten-character mode column and dates in local time through `std.time`.
 
 ## Tools
 
@@ -58,7 +59,9 @@ missing option argument.
   reference engines, each row named, the run continuing past a red row.
 - `tests/header_oracle.py`: 360 single-member archives from the codec against
   the oracle's.
-- `tools/oracle`: the command corpus. `--only NAME` runs one case.
+- `tools/oracle`: the command corpus. `--only NAME` runs one case. Rows that
+  read the wall clock preload `tests/fixedclock.c`, built with the
+  container's `cc`; on a static binary they print `NOT-MEASURED`.
 - `tests/truncated_archive.py`: oracle-made archives cut at named points,
   read from a file and a pipe; pins the oracle's results
   (`tests/truncated-archive.json`, rewritten by `--record`) and holds
