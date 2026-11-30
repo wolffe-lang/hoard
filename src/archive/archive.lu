@@ -48,6 +48,8 @@ pub struct Run {
     exact_dirs: List[List[byte]],
     /// `--occurrence`: every name is satisfied, so reading stops.
     done: bool,
+    /// The operand being archived was read under --recursion.
+    walk_recurse: bool,
     links_dev: List[int],
     links_ino: List[int],
     links_name: List[List[byte]],
@@ -79,6 +81,8 @@ pub struct Wanted {
     open: bool,
     /// The name's last exact match was not a directory.
     file: bool,
+    /// `--no-recursion` was in effect for the name: nothing inside it.
+    exact: bool,
 }
 
 /// Metadata applied after the members: a directory's mode, owner and
@@ -123,6 +127,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         match_all: false,
         exact_dirs: [],
         done: false,
+        walk_recurse: true,
         links_dev: [],
         links_ino: [],
         links_name: [],
@@ -616,6 +621,9 @@ fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix:
             return
         }
         if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
+        // Under --no-recursion the directory is still read, as the pinned
+        // build reads it, but nothing in it is archived.
+        if !r.walk_recurse { return }
         for e in entries {
             if r.fatal { return }
             dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix)
@@ -770,6 +778,18 @@ fn open_output(mut r: Run) -> fs.File ! {failed} {
     g
 }
 
+// Positional options after the last operand of a create had no effect;
+// the archive is still written, and the run fails.
+fn trailing_options(mut r: Run) {
+    if r.o.trailing.len == 0 { return }
+    err_line(
+        r,
+        "The following options were used after non-option arguments.  These options are positional and affect only arguments that follow them.  Please, rearrange them properly.",
+    )
+    for t in r.o.trailing { err_line(r, "{t} has no effect") }
+    r.failed = true
+}
+
 /// `-c`: archive every operand in order, honouring `-C` between them.
 pub fn create(mut r: Run) {
     var count = 0
@@ -795,10 +815,12 @@ pub fn create(mut r: Run) {
             }
         } else {
             let member = member_for(mut r, it.value)
+            r.walk_recurse = it.recurse
             dump(mut r, mut w, it.value, member.name, member.prefix)
         }
     }
     if r.fatal { return }
+    trailing_options(mut r)
     finish(mut w)
     totals(r, "written", w.total)
 }
@@ -1109,6 +1131,14 @@ fn under(m: List[byte], w: List[byte]) -> int {
     0
 }
 
+// How member `m` falls under name `k`, nothing being inside a name read
+// under --no-recursion.
+fn fits(r: Run, k: int, m: List[byte]) -> int {
+    let how = under(m, r.wanted[k].name)
+    if how == 2 && r.wanted[k].exact { return 0 }
+    how
+}
+
 // The names whose state decides an early end: all of them, or under -s
 // the ones reached so far.
 fn reached(r: Run) -> int {
@@ -1133,19 +1163,19 @@ fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
     var at = 0 - 1
     var how = 0
     if r.o.same_order {
-        how = under(member, r.wanted[r.head].name)
+        how = fits(r, r.head, member)
         if how != 0 {
             at = r.head
         } else if r.wanted[r.head].count > 0 && r.head + 1 < r.wanted.len {
             // The current name is done with: the next one takes over.
             r.head += 1
-            how = under(member, r.wanted[r.head].name)
+            how = fits(r, r.head, member)
             if how != 0 { at = r.head }
         }
     } else {
         var k = 0
         while k < r.wanted.len && at < 0 {
-            let w = under(member, r.wanted[k].name)
+            let w = fits(r, k, member)
             if w != 0 && (w != 3 || k == 0) {
                 at = k
                 how = w
@@ -1225,8 +1255,8 @@ fn report_missing(mut r: Run) {
     }
 }
 
-fn wanted_name(name: List[byte], shown: List[byte]) -> Wanted {
-    Wanted { name: copy name, shown: copy shown, count: 0, open: false, file: false }
+fn wanted_name(name: List[byte], shown: List[byte], exact: bool) -> Wanted {
+    Wanted { name: copy name, shown: copy shown, count: 0, open: false, file: false, exact: exact }
 }
 
 fn prepare_operands(mut r: Run) {
@@ -1234,12 +1264,12 @@ fn prepare_operands(mut r: Run) {
     for it in r.o.items { if !it.chdir { operands += 1 } }
     // -K's member comes first; under -s with names it is not used at all.
     let use_k = r.o.starting_set && !(r.o.same_order && operands > 0)
-    if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting)) }
+    if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting, false)) }
     for it in r.o.items {
         if !it.chdir {
             // An empty name after the first one takes nothing but under -s.
             if it.value.len > 0 || r.o.same_order || r.wanted.len == 0 {
-                (mut r.wanted).push(wanted_name(trimmed(it.value), it.value))
+                (mut r.wanted).push(wanted_name(trimmed(it.value), it.value, !it.recurse))
             }
         }
     }

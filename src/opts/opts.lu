@@ -47,6 +47,8 @@ const OPTIONAL: int = 2
 pub struct Item {
     chdir: bool,
     value: List[byte],
+    /// `--recursion` (the default) or `--no-recursion` when the item was read.
+    recurse: bool,
 }
 
 /// Everything the command needs from argv.
@@ -110,6 +112,11 @@ pub struct Options {
     /// `--unquote` (the default) or `--no-unquote`, as the options read so
     /// far leave it: positional, so each operand takes the state before it.
     unquote: bool,
+    /// `--recursion` (the default) or `--no-recursion`, positional too.
+    recursion: bool,
+    /// Positional options given after an operand with no operand after
+    /// them, by their long names: they had no effect.
+    trailing: List[str],
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -205,6 +212,8 @@ fn defaults(prog: str) -> Options {
         starting: [],
         starting_set: false,
         unquote: true,
+        recursion: true,
+        trailing: [],
     }
 }
 
@@ -653,10 +662,13 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         o.archives += 1
         return
     }
-    if name == "directory" { (mut o.items).push(Item { chdir: true, value: value.bytes() }); return }
+    if name == "directory" {
+        (mut o.items).push(Item { chdir: true, value: value.bytes(), recurse: o.recursion })
+        return
+    }
     if name == "add-file" {
         // A name that may start with a dash, as an operand.
-        (mut o.items).push(Item { chdir: false, value: operand(o, value) })
+        push_operand(mut o, value)
         return
     }
     if name == "format" {
@@ -775,8 +787,15 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         warning(mut o, value)
         return
     }
-    if name == "unquote" { o.unquote = true; return }
-    if name == "no-unquote" { o.unquote = false; return }
+    if name == "unquote" || name == "no-unquote" || name == "recursion" || name == "no-recursion" {
+        if name == "unquote" || name == "no-unquote" { o.unquote = name == "unquote" }
+        if name == "recursion" || name == "no-recursion" { o.recursion = name == "recursion" }
+        // Positional: after an operand it only affects the operands after it.
+        var seen = false
+        for it in o.items { if !it.chdir { seen = true } }
+        if seen { (mut o.trailing).push("--" + name) }
+        return
+    }
     if name == "ignore-zeros" { o.ignore_zeros = true; return }
     if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
         // Reading whole records, seeking past member data and the
@@ -953,6 +972,14 @@ fn operand(o: Options, arg: str) -> List[byte] {
     if o.unquote then names.unquote(arg.bytes()) else arg.bytes()
 }
 
+// Add an operand with the positional options in effect before it, which
+// therefore had an effect.
+fn push_operand(mut o: Options, arg: str) {
+    let value = operand(o, arg)
+    (mut o.items).push(Item { chdir: false, value: value, recurse: o.recursion })
+    o.trailing = []
+}
+
 // Read a list of words as options and operands, in order; answers the
 // number of operands (pushed as items unless they came from TAR_OPTIONS).
 fn parse_words(mut o: Options, args: List[str]) -> int {
@@ -963,7 +990,7 @@ fn parse_words(mut o: Options, args: List[str]) -> int {
         let arg = args[at]
         if operands_only || arg == "-" || !arg.starts_with("-") {
             operands += 1
-            if !o.in_options { (mut o.items).push(Item { chdir: false, value: operand(o, arg) }) }
+            if !o.in_options { push_operand(mut o, arg) }
             at += 1
         } else if arg == "--" {
             operands_only = true
