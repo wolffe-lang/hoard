@@ -374,7 +374,7 @@ struct Items {
 
 fn two_digit(year: int, digits: int) -> int {
     if digits == 2 {
-        return if year <= 68 then year + 2000 else year + 1900
+        return if year < 68 then year + 2000 else year + 1900
     }
     year
 }
