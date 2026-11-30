@@ -1,0 +1,57 @@
+# hoard module map
+
+The process edge in `src/hoard.lu` turns argv into `opts.Options`, starts an
+`archive.Run`, performs one operation and maps the outcome to GNU tar's exit
+statuses: 0, 2 for a failure or a usage error, 64 for an unknown option or a
+missing option argument.
+
+`argv → opts → archive.create | archive.list | archive.extract → status`
+
+- `src/opts/`: the command-line grammar. The old-style first word (`cvf`)
+  takes the arguments of its letters from the following words in letter
+  order; short clusters (`-cvf FILE`), long options with `=` or a separate
+  argument, and unique prefixes of every long spelling the pinned build
+  accepts. Operands and `-C` keep their order in one item list. Options this
+  version does not implement are refused by name, never guessed.
+- `src/archive/`: the streaming engine.
+  - `Writer` holds one record (`-b` × 512 bytes) and writes only whole
+    records, so a fatal error leaves no partial record behind. File data is
+    read into one bounded scratch buffer and written record by record.
+  - `Reader` reads the archive exactly block by block with no read-ahead, so
+    member data streams straight to the extracted file.
+  - `create` walks operands in order, directories in the host's entry order
+    (never sorted), and remembers files that can be reached twice: those with
+    several links, and with two or more operands every file and symbolic link.
+  - `list` and `extract` apply GNU `L`/`K` records and pax `path`, `linkpath`,
+    `size`, `uid`, `gid`, `uname`, `gname` and `mtime` records, report
+    unreadable headers once per run of bad blocks, and mark each operand found
+    by the first member it selects.
+  - Extraction strips a leading `/` and everything through the last `..`
+    component (reported once per distinct prefix), refuses member names that
+    contain `..`, creates symbolic links with absolute or `..` targets behind
+    an empty placeholder until the end, and settles a directory's mode, owner
+    and times as soon as a member outside it arrives.
+- `src/header/`: the header codec for ustar, pax and GNU, both directions:
+  octal and base-256 numbers, the checksum, the 155/100 ustar split, pax
+  extended records with self-inclusive lengths, GNU `././@LongLink` records.
+  It never sees member data.
+- `src/names/`: escape-style quoting of names in messages and listings,
+  unsafe-prefix stripping, the ten-character mode column and UTC dates.
+
+## Tools
+
+- `tools/fetch-toolchain`: stages the pinned compiler, standard library and
+  interpreter by digest, with retries and bounded downloads.
+- `tools/fetch-oracle`: builds GNU tar and gzip from their signed release
+  tarballs inside the pinned container and refuses a binary whose digest is
+  not the recorded one. Release sources are build inputs only.
+- `tools/build`, `tools/mkhoard`: native, release and static builds; the
+  static build is made twice and refused unless both digests agree.
+- `tools/check-test`: every `src/*_test.lu` on the native, checked and
+  reference engines, each row named, the run continuing past a red row.
+- `tests/header_oracle.py`: 360 single-member archives from the codec against
+  the oracle's.
+- `tools/oracle`: the command corpus. `--only NAME` runs one case.
+- `tools/memory`: peak resident size creating and extracting a 4 GiB member
+  through a pipe.
+- `tools/gate`: every leaf above, in order, with an `END` line for each.
