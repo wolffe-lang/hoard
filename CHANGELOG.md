@@ -2,6 +2,13 @@
 
 ## Unreleased — 0.1.0
 
+- Report an archive that ends inside a member's data, a header or a GNU
+  long-name record with `Unexpected EOF in archive` and status 2, in every
+  form; the oracle's own texts for these cuts, and its silent success when a
+  header is cut, are in `docs/DIVERGENCES.md`. Extract only the whole blocks
+  of a cut member and settle the directories extracted before it, as GNU tar
+  does. Refuse a partial first block as not a tar archive, and report a cut
+  inside pax extended or global header data, both as GNU tar does.
 - Cache the oracle image by its recipe and verify it on every run, retry the
   package snapshot fetch with growing pauses, and report a mirror that does
   not answer as a fetch failure, not a gate verdict.
