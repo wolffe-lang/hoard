@@ -170,6 +170,42 @@ def fx_dates(w):
     return ['one', 'old', 'mid', 'new', 'ref']
 
 
+def fx_ptree(w):
+    """A tree for the pattern rows: names that wildcards, classes and the
+    exclusion families reach, and version-control, backup, cache and tag
+    names."""
+    d = w / 'd'
+    for sub in ('dir/sub', 'dir.o', 'CVS', '.git', 'cache', 'tagged', 'ign/deeper', '.svn', 'keep', 'RCS', 'SCCS',
+                '.arch-ids', '{arch}'):
+        (d / sub).mkdir(parents=True, exist_ok=True)
+    files = {
+        'a.c': b'a', 'b.c': b'b', 'a.txt': b't', '[remarks]': b'r', 'A.C': b'A', 'dir/x.c': b'x',
+        'dir/sub/y.c': b'y', 'dir/sub/z.txt': b'z', 'dir.o/foo': b'f', '.hidden': b'h', 'x~': b'~',
+        '#y#': b'#', '.#z': b'.', 'CVS/Entries': b'e', '.git/HEAD': b'g', '.gitignore': b'*.log\n!keep.log\n',
+        '.gitmodules': b'm', '.cvsignore': b'cvsign\n', 'cvsign': b'c', '.hgtags': b'ht', '.hgrags': b'hr',
+        '.bzrignore': b'bz*\n', 'bzfile': b'b', '.hgignore': b'syntax: glob\nhgf*\n', 'hgfile': b'h',
+        '_darcs': b'd', '.bzr': b'b', '.hg': b'h', 'keep.log': b'k', 'drop.log': b'l',
+        'cache/CACHEDIR.TAG': b'Signature: 8a477f597d28d172789f06886806bc55\n# a cache\n', 'cache/data': b'c',
+        'tagged/TAGFILE': b'', 'tagged/data': b't', 'ign/.ignore': b'*.tmp\n', 'ign/a.tmp': b'1', 'ign/b.dat': b'2',
+        'ign/deeper/c.tmp': b'3', 'ign/deeper/d.dat': b'4', 'star*name': b's', 'q?name': b'q', 'sp ace': b' ',
+        '.svn/entries': b's', 'keep/=update': b'u', 'Makefile': b'M', 'makefile': b'm', 'RCS/f,v': b'r',
+        'SCCS/s.f': b's', '.gitattributes': b'a', '.arch-ids/x': b'x', '{arch}/y': b'y', '=RELEASE-ID': b'i',
+        '=meta-update': b'u', '.bzrtags': b't',
+    }
+    for name, data in files.items():
+        (d / name).write_bytes(data)
+    (d / 'badcache').mkdir()
+    (d / 'badcache/CACHEDIR.TAG').write_bytes(b'Signature: wrong\n')
+    (d / 'badcache/data').write_bytes(b'b')
+    seal(d)
+    return ['d']
+
+
+def given_stdin(case):
+    """Bytes a create case reads on standard input, if any."""
+    return case.stdin if isinstance(case.stdin, bytes) else None
+
+
 FIXTURES = {
     'basic': fx_basic, 'sizes': fx_sizes, 'names': fx_names, 'long': fx_long, 'modes': fx_modes,
     'links': fx_links, 'deep': fx_deep, 'hard': fx_hard, 'files': fx_files,
@@ -178,7 +214,7 @@ FIXTURES = {
 
 def fixture(name, w):
     w.mkdir(parents=True, exist_ok=True)
-    return dict(FIXTURES, dates=fx_dates)[name](w)
+    return dict(FIXTURES, dates=fx_dates, tree=fx_ptree)[name](w)
 
 
 # ---------------------------------------------------------------- cases
@@ -250,6 +286,7 @@ def cases():
     out += read_cases()
     out += create_cases()
     out += date_cases()
+    out += pattern_cases()
     return out
 
 
@@ -1512,6 +1549,91 @@ def date_cases():
     return out
 
 
+def written(rel, body):
+    def prepare(work):
+        (work / rel).write_bytes(body)
+    return prepare
+
+
+def pattern_cases():
+    """Exclusion patterns and their modifiers, -X, the exclusion families,
+    and member names on -t and -x with wildcards."""
+    out = []
+    add = out.append
+
+    def case(name, argv, **kw):
+        kw.setdefault('outputs', ('../out.tar',))
+        add(Case('pt-' + name, 'create', ['tar', '-cvf', '-'] + argv, 'tree', **kw))
+    for p in ['*.c', 'a.c', 'd/a.c', 'dir', 'dir/', 'd/dir', 'x.c', 'dir/x.c', '*/x.c', 'd/*/x.c', '[ab].c', '[!a]*',
+              '[^a]*', '\\*', 'star\\*name', 'star*name', 'q\\?name', '*', '', '.', 'd', 'd/', '*.C', 'sub', '*sub*',
+              'dir/sub/*', '?.c', '[[]remarks]', '[remarks]', 'sp ace', '.*', '*~', '[a-b].c', '[]a].c', '[!]].c',
+              'a.c/', '/d/a.c', './d/a.c', 'd//a.c']:
+        case('exclude-' + date_slug(p), ['--exclude=' + p, 'd'])
+    for mname, m in (('anchored', ['--anchored']), ('no-wildcards', ['--no-wildcards']),
+                     ('no-wms', ['--no-wildcards-match-slash']), ('ignore-case', ['--ignore-case']),
+                     ('no-anchored', ['--no-anchored'])):
+        for p in ('*.c', 'x.c', 'd/dir', 'dir/*', '*.C', 'A.C', 'd/*', 'd/[ab].c'):
+            case('exclude-%s-%s' % (mname, date_slug(p)), m + ['--exclude=' + p, 'd'])
+    for name, argv in (('exclude-after-operand', ['d', '--exclude=*.c']),
+                       ('exclude-mod-after', ['--exclude=*.C', '--ignore-case', 'd']),
+                       ('exclude-case-then-nocase', ['--ignore-case', '--exclude=makefile', '--no-ignore-case',
+                                                     '--exclude=readme', 'd']),
+                       ('exclude-explicit-operand', ['--exclude=*.o', 'd/dir.o/foo']),
+                       ('exclude-explicit-dir-operand', ['--exclude=*.o', 'd/dir.o']),
+                       ('exclude-two', ['--exclude=*.c', '--exclude=*.txt', 'd']),
+                       ('exclude-separate-arg', ['--exclude', '*.c', 'd']),
+                       ('exclude-matches-operand', ['--exclude=d', 'd'])):
+        case(name, argv)
+    for i, body in enumerate((b'*.c\n', b'*.c\n\n*.txt\n', b'*.c \n', b'*.c\r\n', b'*.c', b'\n', b'# comment\n*.c\n',
+                              b'dir\n', b'\\*.c\n')):
+        case('X-%02d' % i, ['-X', '../pats', 'd'], prepare=written('../pats', body))
+    case('X-missing', ['-X', '../nosuch', 'd'])
+    case('X-stdin', ['--exclude-from=-', 'd'], stdin=b'*.c\n')
+    case('X-after-operand', ['d', '-X', '../pats'], prepare=written('../pats', b'*.c\n'))
+    for opt in ('--exclude-vcs', '--exclude-vcs-ignores', '--exclude-backups', '--exclude-caches',
+                '--exclude-caches-under', '--exclude-caches-all', '--exclude-tag=TAGFILE', '--exclude-tag-under=TAGFILE',
+                '--exclude-tag-all=TAGFILE', '--exclude-ignore=.ignore', '--exclude-ignore-recursive=.ignore',
+                '--exclude-tag=nosuch', '--exclude-tag=data'):
+        case('fam-' + opt.strip('-').replace('=', '-'), [opt, 'd'])
+    case('fam-caches-after-operand', ['d', '--exclude-caches'])
+    case('fam-vcs-explicit', ['--exclude-vcs', 'd/.git/HEAD', 'd/CVS'])
+    case('fam-tag-explicit-dir', ['--exclude-tag=TAGFILE', 'd/tagged'])
+    names = [b'd/', b'd/a.c', b'd/b.c', b'd/a.txt', b'd/[remarks]', b'd/A.C', b'd/dir/', b'd/dir/x.c', b'd/dir/sub/',
+             b'd/dir/sub/y.c', b'd/x~', b'd/.git/', b'd/.git/HEAD', b'd/CVS/', b'd/CVS/Entries', b'd/cache/',
+             b'd/cache/CACHEDIR.TAG', b'd/cache/data', b'd/tagged/', b'd/tagged/TAGFILE', b'd/tagged/data',
+             b'd/sp ace', b'd/back\\slash', b'd/star*name']
+    tree = finish(ustar_blocks([(n, b'5', b'', b'') if n.endswith(b'/') else
+                                (n, b'0', b'', b'Signature: 8a477f597d28d172789f06886806bc55\n'
+                                 if n.endswith(b'CACHEDIR.TAG') else n[-1:]) for n in names]))
+
+    def read(name, argv, **kw):
+        add(Case('pt-' + name, 'read', ['tar'] + argv, archive_bytes=tree, **kw))
+    for name, argv in [
+        ('lit-remarks', ['[remarks]']), ('lit-star', ['*.c']), ('wild-star', ['--wildcards', '*.c']),
+        ('wild-dstar', ['--wildcards', 'd/*.c']), ('wild-remarks', ['--wildcards', '[remarks]']),
+        ('wild-remarks-escaped', ['--wildcards', '\\[remarks]']), ('nowild-remarks', ['--no-wildcards', '[remarks]']),
+        ('wild-then-nowild', ['--wildcards', 'd/*.txt', '--no-wildcards', 'd/[remarks]']),
+        ('anchored-x', ['x.c']), ('no-anchored-x', ['--no-anchored', 'x.c']),
+        ('no-anchored-wild', ['--no-anchored', '--wildcards', '*.c']),
+        ('case-A', ['--ignore-case', 'd/A.C']), ('case-a', ['--ignore-case', 'd/a.c']), ('nocase-a', ['d/A.c']),
+        ('wms-default', ['--wildcards', 'd/*']), ('no-wms', ['--wildcards', '--no-wildcards-match-slash', 'd/*']),
+        ('wms', ['--wildcards', '--wildcards-match-slash', 'd/*c']), ('dir-member', ['d/dir']),
+        ('dir-slash', ['d/dir/']), ('wild-dir', ['--wildcards', 'd/di?']), ('notfound-wild', ['--wildcards', 'zz*']),
+        ('notfound-lit', ['zz*']), ('exclude-list', ['--exclude=*.c']), ('exclude-list-member', ['--exclude=*.c', 'd/dir']),
+        ('exclude-anchored-list', ['--anchored', '--exclude=dir']), ('wild-question', ['--wildcards', 'd/?.c']),
+        ('wild-class-neg', ['--wildcards', 'd/[!a].c']), ('wild-backslash-name', ['--wildcards', 'd/back\\\\slash']),
+        ('unquote-member', ['d/sp\\040ace']), ('no-unquote-member', ['--no-unquote', 'd/sp\\040ace']),
+        ('recursion-dir', ['--no-recursion', 'd/dir']), ('wild-recursion-dir', ['--wildcards', 'd/di*']),
+        ('wild-no-recursion', ['--wildcards', '--no-recursion', 'd/di*']),
+    ]:
+        read('list-' + name, ['-tf', '../a.tar'] + argv)
+        read('extract-' + name, ['-xvf', '../a.tar'] + argv)
+    read('list-X', ['-tf', '../a.tar', '-X', '../pats'], prepare=written('../pats', b'*.c\n'))
+    for opt in ('--exclude-vcs', '--exclude-backups', '--exclude-caches', '--exclude-tag=TAGFILE'):
+        read('list-' + opt.strip('-').replace('=', '-'), ['-tf', '../a.tar', opt])
+    return out
+
+
 def create_cases():
     """Create controls: -h, --hard-dereference, -l, --recursion, --sort,
     --ignore-failed-read, --atime-preserve, --add-file, --mode,
@@ -1856,12 +1978,12 @@ class Harness:
             for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
                 side_dir = self.side(root, label, binary, case.user)
                 # Warm every access time with a discarded run, then measure.
-                self.run(case, case.argv, side_dir, shared / 'work', None)
+                self.run(case, case.argv, side_dir, shared / 'work', given_stdin(case))
                 for o in case.outputs:
                     (shared / 'work' / o).unlink(missing_ok=True)
             for label, binary in (('oracle', self.oracle), ('hoard', self.hoard)):
                 side_dir = root / label
-                res = self.run(case, case.argv, side_dir, shared / 'work', None)
+                res = self.run(case, case.argv, side_dir, shared / 'work', given_stdin(case))
                 files = {}
                 for o in case.outputs:
                     f = shared / 'work' / o
