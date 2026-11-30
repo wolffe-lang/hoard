@@ -728,7 +728,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
     loop {
         let got = read_block(mut r, mut rd)
         if got < 512 {
-            if first && rd.blocks == 0 && got == 0 {
+            if first && rd.blocks == 0 {
                 err_line(r, "This does not look like a tar archive")
                 r.failed = true
             }
