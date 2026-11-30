@@ -163,6 +163,14 @@ def fx_files(w):
     return ['one', 'two', 'three']
 
 
+def fx_dates(w):
+    """Files a day apart around T, and a reference file at T."""
+    for name, when in (('one', T), ('old', T - 86400), ('mid', T), ('new', T + 86400), ('ref', T)):
+        (w / name).write_bytes(b'1' if name == 'one' else b'abc')
+        os.utime(w / name, (when, when))
+    return ['one', 'old', 'mid', 'new', 'ref']
+
+
 FIXTURES = {
     'basic': fx_basic, 'sizes': fx_sizes, 'names': fx_names, 'long': fx_long, 'modes': fx_modes,
     'links': fx_links, 'deep': fx_deep, 'hard': fx_hard, 'files': fx_files,
@@ -171,7 +179,7 @@ FIXTURES = {
 
 def fixture(name, w):
     w.mkdir(parents=True, exist_ok=True)
-    return FIXTURES[name](w)
+    return dict(FIXTURES, dates=fx_dates)[name](w)
 
 
 # ---------------------------------------------------------------- cases
@@ -242,6 +250,7 @@ def cases():
     out += listing_cases()
     out += read_cases()
     out += create_cases()
+    out += date_cases()
     return out
 
 
@@ -1236,6 +1245,251 @@ def xdev_world(work):
     (XDEV / 'inner/f').write_bytes(b'f')
     for p in (XDEV / 'inner/f', XDEV / 'inner', XDEV / 'plain/g', XDEV / 'plain', XDEV / 'a', XDEV):
         touch(p)
+
+
+# Date strings measured through --mtime on the frozen clock, in measured order.
+DATE_STRINGS = [
+    '@0',
+    '@1',
+    '@-1',
+    '@1700000000',
+    '@1700000000.5',
+    '@1700000000,5',
+    '@1700000000.123456789',
+    '@1700000000.1234567891',
+    '@-1.5',
+    '@ 1',
+    '@+1',
+    '@1e3',
+    '@99999999999999999999',
+    '@1700000000 UTC',
+    '@',
+    '2024-01-02',
+    '2024-01-02 03:04:05',
+    '2024-01-02T03:04:05',
+    '2024-01-02T03:04:05Z',
+    '2024-01-02 03:04:05.123456789',
+    '2024-01-02 03:04:05,5',
+    '2024-01-02 03:04Z',
+    '2024-01-02T03:04:05+01:00',
+    '2024-01-02T03:04:05-0130',
+    '2024-01-02 03:04:05 +5',
+    '24-01-02',
+    '69-01-02',
+    '68-01-02',
+    '1-01-02',
+    '0000-01-01',
+    '2024-1-2',
+    '2024-02-29',
+    '2023-02-29',
+    '2024-13-01',
+    '2024-01-32',
+    '2024-01-02 24:00',
+    '2024-01-02 23:59:60',
+    '1/2/2024',
+    '1/2',
+    '11/14/22',
+    '14 Nov 2022',
+    '14 November 2022',
+    'November 14, 2022',
+    'Nov 14 2022',
+    '14-nov-2022',
+    '14nov2022',
+    'nov 14',
+    'Sept 5 2022',
+    'Sep. 5 2022',
+    'JANUARY 1 2020',
+    '20:02:00.000000',
+    '20:02',
+    '8:02pm',
+    '8pm',
+    '12am',
+    '12pm',
+    '12:30am',
+    '0:00',
+    '13pm',
+    '20:02-0500',
+    '20:02 +05:30',
+    '20:02+5',
+    '20:02 UTC+05:30',
+    '8:02 p.m.',
+    '2024-01-02 20:02 UTC',
+    '2024-01-02 20:02 Z',
+    '2024-01-02 20:02 GMT',
+    '2024-01-02 20:02 UT',
+    '2024-01-02 20:02 EST',
+    '2024-01-02 20:02 EDT',
+    '2024-01-02 20:02 CST',
+    '2024-01-02 20:02 PST',
+    '2024-01-02 20:02 PDT',
+    '2024-01-02 20:02 BST',
+    '2024-01-02 20:02 CET',
+    '2024-01-02 20:02 CEST',
+    '2024-01-02 20:02 EET',
+    '2024-01-02 20:02 IST',
+    '2024-01-02 20:02 JST',
+    '2024-01-02 20:02 WET',
+    '2024-01-02 20:02 AKST',
+    '2024-01-02 20:02 HST',
+    '2024-01-02 20:02 NZST',
+    '2024-01-02 20:02 MSK',
+    '2024-01-02 20:02 EST DST',
+    '2024-01-02 20:02 CET DST',
+    '2024-01-02 20:02 XYZ',
+    '2024-01-02 20:02 A',
+    '2024-01-02 20:02 B',
+    '2024-01-02 20:02 C',
+    '2024-01-02 20:02 D',
+    '2024-01-02 20:02 E',
+    '2024-01-02 20:02 F',
+    '2024-01-02 20:02 G',
+    '2024-01-02 20:02 H',
+    '2024-01-02 20:02 I',
+    '2024-01-02 20:02 J',
+    '2024-01-02 20:02 K',
+    '2024-01-02 20:02 L',
+    '2024-01-02 20:02 M',
+    '2024-01-02 20:02 N',
+    '2024-01-02 20:02 O',
+    '2024-01-02 20:02 P',
+    '2024-01-02 20:02 Q',
+    '2024-01-02 20:02 R',
+    '2024-01-02 20:02 S',
+    '2024-01-02 20:02 T',
+    '2024-01-02 20:02 U',
+    '2024-01-02 20:02 V',
+    '2024-01-02 20:02 W',
+    '2024-01-02 20:02 X',
+    '2024-01-02 20:02 Y',
+    'monday',
+    'mon',
+    'Mon.',
+    'tues',
+    'wednes',
+    'thur',
+    'thurs',
+    'next monday',
+    'last friday',
+    'third monday',
+    'monday,',
+    'sunday 2024-01-02',
+    '1 year',
+    '1 year ago',
+    '3 years',
+    '2 days',
+    '-2 days',
+    '+2 days',
+    'fortnight',
+    'week',
+    '1 hour ago',
+    '90 minutes',
+    '30 min',
+    '10 sec',
+    '10 secs',
+    'tomorrow',
+    'yesterday',
+    'now',
+    'today',
+    'this',
+    '12:00 today',
+    '2024-01-02 +1 month',
+    '2022-12-31 -1 month',
+    'last week',
+    'next year',
+    '2 days ago 3 hours',
+    '1 day ago',
+    'midnight',
+    'noon',
+    '20221114',
+    '2102',
+    '21',
+    '202211141530',
+    '2022-11-14 20:02 2023',
+    '2022-11-14 2023',
+    'TZ="UTC0" 2024-01-02 00:00',
+    'TZ="Europe/Paris" 2022-10-31 06:30',
+    'TZ="<-07>+7" 2022-07-12 21:50',
+    'TZ="EST5EDT,M3.2.0,M11.1.0" 2024-07-01 12:00',
+    'TZ="bogus',
+    'TZ=""',
+    '2024-01-02 (comment) 03:04',
+    '  2024-01-02  ',
+    '',
+    '-',
+    '2024-01-02 -',
+    'garbage',
+    '2024-01-02 garbage',
+    '2024-01-02T',
+    'T03:04',
+    '1970-01-01 00:00Z',
+    '2022-12-31T23:59:59,999999999+11:00',
+    '2022-09-24T20:02:00.052-05:00',
+    '9999-12-31 23:59:59',
+    '10000-01-01',
+    '1969-12-31 23:59:59 UTC',
+    '1901-12-13 20:45:52 UTC',
+    '0001-01-01 UTC',
+    '2038-01-19 03:14:08 UTC',
+]
+
+
+def date_slug(s):
+    """A readable, case-blind-distinct case name part for a date string."""
+    slug = ''.join(c if c.isalnum() else '-' for c in s.lower())
+    while '--' in slug:
+        slug = slug.replace('--', '-')
+    return '%s-%s' % (slug.strip('-')[:28].strip('-') or 'empty', hashlib.sha256(s.encode()).hexdigest()[:6])
+
+
+def date_cases():
+    """The date grammar through --mtime, --newer, --after-date, -N,
+    --newer-mtime and --clamp-mtime, on the frozen clock, with the file
+    forms and the read side."""
+    out = []
+    add = out.append
+    owners = ['--owner=0', '--group=0', '--numeric-owner']
+
+    def case(name, argv, clock=CLOCK, **kw):
+        kw.setdefault('outputs', ('../out.tar',))
+        add(Case('dt-' + name, 'create', ['tar'] + argv, 'dates', clock=clock, **kw))
+    for i, s in enumerate(DATE_STRINGS):
+        case('v-' + date_slug(s), ['--format=gnu', '-cvf', '-'] + owners + ['--mtime=' + s, 'one'])
+        if i % 3 == 0:
+            case('q-' + date_slug(s), ['--format=gnu', '-cf', '-'] + owners + ['--mtime=' + s, 'one'])
+    for s in ('@1700000000.123456789', '@1700000000.5', 'now', '1 day ago', '2024-01-02 03:04:05.000000001',
+              '2024-01-02 03:04:05,5', '@-1.5'):
+        case('pax-' + date_slug(s), ['--format=pax', '-cvf', '-'] + owners + ['--mtime=' + s] + PAX_RECIPE + ['one'])
+    for fmt in ('ustar', 'pax', 'gnu'):
+        case('garbage-' + fmt, ['--format=' + fmt, '-cf', '-'] + owners + ['--mtime=garbage'] +
+             (PAX_RECIPE if fmt == 'pax' else []) + ['one'])
+    for tz in ('EST5', 'UTC'):
+        env = {'TZ': tz}
+        case('local-tz-' + tz, ['-cvf', '-', '--mtime=2024-01-02 20:02', 'one'], env=env)
+        case('local-utc-' + tz, ['--utc', '-cvf', '-', '--mtime=2024-01-02 20:02', 'one'], env=env)
+        case('relative-tz-' + tz, ['-cvf', '-', '--mtime=yesterday', 'one'], env=env)
+    # File forms: a name starting with / or . is a file whose mtime is used.
+    for name, ref in (('dot-ref', './ref'), ('abs-ref', '@ABS@/ref'), ('dot-missing', './missing'), ('dot', '.'),
+                      ('abs-missing', '/nonexistent'), ('bare-ref', 'ref')):
+        case('file-' + name, ['-cvf', '-', '--mtime=' + ref, 'mid'] + owners)
+    # --newer and its spellings compare mtime or ctime; --newer-mtime mtime.
+    for opt in ('--newer=', '--after-date=', '-N', '--newer-mtime='):
+        for value in ('@1700000000', '2023-11-14 22:13:20', './ref', '1 day ago', 'garbage', '@1699999999'):
+            spelled = [opt, value] if opt == '-N' else [opt + value]
+            case('newer-%s-%s' % (opt.strip('-='), date_slug(value)), ['-cvf', '-'] + spelled + ['old', 'mid', 'new'])
+    src = ('dates', ['--format=gnu', '-cf', '-', 'old', 'mid', 'new'])
+    for opt in ('--newer=', '--newer-mtime='):
+        for when in ('1700000000', '1699999999'):
+            for form in ('-tvf', '-xvf'):
+                add(Case('dt-read-%s-%s%s' % (opt.strip('-='), when, form), 'read',
+                         ['tar', form, '../a.tar', opt + '@' + when], source=src, clock=CLOCK))
+    # --clamp-mtime keeps older times; it needs --mtime.
+    for name, argv in (('at', ['--mtime=@1700000000', '--clamp-mtime']), ('alone', ['--clamp-mtime']),
+                       ('day', ['--mtime=2023-11-14', '--clamp-mtime']),
+                       ('first', ['--clamp-mtime', '--mtime=@1699999999'])):
+        case('clamp-' + name, ['-cvf', '-'] + owners + argv + ['old', 'mid', 'new'])
+    # One row on the real clock: a time of day today.
+    case('real-clock-1200', ['-cvf', '-', '--mtime=12:00', 'one'], clock=None)
+    return out
 
 
 def create_cases():
