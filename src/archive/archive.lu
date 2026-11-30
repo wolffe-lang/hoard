@@ -253,15 +253,19 @@ fn long_line(mut r: Run, h: header.Header, shown: List[byte]) -> List[byte] {
     for _ in 0..pad { (mut out).push(32 as byte) }
     names.add(mut out, size)
     (mut out).push(32 as byte)
-    names.add(mut out, names.date_minutes(h.mtime as int))
+    if r.o.full_time {
+        names.add(mut out, names.date_seconds_in(h.mtime as int, h.mtime_ns, r.o.utc))
+    } else {
+        names.add(mut out, names.date_minutes_in(h.mtime as int, r.o.utc))
+    }
     (mut out).push(32 as byte)
-    names.quote_into(mut out, shown)
+    names.quote_as(mut out, r.o.quoting, shown, false)
     if h.kind == 50 {
         names.add(mut out, " -> ")
-        names.quote_into(mut out, h.linkname)
+        names.quote_as(mut out, r.o.quoting, h.linkname, false)
     } else if h.kind == 49 {
         names.add(mut out, " link to ")
-        names.quote_into(mut out, h.linkname)
+        names.quote_as(mut out, r.o.quoting, h.linkname, false)
     }
     out
 }
@@ -577,7 +581,7 @@ fn mtime_note(r: Run) {
     if r.o.verbose > 0 && r.o.mtime_set {
         err_line(
             r,
-            "Option --mtime: Treating date '{r.o.mtime_text}' as {names.date_seconds(r.o.mtime_s, r.o.mtime_ns)}",
+            "Option --mtime: Treating date '{r.o.mtime_text}' as {names.date_seconds_in(r.o.mtime_s, r.o.mtime_ns, r.o.utc)}",
         )
     }
 }

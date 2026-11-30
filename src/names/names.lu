@@ -5,6 +5,7 @@
 //! No GNU implementation source used.
 
 use std.fmt
+use std.time
 
 /// Append the escape-style quoting of `name`: printable ASCII as is, a
 /// backslash doubled, C escapes for the named controls, three-digit octal
@@ -417,6 +418,44 @@ pub fn padded(n: int, width: int) -> str {
     var s = fmt.to_str(n)
     while s.len < width { s = "0" + s }
     s
+}
+
+/// Civil fields of `t` in local time, from `TZ` (a POSIX rule or a zone
+/// file) or `/etc/localtime`; in UTC with `utc`, or when the zone cannot
+/// be read, as the pinned build falls back.
+pub fn local_civil(t: int, utc: bool) -> Civil {
+    if utc { return civil(t) }
+    let l = time.local(t) else |_| { return civil(t) }
+    Civil {
+        year: l.year,
+        month: l.month,
+        day: l.day,
+        hour: l.hour,
+        minute: l.minute,
+        second: l.second,
+    }
+}
+
+/// `YYYY-MM-DD HH:MM` in local time (UTC with `utc`).
+pub fn date_minutes_in(t: int, utc: bool) -> str {
+    let c = local_civil(t, utc)
+    "{padded(c.year, 4)}-{padded(c.month, 2)}-{padded(c.day, 2)} {padded(c.hour, 2)}:{padded(c.minute, 2)}"
+}
+
+/// `YYYY-MM-DD HH:MM:SS` in local time (UTC with `utc`), with `.fraction`
+/// when nanoseconds are nonzero, trailing zeros dropped.
+pub fn date_seconds_in(t: int, ns: int, utc: bool) -> str {
+    let c = local_civil(t, utc)
+    var s = "{padded(c.year, 4)}-{padded(c.month, 2)}-{padded(c.day, 2)} {padded(c.hour, 2)}:{padded(c.minute, 2)}:{padded(c.second, 2)}"
+    if ns != 0 { s = s + "." + fraction(ns) }
+    s
+}
+
+/// Nanoseconds as decimal digits after a point, trailing zeros dropped.
+pub fn fraction(ns: int) -> str {
+    var digits = padded(ns, 9)
+    while digits.ends_with("0") { digits = digits.get(0..digits.len - 1) else digits }
+    digits
 }
 
 /// `YYYY-MM-DD HH:MM`, the listing's date column in UTC.

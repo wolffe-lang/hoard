@@ -575,7 +575,13 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         o.quoting.extra = kept
         return
     }
-    if name == "utc" { o.utc = true; return }
+    if name == "utc" {
+        // The pinned build also lists members in the long form under --utc,
+        // as if -v had been given twice more.
+        o.utc = true
+        o.verbose += 2
+        return
+    }
     if name == "full-time" { o.full_time = true; return }
     if name == "block-number" { o.block_number = true; return }
     if name == "index-file" {
