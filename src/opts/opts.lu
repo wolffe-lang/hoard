@@ -431,6 +431,20 @@ fn short_cluster(mut o: Options, args: List[str], mut at: int) {
     while i < arg.len && o.status < 0 && o.action.len == 0 {
         let c = arg[i] as int
         i += 1
+        if c >= 48 && c <= 55 {
+            argp_error(mut o, "Options '-[0-7][lmh]' not supported by *this* tar")
+            return
+        }
+        if c == 56 || c == 57 {
+            // argp's own report for a digit its table lists and tar does not
+            // handle.
+            eprint(
+                "{o.argp_name}: -{one_char(c)}: (PROGRAM ERROR) Option should have been recognized!?",
+            )
+            try_line(o.argp_name)
+            o.status = 64
+            return
+        }
         let name = short_long(c)
         if name == "!" {
             getopt_error(mut o, "invalid option -- '{one_char(c)}'")
