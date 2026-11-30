@@ -132,6 +132,8 @@ pub struct Options {
     /// `--mode`: the change applied to every member's mode, if set.
     mode: str,
     mode_set: bool,
+    /// `--one-file-system`: stay on each operand's own file system.
+    one_file_system: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -237,6 +239,7 @@ fn defaults(prog: str) -> Options {
         atime_preserve: false,
         mode: "",
         mode_set: false,
+        one_file_system: false,
     }
 }
 
@@ -953,6 +956,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "hard-dereference" { o.hard_dereference = true; return }
     if name == "check-links" { o.check_links = true; return }
     if name == "ignore-failed-read" { o.ignore_failed_read = true; return }
+    if name == "one-file-system" { o.one_file_system = true; return }
     if name == "mode" {
         if mode_apply(value, 0, false, 0) < 0 {
             fatal(mut o, "Invalid mode given on option")
