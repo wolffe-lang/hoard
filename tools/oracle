@@ -179,13 +179,16 @@ def fixture(name, w):
 
 class Case:
     def __init__(self, name, kind, argv, fixture=None, source=None, stdin=None, outputs=(),
-                 user=0, umask=0o022, prepare=None, archive_bytes=None, env=None, timeout=120):
+                 user=0, umask=0o022, prepare=None, archive_bytes=None, env=None, timeout=120, clock=None):
         self.name, self.kind, self.argv, self.fixture = name, kind, argv, fixture
         self.source, self.stdin, self.outputs, self.user = source, stdin, outputs, user
         self.umask, self.prepare, self.archive_bytes = umask, prepare, archive_bytes
         # Extra environment (TAPE, TAR_OPTIONS) and a hard limit on each run:
         # a side still running at the limit is killed and reads as `timeout`.
         self.env, self.timeout = env or {}, timeout
+        # A frozen wall clock (seconds, nanoseconds) for both sides, through
+        # tests/fixedclock.c preloaded; a static binary cannot be reached.
+        self.clock = clock
 
 
 RECIPE = ['--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
@@ -680,17 +683,42 @@ def snapshot(top, since_ns):
     return rows
 
 
+def dynamic(path):
+    """Whether an ELF executable names a program interpreter, so a preloaded
+    library can reach it."""
+    data = pathlib.Path(path).read_bytes()[:65536]
+    if data[:4] != b'\x7fELF' or data[4] != 2:
+        return False
+    phoff = int.from_bytes(data[0x20:0x28], 'little')
+    size = int.from_bytes(data[0x36:0x38], 'little')
+    count = int.from_bytes(data[0x38:0x3a], 'little')
+    return any(int.from_bytes(data[phoff + i * size:phoff + i * size + 4], 'little') == 3 for i in range(count))
+
+
 class Harness:
     def __init__(self, hoard):
         self.oracle = ROOT / '.oracle/tar'
         self.hoard = hoard
         self.base = ROOT / 'target/oracle-cases'
+        self.shim = None
+
+    def clock_shim(self):
+        if self.shim is None:
+            out = ROOT / 'target/fixedclock.so'
+            out.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-o', str(out), str(ROOT / 'tests/fixedclock.c'), '-ldl'],
+                           check=True)
+            self.shim = out
+        return self.shim
 
     def env(self, side_dir, case=None):
         e = dict(PATH=str(side_dir / 'bin') + ':/usr/bin:/bin', LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
                  HOME=str(side_dir / 'home'), TMPDIR=str(side_dir / 'home'))
         if case is not None:
             e.update(case.env)
+            if case.clock is not None:
+                e.update(LD_PRELOAD=str(self.clock_shim()), FIXED_CLOCK=str(case.clock[0]),
+                         FIXED_CLOCK_NS=str(case.clock[1]))
         return e
 
     def side(self, root, label, binary, user):
@@ -853,7 +881,13 @@ def main():
         raise ValueError('no case named %r' % args.only)
     failures = []
     record = []
+    unmeasured = []
+    reachable = dynamic(args.bin)
     for case in selected:
+        if case.clock is not None and not reachable:
+            unmeasured.append(case.name)
+            print('NOT-MEASURED %s: the frozen clock cannot reach a static binary' % case.name, flush=True)
+            continue
         try:
             res = harness.one(case)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -875,8 +909,10 @@ def main():
     (ROOT / 'target/oracle-results.json').write_text(json.dumps(record, indent=1) + '\n')
     for family, why in NOT_YET:
         print('NOT-YET %s: %s' % (family, why))
-    total = len(selected)
+    total = len(selected) - len(unmeasured)
     agree = total - len(failures)
+    if unmeasured:
+        print('NOT-MEASURED %d rows that read the frozen clock' % len(unmeasured))
     if failures:
         print('FAIL oracle %d/%d agree; disagreeing: %s' % (agree, total, ' '.join(failures)))
         return 1
