@@ -51,6 +51,8 @@ pub struct Run {
     itext: List[byte],
     /// The wall clock at the start, in milliseconds, for `--totals`.
     started: int,
+    /// An exit status other than the usual ones, or -1.
+    exit: int,
 }
 
 /// Metadata applied after the members: a directory's mode, owner and
@@ -102,6 +104,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         index_open: false,
         itext: [],
         started: time.unix_ms(),
+        exit: 0 - 1,
     }
 }
 
@@ -672,7 +675,46 @@ fn mtime_note(r: Run) {
     }
 }
 
+/// A remote archive name, `[USER@]HOST:FILE` with the colon before any
+/// slash and no newline anywhere, unless `--force-local`. hoard has no
+/// remote transport: it fails as the pinned build does when the host
+/// cannot be resolved, whatever the host.
+fn refuse_remote(mut r: Run) -> bool {
+    if r.o.force_local { return false }
+    let a = copy r.o.archive
+    var colon = 0 - 1
+    var i = 0
+    while i < a.len {
+        let c = a[i] as int
+        if c == 10 { return false }
+        if colon < 0 && c == 47 { return false }
+        if colon < 0 && c == 58 { colon = i }
+        i += 1
+    }
+    if colon <= 0 { return false }
+    var from = 0
+    var j = 0
+    while j < colon {
+        if a[j] == 64 as byte {
+            from = j + 1
+            break
+        }
+        j += 1
+    }
+    var b: List[byte] = []
+    names.add(mut b, "{r.prog}: Cannot connect to ")
+    names.add_bytes(mut b, names.part(a, from, colon))
+    names.add(mut b, ": resolve failed")
+    (mut b).push(10 as byte)
+    var e = fs.stderr()
+    fs.write_chunk(mut e, b) else |_| {}
+    r.fatal = true
+    r.exit = 128
+    true
+}
+
 fn open_output(mut r: Run) -> fs.File ! {failed} {
+    if refuse_remote(mut r) { return failed }
     if names.same(r.o.archive, "-".bytes()) {
         r.names_to_err = true
         return fs.stdout()
@@ -982,6 +1024,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
 }
 
 fn open_input(mut r: Run) -> Reader ! {failed} {
+    if refuse_remote(mut r) { return failed }
     if names.same(r.o.archive, "-".bytes()) {
         return Reader { file: fs.stdin(), seekable: false, blocks: 0 }
     }

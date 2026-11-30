@@ -79,6 +79,7 @@ fn main() {
         archive.extract(mut r)
     }
     archive.flush_text(mut r)
+    if r.exit >= 0 { process.exit(r.exit); return }
     if r.fatal { process.exit(2); return }
     if r.failed {
         eprint("{o.name}: Exiting with failure status due to previous errors")

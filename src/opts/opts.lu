@@ -96,6 +96,8 @@ pub struct Options {
     totals: bool,
     /// The warnings `--warning` leaves on, one bit per keyword.
     warnings: int,
+    /// `--force-local`: a colon in the archive's name is part of a local name.
+    force_local: bool,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -184,6 +186,7 @@ fn defaults(prog: str) -> Options {
         show_stored: false,
         totals: false,
         warnings: default_warnings(),
+        force_local: false,
     }
 }
 
@@ -736,6 +739,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "record-size" { record_size(mut o, value); return }
+    if name == "force-local" { o.force_local = true; return }
     if name == "program-name" {
         o.name = value
         o.argp_name = short_name(value)
