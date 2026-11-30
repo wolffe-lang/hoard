@@ -101,6 +101,12 @@ pub struct Wanted {
     file: bool,
     /// `--no-recursion` was in effect for the name: nothing inside it.
     exact: bool,
+    /// The name as a pattern; `plain` when it is literal, anchored and
+    /// case-sensitive, compared byte for byte.
+    pattern: globs.Pattern,
+    plain: bool,
+    /// Not found, it gets the warning about pattern characters first.
+    warn: bool,
 }
 
 /// Metadata applied after the members: a directory's mode, owner and
@@ -1457,6 +1463,11 @@ fn under(m: List[byte], w: List[byte]) -> int {
 // How member `m` falls under name `k`, nothing being inside a name read
 // under --no-recursion.
 fn fits(r: Run, k: int, m: List[byte]) -> int {
+    if !r.wanted[k].plain {
+        if globs.includes(r.wanted[k].pattern, m, false) { return 1 }
+        if !r.wanted[k].exact && globs.includes(r.wanted[k].pattern, m, true) { return 2 }
+        return 0
+    }
     let how = under(m, r.wanted[k].name)
     if how == 2 && r.wanted[k].exact { return 0 }
     how
@@ -1567,6 +1578,13 @@ fn report_missing(mut r: Run) {
         // Under -s, a name passed by is never reported.
         if !r.o.same_order || k >= r.head {
             if w.count == 0 {
+                if w.warn {
+                    err_line(r, "Pattern matching characters used in file names")
+                    err_line(
+                        r,
+                        "Use --wildcards to enable pattern matching, or --no-wildcards to suppress this warning",
+                    )
+                }
                 name_err(r, w.shown, "Not found in archive")
                 r.failed = true
             } else if w.count < r.o.occurrence {
@@ -1579,7 +1597,35 @@ fn report_missing(mut r: Run) {
 }
 
 fn wanted_name(name: List[byte], shown: List[byte], exact: bool) -> Wanted {
-    Wanted { name: copy name, shown: copy shown, count: 0, open: false, file: false, exact: exact }
+    let pattern = globs.Pattern {
+        text: copy name,
+        wildcards: false,
+        anchored: true,
+        slash: true,
+        fold: false,
+    }
+    Wanted {
+        name: copy name,
+        shown: copy shown,
+        count: 0,
+        open: false,
+        file: false,
+        exact: exact,
+        pattern: pattern,
+        plain: true,
+        warn: false,
+    }
+}
+
+// An operand as a name to find: literal, anchored and case-sensitive names
+// keep the byte comparison; any other is matched as a pattern.
+fn wanted_item(it: opts.Item) -> Wanted {
+    var w = wanted_name(trimmed(it.value), it.value, !it.recurse)
+    let p = it.pattern
+    w.plain = !p.wildcards && p.anchored && !p.fold
+    w.pattern = copy p
+    w.warn = it.warn
+    w
 }
 
 // A member name left out by --exclude, -X or the families.
@@ -1613,7 +1659,7 @@ fn prepare_operands(mut r: Run) {
         if !it.chdir {
             // An empty name after the first one takes nothing but under -s.
             if it.value.len > 0 || r.o.same_order || r.wanted.len == 0 {
-                (mut r.wanted).push(wanted_name(trimmed(it.value), it.value, !it.recurse))
+                (mut r.wanted).push(wanted_item(it))
             }
         }
     }

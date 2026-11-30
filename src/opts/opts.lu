@@ -52,6 +52,11 @@ pub struct Item {
     value: List[byte],
     /// `--recursion` (the default) or `--no-recursion` when the item was read.
     recurse: bool,
+    /// The name as a pattern, with the pattern options in force for it.
+    pattern: globs.Pattern,
+    /// It holds a wildcard character and neither `--wildcards` nor
+    /// `--no-wildcards` was given before it.
+    warn: bool,
     /// How many exclusion patterns, ignore files and directory tags were
     /// given before it: a create applies only those to it.
     excludes: int,
@@ -896,6 +901,8 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
             chdir: true,
             value: copy dir,
             recurse: o.recursion,
+            pattern: pattern(o, dir, true),
+            warn: false,
             excludes: o.excludes.len,
             ignores: o.ignore_files.len,
             tags: o.tag_names.len,
@@ -1400,10 +1407,13 @@ fn braced(w: str) -> List[byte] {
 
 fn push_operand(mut o: Options, arg: str) {
     let value = operand(o, arg)
+    let warn = o.pat_wild < 0 && globs.has_wildcards(value)
     (mut o.items).push(Item {
         chdir: false,
         value: copy value,
         recurse: o.recursion,
+        pattern: pattern(o, value, true),
+        warn: warn,
         excludes: o.excludes.len,
         ignores: o.ignore_files.len,
         tags: o.tag_names.len,
