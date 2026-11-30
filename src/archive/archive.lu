@@ -547,6 +547,7 @@ fn join(dir: List[byte], name: List[byte]) -> List[byte] {
 
 fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
     h.mode = info.mode & 0o7777
+    if r.o.mode_set { h.mode = opts.mode_apply(r.o.mode, h.mode, info.kind == 1, r.umask) }
     h.uid = info.uid as i64
     h.gid = info.gid as i64
     h.mtime = info.mtime_s as i64
