@@ -42,6 +42,211 @@ fn escape_letter(v: int) -> int {
     0
 }
 
+/// `--quoting-style` values, in the pinned build's `--help` order.
+pub const LITERAL: int = 0
+
+/// Single quotes when a shell would need them.
+pub const SHELL: int = 1
+
+/// Always single quotes.
+pub const SHELL_ALWAYS: int = 2
+
+/// Single quotes, with `$'...'` for unprintable bytes, when needed.
+pub const SHELL_ESCAPE: int = 3
+
+/// Always single quotes, with `$'...'` for unprintable bytes.
+pub const SHELL_ESCAPE_ALWAYS: int = 4
+
+/// Double quotes and C escapes.
+pub const C_STYLE: int = 5
+
+/// Double quotes and C escapes, only when needed.
+pub const C_MAYBE: int = 6
+
+/// C escapes without quotes (the default).
+pub const ESCAPE: int = 7
+
+/// Single quotes and C escapes (the C locale).
+pub const LOCALE: int = 8
+
+/// Double quotes and C escapes (the C locale).
+pub const CLOCALE: int = 9
+
+/// A quoting style and the extra bytes `--quote-chars` adds to it.
+pub struct Quoting {
+    style: int,
+    extra: List[byte],
+}
+
+/// The default: escape style, nothing extra.
+pub fn default_quoting() -> Quoting {
+    Quoting { style: ESCAPE, extra: [] }
+}
+
+/// The style a `--quoting-style` argument names, or -1.
+pub fn style_named(name: str) -> int {
+    let all = "literal,shell,shell-always,shell-escape,shell-escape-always,c,c-maybe,escape,locale,clocale".
+        split(",")
+    var i = 0
+    while i < all.len {
+        if all[i] == name { return i }
+        i += 1
+    }
+    0 - 1
+}
+
+fn printable(v: int) -> bool {
+    v >= 32 && v < 127
+}
+
+fn has(set: List[byte], v: int) -> bool {
+    for b in set { if b as int == v { return true } }
+    false
+}
+
+// One byte in escape style: a backslash doubled, C escapes for the named
+// controls, octal for other unprintable bytes, and a backslash before a
+// double quote (`dq`), a single quote (`sq`) or any `extra` byte.
+fn escape_one(mut out: List[byte], v: int, extra: List[byte], dq: bool, sq: bool) {
+    if v == 92 {
+        (mut out).push(92 as byte)
+        (mut out).push(92 as byte)
+        return
+    }
+    if !printable(v) {
+        (mut out).push(92 as byte)
+        let named = escape_letter(v)
+        if named != 0 {
+            (mut out).push(named as byte)
+        } else {
+            (mut out).push((48 + v / 64) as byte)
+            (mut out).push((48 + v / 8 % 8) as byte)
+            (mut out).push((48 + v % 8) as byte)
+        }
+        return
+    }
+    if dq && v == 34 || sq && v == 39 || has(extra, v) { (mut out).push(92 as byte) }
+    (mut out).push(v as byte)
+}
+
+// Bytes that make the shell styles quote a name: anywhere, and only as
+// its first byte.
+fn shell_special(v: int, first: bool) -> bool {
+    if first && (v == 35 || v == 126) { return true }
+    v == 9 || v == 10 || v == 13 || has("!\"$&()*;<=>?[\\^`| ".bytes(), v)
+}
+
+fn shell_into(
+    mut out: List[byte],
+    name: List[byte],
+    extra: List[byte],
+    always: bool,
+    escapes: bool,
+) {
+    if name.len == 0 {
+        add(mut out, "''")
+        return
+    }
+    var special = false
+    var unprintable = false
+    var quote_mark = false
+    var dq_unsafe = false
+    var i = 0
+    while i < name.len {
+        let v = name[i] as int
+        if shell_special(v, i == 0) || has(extra, v) { special = true }
+        if !printable(v) { unprintable = true }
+        if v == 39 { quote_mark = true }
+        if has("$`\\\"!".bytes(), v) { dq_unsafe = true }
+        i += 1
+    }
+    let escaping = escapes && unprintable
+    if !special && !quote_mark && !always && !escaping {
+        add_bytes(mut out, name)
+        return
+    }
+    if quote_mark && !dq_unsafe && !escaping {
+        (mut out).push(34 as byte)
+        add_bytes(mut out, name)
+        (mut out).push(34 as byte)
+        return
+    }
+    (mut out).push(39 as byte)
+    i = 0
+    while i < name.len {
+        let v = name[i] as int
+        if escaping && !printable(v) {
+            add(mut out, "'$'")
+            while i < name.len && !printable(name[i] as int) {
+                escape_one(mut out, name[i] as int, [], false, false)
+                i += 1
+            }
+            (mut out).push(39 as byte)
+            if i == name.len { return }
+            (mut out).push(39 as byte)
+            continue
+        }
+        if v == 39 {
+            add(mut out, "'\\''")
+        } else {
+            (mut out).push(name[i])
+        }
+        i += 1
+    }
+    (mut out).push(39 as byte)
+}
+
+/// Append `name` quoted in style `q`. A diagnostic (`colon`) also quotes
+/// `:`, as the pinned build does in messages about a file, so a name never
+/// reads as a prefix of the message.
+pub fn quote_as(mut out: List[byte], q: Quoting, name: List[byte], colon: bool) {
+    var extra = copy q.extra
+    if colon { (mut extra).push(58 as byte) }
+    let st = q.style
+    if st == LITERAL {
+        add_bytes(mut out, name)
+        return
+    }
+    if st == ESCAPE {
+        for b in name { escape_one(mut out, b as int, extra, false, false) }
+        return
+    }
+    if st == C_STYLE || st == CLOCALE {
+        (mut out).push(34 as byte)
+        for b in name { escape_one(mut out, b as int, extra, true, false) }
+        (mut out).push(34 as byte)
+        return
+    }
+    if st == LOCALE {
+        (mut out).push(39 as byte)
+        for b in name { escape_one(mut out, b as int, extra, false, true) }
+        (mut out).push(39 as byte)
+        return
+    }
+    if st == C_MAYBE {
+        var needed = false
+        for b in name {
+            let v = b as int
+            if !printable(v) || v == 34 || v != 92 && has(extra, v) { needed = true }
+        }
+        if !needed {
+            add_bytes(mut out, name)
+            return
+        }
+        (mut out).push(34 as byte)
+        for b in name { escape_one(mut out, b as int, [], true, false) }
+        (mut out).push(34 as byte)
+        return
+    }
+    shell_into(
+        mut out,
+        name,
+        extra,
+        st == SHELL_ALWAYS || st == SHELL_ESCAPE_ALWAYS,
+        st == SHELL_ESCAPE || st == SHELL_ESCAPE_ALWAYS,
+    )
+}
+
 /// The quoted name as text; quoting leaves only ASCII.
 pub fn quote(name: List[byte]) -> str {
     var out: List[byte] = []
