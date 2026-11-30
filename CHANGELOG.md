@@ -2,6 +2,21 @@
 
 ## Unreleased — 0.1.0
 
+- Read every date GNU tar 1.35 reads, in `--mtime`, `--newer`,
+  `--after-date`, `-N` and `--newer-mtime`: calendar dates, times of day,
+  zone names and corrections, days of the week, relative items, pure
+  numbers, `@SECONDS` and `TZ="RULE"` prefixes, with the `Treating date`
+  note under `-v` when the reading differs from the text. A name starting
+  with `/` or `.` takes that file's modification time. An unparseable date
+  is warned about and stored as the earliest time, as GNU tar does.
+  `--newer` and its spellings leave out files older than the date, by
+  modification or change time (`--newer-mtime`: modification time alone),
+  and pass older members on `-t` and `-x`. `--clamp-mtime` lowers only later
+  times to `--mtime`. A long listing of a create with `--mtime` shows the
+  stored time (`docs/DIVERGENCES.md`, entry 6). The corpus grows to 2413
+  cases, and corpus case directories carry a digest of their name, so names
+  that differ only in case never share one.
+
 - Report an archive that ends right after a GNU long-name or long-link
   record or a pax extended header, before the member it describes, with the
   two lines and status 2 used for every other cut (`docs/DIVERGENCES.md`,
