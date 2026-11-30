@@ -236,6 +236,7 @@ def cases():
             out.append(Case('extract-select-' + p, 'read', ['tar', '-xvf', '../a.tar'] + select_of(fix), source=src))
     out += extra_cases()
     out += grammar_cases()
+    out += listing_cases()
     return out
 
 
@@ -594,6 +595,241 @@ def grammar_cases():
         ('two-f-list', {}, ['-tf', '../a.tar', '-f', '../a.tar'], None),
     ]:
         out.append(Case('grammar-' + name, 'read', ['tar'] + argv, archive_bytes=small, stdin=stdin, env=env))
+    return out
+
+
+# ---------------------------------------------------------------- listing controls
+
+QUOTED_NAMES = ['café', 'br[ack]et', 'star*', 'bell\x07', 'sp ace', 'back\\slash', 'tab\there', 'q"u\'ote',
+                'nl\nname', 'col:on', 'tilde~', 'amp&', 'hash#', 'eq=ual', 'dollar$', 'ques?', 'del\x7f']
+STYLES = ['literal', 'shell', 'shell-always', 'shell-escape', 'shell-escape-always', 'c', 'c-maybe', 'escape',
+          'locale', 'clocale']
+CLOCK = (1796042096, 0)
+
+
+def prepare_quoted(work):
+    d = work / 'q'
+    d.mkdir(exist_ok=True)
+    for name in QUOTED_NAMES:
+        (d / name).write_bytes(b'x')
+        touch(d / name)
+    touch(d)
+
+
+def sized(n):
+    def prepare(work):
+        (work / 'big').write_bytes(b'z' * n)
+        touch(work / 'big')
+    return prepare
+
+
+def ustar_blocks(entries):
+    """Members only, no end blocks and no record padding: (name, type,
+    link, payload[, mtime]), our own field encoder."""
+    out = b''
+    for e in entries:
+        name, kind, link, payload = e[:4]
+        mtime = e[4] if len(e) > 4 else T
+        h = bytearray(512)
+        fields = [(0, name), (100, b'0000644\0' if kind != b'5' else b'0000755\0'), (108, b'0000000\0'),
+                  (116, b'0000000\0'), (124, b'%011o\0' % len(payload)), (136, b'%011o\0' % mtime),
+                  (156, kind), (157, link), (257, b'ustar\x0000')]
+        for off, val in fields:
+            h[off:off + len(val)] = val
+        h[148:156] = b' ' * 8
+        h[148:156] = b'%06o\0 ' % sum(h)
+        out += bytes(h) + payload + b'\0' * ((-len(payload)) % 512)
+    return out
+
+
+def pax_member(name, records, payload=b'x'):
+    body = b''
+    for k, v in records:
+        rec = b' ' + k + b'=' + v + b'\n'
+        d = 1
+        while len(str(len(rec) + d)) != d:
+            d += 1
+        body += str(len(rec) + d).encode() + rec
+    return ustar_blocks([(b'PaxHeaders/' + name, b'x', b'', body), (name, b'0', b'', payload)])
+
+
+def finish(data, end=2):
+    data += b'\0' * (512 * end)
+    return data + b'\0' * ((-len(data)) % 10240)
+
+
+def listing_cases():
+    out = []
+    add = out.append
+
+    def case(name, argv, **kw):
+        kw.setdefault('outputs', ('../out.tar', '../idx', '../idx2'))
+        add(Case('listing-' + name, 'create', ['tar'] + argv, 'files', **kw))
+
+    def read(name, argv, data, **kw):
+        add(Case('listing-' + name, 'read', ['tar'] + argv, archive_bytes=data, **kw))
+    tree = finish(ustar_blocks([(b'd/', b'5', b'', b''), (b'd/one', b'0', b'', b'1'), (b'd/sub/', b'5', b'', b''),
+                                (b'd/sub/two', b'0', b'', b'22'), (b'e/', b'5', b'', b''), (b'e/three', b'0', b'', b'333')]))
+    two = finish(ustar_blocks([(b'one', b'0', b'', b'1'), (b'two', b'0', b'', b'22')]))
+    # Local time, --utc and --full-time.
+    for tz in ('UTC', 'EST5', '<+0530>-5:30', 'EST5EDT,M3.2.0,M11.1.0', 'Europe/Paris', 'No/Such_Zone', ''):
+        t = tz.replace('<', '').replace('>', '').replace(',', '-').replace('/', '-').replace(':', '') or 'empty'
+        env = {'TZ': tz}
+        read('tz-%s-tv' % t, ['-tvf', '../a.tar'], tree, env=env)
+        read('tz-%s-utc' % t, ['--utc', '-tvf', '../a.tar'], tree, env=env)
+        read('tz-%s-full-time' % t, ['--full-time', '-tvf', '../a.tar'], tree, env=env)
+        read('tz-%s-full-time-utc' % t, ['--full-time', '--utc', '-tvf', '../a.tar'], tree, env=env)
+        case('tz-%s-cvv' % t, ['-cvvf', '/dev/null', '--owner=0', '--group=0', '--numeric-owner', 'one'], env=env)
+        case('tz-%s-note' % t, ['-cvf', '/dev/null', '--mtime=@1700000000', 'one'], env=env)
+    case('note-utc', ['--utc', '-cvf', '/dev/null', '--mtime=@1700000000', 'one'], env={'TZ': 'EST5'})
+    case('note-full-time', ['--full-time', '-cvf', '/dev/null', '--mtime=@1700000000', 'one'])
+    for ns in (b'5', b'05', b'500000000', b'123', b'000000001', b'1234567891'):
+        data = finish(pax_member(b'f', [(b'mtime', b'1700000000.' + ns)]))
+        read('full-time-ns-' + ns.decode(), ['--full-time', '-tvf', '../a.tar'], data)
+        read('full-time-ns-est-' + ns.decode(), ['--full-time', '-tvf', '../a.tar'], data, env={'TZ': 'EST5'})
+    # Quoting styles, in listings and in messages about a file.
+    for st in STYLES:
+        case('quote-%s-create' % st, ['--quoting-style=' + st, '-cvf', '/dev/null', 'q'], prepare=prepare_quoted)
+        case('quote-%s-missing' % st, ['--quoting-style=' + st, '-cf', '/dev/null', 'mis sing\tx', 'm:iss', "it's"])
+    awkward = finish(ustar_blocks([(b'a b', b'0', b'', b'1'), (b'tab\there', b'0', b'', b'2'), (b'l:nk', b'2', b'ta rget', b''),
+                                   (b'h\x07ard', b'1', b'a b', b''), (b'\xffbyte', b'0', b'', b'3'), (b"it's", b'0', b'', b'4'),
+                                   (b'q"q', b'0', b'', b'5')]))
+    colon = finish(ustar_blocks([(b'a:b', b'0', b'', b'1'), (b'l:nk', b'2', b't:arget', b''), (b'h:ard', b'1', b'a:b', b''),
+                                 (b'../d:ot', b'0', b'', b'2'), (b'/abs:x', b'0', b'', b'3'), (b'm:iss/ing', b'1', b'n:one', b'')]))
+    for st in STYLES:
+        read('quote-%s-list' % st, ['--quoting-style=' + st, '-tvf', '../a.tar'], awkward)
+        read('quote-%s-colon-list' % st, ['--quoting-style=' + st, '-tvf', '../a.tar'], colon)
+        read('quote-%s-colon-extract' % st, ['--quoting-style=' + st, '-xvf', '../a.tar'], colon)
+    read('quote-colon-notfound', ['-tf', '../a.tar', 'n:o'], colon)
+    case('quote-colon-archive', ['-xf', './no:such.tar'])
+    for name, argv in [
+        ('quote-chars-space', ['--quote-chars= "', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-then-no', ['--quote-chars= "', '--no-quote-chars= ', '-cvf', '/dev/null', 'q']),
+        ('no-quote-chars-backslash', ['--no-quote-chars=\\', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-shell', ['--quoting-style=shell', '--quote-chars=a', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-before-style', ['--quote-chars=a', '--quoting-style=c-maybe', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-after-style', ['--quoting-style=c-maybe', '--quote-chars=a', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-punct', ['--quote-chars=!#$%&()*+,-.;<=>?@[]^_`{|}~', '-cvf', '/dev/null', 'q']),
+        ('no-quote-chars-dq-c', ['--quoting-style=c', '--no-quote-chars="', '-cvf', '/dev/null', 'q']),
+        ('quote-chars-empty', ['--quote-chars=', '-cvf', '/dev/null', 'q']),
+        ('quote-style-twice', ['--quoting-style=c', '--quoting-style=shell', '-cvf', '/dev/null', 'q']),
+        ('quote-style-bogus', ['--quoting-style=bogus', '-cvf', '/dev/null', 'q']),
+        ('quote-style-empty', ['--quoting-style=', '-cvf', '/dev/null', 'q']),
+        ('quote-style-help', ['--quoting-style=help']), ('quote-style-prefix', ['--quoting-style=sh', '-cvf', '/dev/null', 'q']),
+    ]:
+        case(name, argv, prepare=prepare_quoted)
+    # -R: block numbers.
+    noend = ustar_blocks([(b'one', b'0', b'', b'1')])
+    lone = ustar_blocks([(b'one', b'0', b'', b'1')]) + b'\0' * 512
+    for name, argv, data, stdin in [
+        ('R-list', ['-R', '-tf', '../a.tar'], tree, None), ('R-list-v', ['-Rtvf', '../a.tar'], tree, None),
+        ('R-list-vv', ['-R', '-tvvf', '../a.tar'], two, None), ('R-extract', ['-R', '-xf', '../a.tar'], two, None),
+        ('R-extract-v', ['--block-number', '-xvf', '../a.tar'], tree, None), ('R-pipe', ['-R', '-tf', '-'], two, 'archive'),
+        ('R-pipe-x', ['-R', '-xvf', '-'], two, 'archive'), ('R-no-end', ['-R', '-tf', '../a.tar'], noend, None),
+        ('R-no-end-x', ['-R', '-xvf', '../a.tar'], noend, None), ('R-lone-zero', ['-R', '-tf', '../a.tar'], lone, None),
+        ('R-missing-member', ['-R', '-tf', '../a.tar', 'nosuch'], tree, None), ('R-select', ['-R', '-tf', '../a.tar', 'two'], two, None),
+    ]:
+        read(name, argv, data, stdin=stdin)
+    add(Case('listing-R-long-names', 'read', ['tar', '-R', '-tvf', '../a.tar'], source=('long', ['-cf', '-', 'L'])))
+    add(Case('listing-R-long-names-pax', 'read', ['tar', '-R', '-tf', '../a.tar'], source=('long', ['--format=pax', '-cf', '-'] + PAX_RECIPE + ['L'])))
+    for name, argv in [
+        ('R-create', ['-R', '-cvf', '/dev/null', 'one', 'two']), ('R-create-stdout', ['-R', '-cvf', '-', 'one', 'two']),
+        ('R-create-quiet', ['-R', '-cf', '-', 'missing']), ('R-create-dir', ['-R', '-cvf', '/dev/null', 'sub']),
+        ('R-create-vv', ['-R', '-cvvf', '/dev/null', '--owner=0', '--group=0', '--numeric-owner', 'one']),
+    ]:
+        case(name, argv, prepare=prepare_style)
+    add(Case('listing-R-create-long', 'create', ['tar', '-R', '-cvf', '/dev/null', 'L'], 'long'))
+    add(Case('listing-R-create-long-pax', 'create', ['tar', '-R', '--format=pax', '-cvf', '/dev/null'] + PAX_RECIPE + ['L'], 'long'))
+    # --index-file.
+    for name, argv in [
+        ('index-create', ['--index-file=../idx', '-cvf', '-', 'one', 'two']),
+        ('index-create-file', ['--index-file=../idx', '-cvvf', '../out.tar', 'one'] + RECIPE),
+        ('index-create-plain', ['--index-file=../idx', '-cf', '/dev/null', 'one']),
+        ('index-errors', ['--index-file=../idx', '-cvf', '/dev/null', 'one', 'missing']),
+        ('index-note', ['--index-file=../idx', '-cvf', '/dev/null', '--mtime=@1', 'one']),
+        ('index-twice', ['--index-file=../idx', '--index-file=../idx2', '-cvf', '/dev/null', 'one']),
+        ('index-unwritable', ['--index-file=/proc/nonexistent/idx', '-cvf', '-', 'one']),
+        ('index-R', ['-R', '--index-file=../idx', '-cvf', '/dev/null', 'one']),
+    ]:
+        case(name, argv)
+    for name, argv in [
+        ('index-list', ['--index-file=idx', '-tvf', '../a.tar']), ('index-list-plain', ['--index-file=idx', '-tf', '../a.tar']),
+        ('index-extract-v', ['--index-file=idx', '-xvf', '../a.tar']), ('index-extract', ['--index-file=idx', '-xf', '../a.tar']),
+        ('index-dash', ['--index-file=-', '-tvf', '../a.tar']),
+    ]:
+        read(name, argv, two)
+    # --show-omitted-dirs, --show-stored-names, --show-transformed-names.
+    read('show-omitted-list', ['--show-omitted-dirs', '-tf', '../a.tar', 'e/three'], tree)
+    read('show-omitted-extract', ['--show-omitted-dirs', '-xvf', '../a.tar', 'e'], tree)
+    read('show-omitted-all', ['--show-omitted-dirs', '-tf', '../a.tar'], tree)
+    read('show-stored-list', ['--show-stored-names', '-tvf', '../a.tar'], tree)
+    for name, argv in [
+        ('show-stored-absolute', ['--show-stored-names', '-cvf', '-', '@ABS@/one']),
+        ('show-transformed-absolute', ['--show-transformed-names', '-cvf', '-', '@ABS@/one']),
+        ('show-stored-plain', ['--show-stored-names', '-cvf', '-', 'one', './two']),
+        ('show-stored-dotdot', ['--show-stored-names', '-cvf', '-', '../work/one']),
+    ]:
+        case(name, argv)
+    # --totals, on the frozen clock.
+    for name, argv in [
+        ('totals-create', ['--totals', '-cf', '-', 'one']), ('totals-create-file', ['--totals', '-cf', '../out.tar', 'one']),
+        ('totals-twice', ['--totals', '--totals', '-cf', '/dev/null', 'one']), ('totals-fail', ['--totals', '-cf', '/dev/null', 'missing']),
+        ('totals-cowardly', ['--totals', '-c']), ('totals-v', ['--totals', '-cvf', '-', 'one']),
+    ]:
+        case(name, argv, clock=CLOCK)
+    for n in (0, 1, 512, 1000, 9000, 9216, 10240, 50000, 100000, 524288, 1000000, 1048576, 1100000, 5000000, 10485760, 11000000):
+        case('totals-size-%d' % n, ['--totals', '-b1', '-cf', '/dev/null', 'big'], prepare=sized(n), clock=CLOCK)
+    big = finish(ustar_blocks([(b'f%d' % i, b'0', b'', b'y' * 3000) for i in range(30)]))
+    for name, argv, data, stdin in [
+        ('totals-list', ['--totals', '-tf', '../a.tar'], tree, None), ('totals-list-pipe', ['--totals', '-tf', '-'], tree, 'archive'),
+        ('totals-extract', ['--totals', '-xf', '../a.tar'], tree, None), ('totals-list-big', ['--totals', '-tf', '../a.tar'], big, None),
+        ('totals-list-big-b4', ['--totals', '-b4', '-tf', '../a.tar'], big, None), ('totals-R', ['-R', '--totals', '-tf', '../a.tar'], two, None),
+    ]:
+        read(name, argv, data, stdin=stdin, clock=CLOCK)
+    for sig in ('BOGUS', 'TERM', 'usr1', 'sigusr1', '10', 'ALRM', 'KILL', 'SIG', '', 'USR1x'):
+        case('totals-signal-' + (sig or 'empty'), ['--totals=' + sig, '-cf', '/dev/null', 'one'])
+    # --warning and the warnings it controls.
+    for kw in ('all', 'none', 'verbose', 'no-verbose', 'alone-zero-block', 'no-alone-zero-block', 'file-ignored',
+               'no-file-ignored', 'unknown-keyword', 'no-unknown-keyword', 'timestamp', 'no-timestamp', 'existing-file',
+               'missing-zero-blocks', 'record-size', 'bogus', 'no-bogus', 'no-all', '', 'no-', 'alone', 'file',
+               'alone-zero-block,timestamp', 'no-none'):
+        read('warning-%s-lone' % (kw.replace(',', '-') or 'empty'), ['--warning=' + kw, '-tf', '../a.tar'], lone)
+    read('warning-missing-zero-default', ['-tf', '../a.tar'], noend)
+    read('warning-missing-zero', ['--warning=missing-zero-blocks', '-tf', '../a.tar'], noend)
+    read('warning-missing-zero-all', ['--warning=all', '-tf', '../a.tar'], noend)
+    case('warning-no-verbose-note', ['--warning=no-verbose', '-cvf', '/dev/null', '--mtime=@1700000000', 'one'])
+    # Unknown pax keywords (warned on every read) and known ones (quiet).
+    for key, value in [(b'atime', b'1700000000'), (b'ctime', b'1700000000'), (b'comment', b'v'), (b'charset', b'v'),
+                       (b'hdrcharset', b'v'), (b'GNU.sparse.name', b'v'), (b'GNU.dumpdir', b'v'), (b'GNU.volume.label', b'v'),
+                       (b'GNU.volume.filename', b'v'), (b'SCHILY.xattr.user.k', b'v'), (b'SCHILY.acl.access', b'v'),
+                       (b'SCHILY.acl.default', b'v'), (b'SCHILY.acl.ace', b'v'), (b'SCHILY.fflags', b'v'), (b'SCHILY.dev', b'v'),
+                       (b'SCHILY.ino', b'v'), (b'SCHILY.nlink', b'v'), (b'LIBARCHIVE.xattr.user.k', b'v'),
+                       (b'RHT.security.selinux', b'v'), (b'security.selinux', b'v'), (b'vendor.key', b'v'), (b'x', b'v'),
+                       (b'GNU.x', b'v'), (b'SCHILY.x', b'v'), (b'ATIME', b'v'), (b'mtime.x', b'v')]:
+        read('keyword-' + key.decode(), ['-tf', '../a.tar'], finish(pax_member(b'f', [(key, value)])))
+    multi = finish(pax_member(b'f', [(b'vendor.key', b'v'), (b'other.key', b'w'), (b'vendor.key', b'z')]))
+    two_unknown = finish(pax_member(b'f', [(b'vendor.key', b'v')]) + pax_member(b'g', [(b'vendor.key', b'v')]))
+    for name, argv, data, stdin in [
+        ('keyword-repeat', ['-tf', '../a.tar'], multi, None), ('keyword-extract', ['-xf', '../a.tar'], multi, None),
+        ('keyword-tv', ['-tvf', '../a.tar'], multi, None), ('keyword-pipe', ['-tf', '-'], multi, 'archive'),
+        ('keyword-two-members', ['-tf', '../a.tar'], two_unknown, None),
+        ('keyword-quiet', ['--warning=no-unknown-keyword', '-tf', '../a.tar'], multi, None),
+    ]:
+        read(name, argv, data, stdin=stdin)
+    # Future and implausibly old timestamps on extraction, on the frozen clock.
+    for mt in (b'2000000000.5', b'2000000000.25', b'1796042096.5', b'1796042097', b'1796042096', b'-1', b'0', b'2000000000'):
+        data = finish(pax_member(b'f', [(b'mtime', mt)]))
+        m = mt.decode().replace('.', 'p')
+        read('timestamp-' + m, ['-xf', '../a.tar'], data, clock=CLOCK)
+        read('timestamp-est-' + m, ['-xf', '../a.tar'], data, clock=CLOCK, env={'TZ': 'EST5'})
+        read('timestamp-utc-' + m, ['--utc', '-xf', '../a.tar'], data, clock=CLOCK, env={'TZ': 'EST5'})
+    fut = finish(ustar_blocks([(b'fut', b'0', b'', b'1', 2000000000), (b'past', b'0', b'', b'2')]))
+    for name, argv, clock in [
+        ('timestamp-ustar', ['-xvf', '../a.tar'], CLOCK), ('timestamp-quiet', ['--warning=no-timestamp', '-xvf', '../a.tar'], CLOCK),
+        ('timestamp-clock-ns', ['-xvf', '../a.tar'], (1796042096, 500000000)),
+        ('timestamp-list', ['-tvf', '../a.tar'], CLOCK),
+    ]:
+        read(name, argv, fut, clock=clock)
     return out
 
 
