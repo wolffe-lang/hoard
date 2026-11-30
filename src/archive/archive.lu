@@ -1,0 +1,1345 @@
+//! member: true
+//! Streaming create, list and extract over 512-byte blocks and whole
+//! records. Member data never sits in memory whole: it moves through one
+//! record buffer and one bounded scratch buffer.
+//! Sources: POSIX.1-2024 pax (ustar and pax interchange formats), GNU tar
+//! 1.35's installed manual and black-box runs of the pinned build for every
+//! diagnostic. No GNU implementation source used.
+
+use std.fs
+use std.env
+use std.fmt
+use header
+use names
+use opts
+
+const CHUNK: int = 65536
+
+/// The state of one run: options, failure flags, buffered standard output
+/// and the per-run memories GNU keeps (reported prefixes, the listing
+/// width, hard-link identities, deferred directories and links).
+pub struct Run {
+    prog: str,
+    o: opts.Options,
+    failed: bool,
+    fatal: bool,
+    text: List[byte],
+    names_to_err: bool,
+    reported: List[List[byte]],
+    reported_links: List[List[byte]],
+    width: int,
+    users: str,
+    groups: str,
+    loaded: bool,
+    umask: int,
+    root: bool,
+    scratch: List[byte],
+    block: List[byte],
+    found: List[bool],
+    links_dev: List[int],
+    links_ino: List[int],
+    links_name: List[List[byte]],
+    archive_dev: int,
+    archive_ino: int,
+    multi: bool,
+    dirs: List[Pending],
+    symlinks: List[Pending],
+}
+
+/// Metadata applied after the members: a directory's mode, owner and
+/// times, or a symbolic link that waited behind a placeholder.
+pub struct Pending {
+    path: str,
+    target: List[byte],
+    mode: int,
+    uid: int,
+    gid: int,
+    mtime: int,
+    mtime_ns: int,
+    ino: int,
+    dev: int,
+}
+
+/// A fresh run for parsed options.
+pub fn start(prog: str, o: opts.Options) -> Run {
+    let old = env.umask(0o022) else 0o022
+    let _ = env.umask(old) else 0
+    let euid = env.euid() else 1
+    Run {
+        prog: prog,
+        o: copy o,
+        failed: false,
+        fatal: false,
+        text: [],
+        names_to_err: false,
+        reported: [],
+        reported_links: [],
+        width: 19,
+        users: "",
+        groups: "",
+        loaded: false,
+        umask: old,
+        root: euid == 0,
+        scratch: [],
+        block: [],
+        found: [],
+        links_dev: [],
+        links_ino: [],
+        links_name: [],
+        archive_dev: 0 - 1,
+        archive_ino: 0 - 1,
+        multi: false,
+        dirs: [],
+        symlinks: [],
+    }
+}
+
+// ------------------------------------------------------------ messages
+
+fn err_line(r: Run, msg: str) {
+    eprint("{r.prog}: {msg}")
+}
+
+/// Report `NAME: what: reason` and remember the failure.
+fn fail(mut r: Run, name: List[byte], what: str, code: int) {
+    err_line(r, "{names.quote(name)}: {what}: {os_error_text(code)}")
+    r.failed = true
+}
+
+/// The host's reason a directory change failed: `set_cwd` keeps no
+/// error number, so the path is asked once more.
+fn chdir_code(path: List[byte]) -> int {
+    let info = fs.stat(path_text(path)) else |_| { return os_error() }
+    if info.kind != 1 { return 20 }
+    13
+}
+
+fn fatal_open(mut r: Run, name: List[byte], code: int) {
+    err_line(r, "{names.quote(name)}: Cannot open: {os_error_text(code)}")
+    err_line(r, "Error is not recoverable: exiting now")
+    r.fatal = true
+}
+
+/// Append a line to standard output (or standard error when the archive
+/// itself is standard output), flushing past one chunk.
+fn say(mut r: Run, line: List[byte]) {
+    if r.names_to_err {
+        var b = copy line
+        (mut b).push(10 as byte)
+        var e = fs.stderr()
+        fs.write_chunk(mut e, b) else |_| {}
+        return
+    }
+    names.add_bytes(mut r.text, line)
+    (mut r.text).push(10 as byte)
+    if r.text.len >= CHUNK { flush_text(mut r) }
+}
+
+/// Write buffered standard output.
+pub fn flush_text(mut r: Run) {
+    if r.text.len == 0 { return }
+    var o = fs.stdout()
+    fs.write_chunk(mut o, r.text) else |_| {}
+    r.text = []
+}
+
+fn report_prefix(mut r: Run, prefix: List[byte], links: bool) {
+    if prefix.len == 0 { return }
+    if links {
+        for p in r.reported_links { if names.same(p, prefix) { return } }
+        (mut r.reported_links).push(copy prefix)
+        err_line(r, "Removing leading `{names.quote(prefix)}' from hard link targets")
+    } else {
+        for p in r.reported { if names.same(p, prefix) { return } }
+        (mut r.reported).push(copy prefix)
+        err_line(r, "Removing leading `{names.quote(prefix)}' from member names")
+    }
+}
+
+// ------------------------------------------------------------ identities
+
+fn load_ids(mut r: Run) {
+    if r.loaded { return }
+    r.loaded = true
+    r.users = fs.read_text("/etc/passwd") else ""
+    r.groups = fs.read_text("/etc/group") else ""
+}
+
+fn name_of(table: str, id: int) -> List[byte] {
+    let want = fmt.to_str(id)
+    for line in table.split("\n") {
+        let f = line.split(":")
+        if f.len >= 3 && f[2] == want { return f[0].bytes() }
+    }
+    []
+}
+
+fn id_of(table: str, name: List[byte]) -> int {
+    let text = names.text(name)
+    for line in table.split("\n") {
+        let f = line.split(":")
+        if f.len >= 3 && f[0] == text {
+            return fmt.parse_int(f[2]) else 0 - 1
+        }
+    }
+    0 - 1
+}
+
+/// The user name for `uid` from the password file, or empty.
+fn user_name(mut r: Run, uid: int) -> List[byte] {
+    load_ids(mut r)
+    name_of(r.users, uid)
+}
+
+fn group_name(mut r: Run, gid: int) -> List[byte] {
+    load_ids(mut r)
+    name_of(r.groups, gid)
+}
+
+// ------------------------------------------------------------ listing
+
+fn size_text(h: header.Header) -> str {
+    if h.kind == 51 || h.kind == 52 {
+        return "{fmt.to_str(h.major as int)},{fmt.to_str(h.minor as int)}"
+    }
+    fmt.to_str(h.size as int)
+}
+
+/// One verbose listing line: mode, owner/group, size, date, name, and the
+/// link part; the owner/size column only ever widens.
+fn long_line(mut r: Run, h: header.Header, shown: List[byte]) -> List[byte] {
+    var out: List[byte] = []
+    names.add(mut out, names.mode_text(h.kind, h.mode))
+    (mut out).push(32 as byte)
+    var user = if r.o.numeric || h.uname.len == 0 {
+        fmt.to_str(h.uid as int)
+    } else {
+        names.text(h.uname)
+    }
+    var group = if r.o.numeric || h.gname.len == 0 {
+        fmt.to_str(h.gid as int)
+    } else {
+        names.text(h.gname)
+    }
+    let ug = user + "/" + group
+    let size = size_text(h)
+    var pad = r.width - ug.len - size.len
+    if pad < 1 {
+        r.width = ug.len + 1 + size.len
+        pad = 1
+    }
+    names.add(mut out, ug)
+    for _ in 0..pad { (mut out).push(32 as byte) }
+    names.add(mut out, size)
+    (mut out).push(32 as byte)
+    names.add(mut out, names.date_minutes(h.mtime as int))
+    (mut out).push(32 as byte)
+    names.quote_into(mut out, shown)
+    if h.kind == 50 {
+        names.add(mut out, " -> ")
+        names.quote_into(mut out, h.linkname)
+    } else if h.kind == 49 {
+        names.add(mut out, " link to ")
+        names.quote_into(mut out, h.linkname)
+    }
+    out
+}
+
+fn announce(mut r: Run, h: header.Header, shown: List[byte]) {
+    if r.o.verbose >= 2 {
+        let line = long_line(mut r, h, shown)
+        say(mut r, line)
+    } else if r.o.verbose == 1 {
+        var line: List[byte] = []
+        names.quote_into(mut line, shown)
+        say(mut r, line)
+    }
+}
+
+// ------------------------------------------------------------ writer
+
+/// Whole-record output: GNU writes only full records, so a fatal error
+/// leaves nothing of a partial record behind.
+pub struct Writer {
+    file: fs.File,
+    rec: List[byte],
+    fill: int,
+    record: int,
+    failed: bool,
+}
+
+fn writer(file: fs.File, record: int) -> Writer {
+    Writer { file: file, rec: header.zeros(record), fill: 0, record: record, failed: false }
+}
+
+fn emit(mut w: Writer) {
+    fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
+    w.fill = 0
+}
+
+fn put(mut w: Writer, b: List[byte]) {
+    for v in b {
+        w.rec[w.fill] = v
+        w.fill += 1
+        if w.fill == w.record { emit(mut w) }
+    }
+}
+
+fn put_zeros(mut w: Writer, n: int) {
+    var left = n
+    while left > 0 {
+        w.rec[w.fill] = 0 as byte
+        w.fill += 1
+        left -= 1
+        if w.fill == w.record { emit(mut w) }
+    }
+}
+
+/// Two zero blocks, then zeros to the end of the record.
+fn finish(mut w: Writer) {
+    put_zeros(mut w, 1024)
+    if w.fill > 0 { put_zeros(mut w, w.record - w.fill) }
+}
+
+/// Copy `size` bytes of `src` into the archive, padding a short file with
+/// zeros; answers the bytes the file actually gave.
+fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
+    var left: int = size
+    var got: int = 0
+    var ended = false
+    // Whole records go straight from the read to the archive; only the
+    // unaligned edges pass through the record buffer.
+    var whole = CHUNK - CHUNK % w.record
+    if whole < w.record { whole = w.record }
+    while left > 0 && !ended {
+        var want = w.record - w.fill
+        if w.fill == 0 && left >= w.record {
+            want = left - left % w.record
+            if want > whole { want = whole }
+        }
+        if want > left { want = left }
+        let n = fs.read_into(mut src, mut r.scratch, want) else |_| {
+            ended = true
+            0
+        }
+        if n > 0 {
+            if w.fill == 0 && n % w.record == 0 {
+                fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
+            } else {
+                put(mut w, r.scratch)
+            }
+            left -= n
+            got += n
+        }
+    }
+    if left > 0 { put_zeros(mut w, left) }
+    put_zeros(mut w, (512 - size % 512) % 512)
+    got
+}
+
+// ------------------------------------------------------------ create
+
+fn split_device(rdev: int) -> (int, int) {
+    let major = rdev / 256 % 4096 + rdev / 4294967296 / 4096 * 4096
+    let minor = rdev % 256 + rdev / 4096 % 1048576 * 256
+    (major, minor)
+}
+
+fn path_text(b: List[byte]) -> str {
+    str_from_utf8(b) else ""
+}
+
+fn join(dir: List[byte], name: List[byte]) -> List[byte] {
+    var out = copy dir
+    while out.len > 1 && out[out.len - 1] == 47 as byte { let _ = (mut out).pop() else 0 as byte }
+    if out.len == 0 || out[out.len - 1] != 47 as byte { (mut out).push(47 as byte) }
+    names.add_bytes(mut out, name)
+    out
+}
+
+fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
+    h.mode = info.mode & 0o7777
+    h.uid = info.uid as i64
+    h.gid = info.gid as i64
+    h.mtime = info.mtime_s as i64
+    h.mtime_ns = info.mtime_ns
+    if r.o.mtime_set {
+        h.mtime = r.o.mtime_s as i64
+        h.mtime_ns = r.o.mtime_ns
+    }
+    if r.o.owner_set { h.uid = r.o.owner as i64 }
+    if r.o.group_set { h.gid = r.o.group as i64 }
+    if !r.o.numeric {
+        let u = if r.o.owner_set && r.o.owner_name.len > 0 {
+            copy r.o.owner_name
+        } else {
+            user_name(mut r, h.uid as int)
+        }
+        let g = if r.o.group_set && r.o.group_name.len > 0 {
+            copy r.o.group_name
+        } else {
+            group_name(mut r, h.gid as int)
+        }
+        h.uname = copy u
+        h.gname = copy g
+    }
+    if r.o.format == header.PAX && r.o.keep_times {
+        h.times = true
+        h.atime = info.atime_s as i64
+        h.atime_ns = info.atime_ns
+        h.ctime = info.ctime_s as i64
+        h.ctime_ns = info.ctime_ns
+    }
+}
+
+fn long_names_owner(mut r: Run) -> (List[byte], List[byte]) {
+    if r.o.numeric { return ([], []) }
+    (user_name(mut r, 0), group_name(mut r, 0))
+}
+
+/// Encode one member's metadata, announce it, and write it; a refusal is
+/// reported before any verbose line and writes nothing.
+fn write_header(
+    mut r: Run,
+    mut w: Writer,
+    h: header.Header,
+    path: List[byte],
+    shown: List[byte],
+) -> bool {
+    let owners = long_names_owner(mut r)
+    let bytes = header.member_with(h, r.o.format, owners.0, owners.1) else |e| {
+        match e {
+            path => {
+                err_line(
+                    r,
+                    "{names.quote(path)}: file name is too long (cannot be split); not dumped",
+                )
+            },
+            link => {
+                err_line(r, "{names.quote(h.linkname)}: link name is too long; not dumped")
+            },
+            number_range => {
+                err_line(r, "{names.quote(path)}: value out of range; not dumped")
+            },
+            invalid => {
+                err_line(r, "{names.quote(path)}: cannot encode header; not dumped")
+            },
+        }
+        r.failed = true
+        return false
+    }
+    announce(mut r, h, shown)
+    put(mut w, bytes)
+    true
+}
+
+fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
+    (mut r.links_ino).push(info.ino)
+    (mut r.links_dev).push(info.dev)
+    (mut r.links_name).push(copy member)
+    report_prefix(mut r, prefix, true)
+}
+
+fn dump(mut r: Run, mut w: Writer, path: List[byte], member: List[byte], prefix: List[byte]) {
+    let info = fs.lstat(path_text(path)) else |_| {
+        fail(mut r, path, "Cannot stat", os_error())
+        return
+    }
+    if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {
+        err_line(r, "{names.quote(path)}: file is the archive; not dumped")
+        return
+    }
+    if info.kind == 5 {
+        err_line(r, "{names.quote(path)}: socket ignored")
+        return
+    }
+    var h = header.regular(copy member)
+    stamp(mut r, mut h, info)
+    if info.kind == 1 {
+        var dir_name = copy member
+        if dir_name.len == 0 || dir_name[dir_name.len - 1] != 47 as byte {
+            (mut dir_name).push(47 as byte)
+        }
+        h.name = copy dir_name
+        h.kind = 53
+        h.size = 0
+        let entries = fs.entries(path_text(path)) else |_| {
+            let code = os_error()
+            write_header(mut r, mut w, h, dir_name, path_shown(path, true))
+            fail(mut r, path, "Cannot open", code)
+            return
+        }
+        if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
+        for e in entries {
+            if r.fatal { return }
+            dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix)
+        }
+        return
+    }
+    // GNU remembers files that may be reached twice: those with more than
+    // one link, and with two or more operands every file and symlink.
+    let track = info.kind != 1 && (info.nlink > 1 || r.multi && (info.kind == 0 || info.kind == 3))
+    if track {
+        var i = 0
+        while i < r.links_ino.len {
+            if r.links_ino[i] == info.ino && r.links_dev[i] == info.dev {
+                h.kind = 49
+                h.size = 0
+                h.linkname = copy r.links_name[i]
+                write_header(mut r, mut w, h, member, path)
+                return
+            }
+            i += 1
+        }
+    }
+    if info.kind == 3 {
+        h.kind = 50
+        h.size = 0
+        h.linkname = fs.read_link(path_text(path)) else |_| {
+            fail(mut r, path, "Cannot readlink", os_error())
+            return
+        }
+        if write_header(mut r, mut w, h, member, path) && track {
+            remember(mut r, info, member, prefix)
+        }
+        return
+    }
+    if info.kind == 4 || info.kind == 6 || info.kind == 7 {
+        h.kind = if info.kind == 4 then 54 else if info.kind == 6 then 51 else 52
+        h.size = 0
+        if info.kind != 4 {
+            let parts = split_device(info.rdev)
+            h.major = parts.0 as i64
+            h.minor = parts.1 as i64
+        }
+        if write_header(mut r, mut w, h, member, path) && track {
+            remember(mut r, info, member, prefix)
+        }
+        return
+    }
+    if info.kind != 0 {
+        err_line(r, "{names.quote(path)}: Unknown file type; file ignored")
+        r.failed = true
+        return
+    }
+    var src = fs.open(path_text(path)) else |_| {
+        fail(mut r, path, "Cannot open", os_error())
+        return
+    }
+    h.size = info.size as i64
+    if !write_header(mut r, mut w, h, member, path) {
+        fs.close(take src) else |_| {}
+        return
+    }
+    let got = copy_in(mut r, mut w, mut src, info.size)
+    fs.close(take src) else |_| {}
+    if track { remember(mut r, info, member, prefix) }
+    if got < info.size {
+        let short = info.size - got
+        err_line(
+            r,
+            "{names.quote(path)}: File shrank by {fmt.to_str(short)} bytes; padding with zeros",
+        )
+        r.failed = true
+    }
+}
+
+fn path_shown(path: List[byte], dir: bool) -> List[byte] {
+    if !dir { return copy path }
+    var out = copy path
+    if out.len == 0 || out[out.len - 1] != 47 as byte { (mut out).push(47 as byte) }
+    out
+}
+
+fn member_for(mut r: Run, path: List[byte]) -> names.Stripped {
+    if r.o.absolute { return names.Stripped { name: copy path, prefix: [] } }
+    let s = names.strip_unsafe(path)
+    report_prefix(mut r, s.prefix, false)
+    s
+}
+
+fn mtime_note(r: Run) {
+    if r.o.verbose > 0 && r.o.mtime_set {
+        err_line(
+            r,
+            "Option --mtime: Treating date '{r.o.mtime_text}' as {names.date_seconds(r.o.mtime_s, r.o.mtime_ns)}",
+        )
+    }
+}
+
+fn open_output(mut r: Run) -> fs.File ! {failed} {
+    if names.same(r.o.archive, "-".bytes()) {
+        r.names_to_err = true
+        return fs.stdout()
+    }
+    let f = fs.create_with_mode(path_text(r.o.archive), 0o666) else |_| {
+        let name = copy r.o.archive
+        fatal_open(mut r, name, os_error())
+        return failed
+    }
+    var g = f
+    let st = fs.fstat_record(mut g) else |_| { return g }
+    r.archive_dev = st.dev
+    r.archive_ino = st.ino
+    g
+}
+
+/// `-c`: archive every operand in order, honouring `-C` between them.
+pub fn create(mut r: Run) {
+    var count = 0
+    for it in r.o.items { if !it.chdir { count += 1 } }
+    r.multi = count > 1
+    if count == 0 {
+        err_line(r, "Cowardly refusing to create an empty archive")
+        eprint("Try '{r.prog} --help' or '{r.prog} --usage' for more information.")
+        r.fatal = true
+        return
+    }
+    mtime_note(r)
+    let out = open_output(mut r) else |_| { return }
+    var w = writer(out, r.o.blocking * 512)
+    let items = copy r.o.items
+    for it in items {
+        if r.fatal { return }
+        if it.chdir {
+            env.set_cwd(path_text(it.value)) else |_| {
+                fatal_open(mut r, it.value, chdir_code(it.value))
+                return
+            }
+        } else {
+            let member = member_for(mut r, it.value)
+            dump(mut r, mut w, it.value, member.name, member.prefix)
+        }
+    }
+    if r.fatal { return }
+    finish(mut w)
+}
+
+// ------------------------------------------------------------ reader
+
+/// The archive being read, exactly block by block: no read-ahead, so a
+/// member's data can be streamed straight from the descriptor.
+pub struct Reader {
+    file: fs.File,
+    seekable: bool,
+    blocks: int,
+}
+
+fn read_block(mut r: Run, mut rd: Reader) -> int {
+    (mut r.block).reset()
+    while r.block.len < 512 {
+        let n = fs.read_into(mut rd.file, mut r.scratch, 512 - r.block.len) else |_| { 0 }
+        if n == 0 { return r.block.len }
+        for b in r.scratch { (mut r.block).push(b) }
+    }
+    rd.blocks += 1
+    512
+}
+
+fn zero_block(b: List[byte]) -> bool {
+    for v in b { if v != 0 as byte { return false } }
+    true
+}
+
+/// Skip `n` data bytes plus their padding; answers false at a short read.
+fn skip_data(mut r: Run, mut rd: Reader, n: int) -> bool {
+    var left: int = n + (512 - n % 512) % 512
+    rd.blocks += left / 512
+    while left > 0 {
+        var want = left
+        if want > CHUNK { want = CHUNK }
+        let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
+        if got == 0 { return false }
+        left -= got
+    }
+    true
+}
+
+/// Read a bounded extension payload (`L`, `K` or `x`) into a fresh list.
+fn read_payload(mut r: Run, mut rd: Reader, n: int) -> List[byte] ! {eof} {
+    var out: List[byte] = []
+    var left: int = n + (512 - n % 512) % 512
+    rd.blocks += left / 512
+    while left > 0 {
+        var want = left
+        if want > CHUNK { want = CHUNK }
+        let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
+        if got == 0 { return eof }
+        for b in r.scratch {
+            if out.len < n { (mut out).push(b) }
+        }
+        left -= got
+    }
+    out
+}
+
+fn decimal_value(b: List[byte]) -> i64 ! {invalid} {
+    if b.len == 0 { return invalid }
+    var v: i64 = 0
+    var neg = false
+    var i = 0
+    if b[0] == 45 as byte { neg = true; i = 1 }
+    if i == b.len { return invalid }
+    while i < b.len {
+        let d = b[i] as int
+        if d < 48 || d > 57 { return invalid }
+        let limit: i64 = 922337203685477580
+        if v > limit { return invalid }
+        v = v * 10 + (d - 48) as i64
+        i += 1
+    }
+    if neg { return 0 - v }
+    v
+}
+
+fn time_value(b: List[byte]) -> (i64, int) ! {invalid} {
+    var dot = 0 - 1
+    var i = 0
+    while i < b.len {
+        if b[i] == 46 as byte { dot = i }
+        i += 1
+    }
+    if dot < 0 { return (decimal_value(b)?, 0) }
+    let whole = decimal_value(names.part(b, 0, dot))?
+    var frac = names.part(b, dot + 1, b.len)
+    while frac.len < 9 { (mut frac).push(48 as byte) }
+    let ns = decimal_value(names.part(frac, 0, 9))? as int
+    if b.len > 0 && b[0] == 45 as byte && ns > 0 { return (whole - 1, 1000000000 - ns) }
+    (whole, ns)
+}
+
+/// The next member's header with every extension applied, or end.
+pub struct Next {
+    end: bool,
+    h: header.Header,
+}
+
+fn eof_end(h: header.Header) -> Next {
+    Next { end: true, h: copy h }
+}
+
+fn next_member(mut r: Run, mut rd: Reader) -> Next {
+    var long_name: List[byte] = []
+    var long_link: List[byte] = []
+    var pax: List[byte] = []
+    var have_pax = false
+    var skipping = false
+    var first = rd.blocks == 0
+    loop {
+        let got = read_block(mut r, mut rd)
+        if got < 512 {
+            if first && rd.blocks == 0 && got == 0 {
+                err_line(r, "This does not look like a tar archive")
+                r.failed = true
+            }
+            if skipping { r.failed = true }
+            return eof_end(header.regular("?".bytes()))
+        }
+        if zero_block(r.block) {
+            let at = rd.blocks
+            let more = read_block(mut r, mut rd)
+            if more == 512 && !zero_block(r.block) {
+                // A zero block inside the archive ends it all the same.
+                return eof_end(header.regular("?".bytes()))
+            }
+            if more < 512 {
+                err_line(r, "A lone zero block at {fmt.to_str(at)}")
+            }
+            return eof_end(header.regular("?".bytes()))
+        }
+        let block = copy r.block
+        let decoded = header.decode(block) else |_| {
+            if !skipping {
+                if first { err_line(r, "This does not look like a tar archive") }
+                err_line(r, "Skipping to next header")
+                skipping = true
+                r.failed = true
+            }
+            first = false
+            continue
+        }
+        first = false
+        skipping = false
+        var h = decoded
+        if h.kind == 76 || h.kind == 75 {
+            let payload = read_payload(mut r, mut rd, h.size as int) else |_| {
+                return eof_end(h)
+            }
+            var end = 0
+            while end < payload.len && payload[end] != 0 as byte { end += 1 }
+            if h.kind == 76 {
+                long_name = names.part(payload, 0, end)
+            } else {
+                long_link = names.part(payload, 0, end)
+            }
+            continue
+        }
+        if h.kind == 120 || h.kind == 103 {
+            let payload = read_payload(mut r, mut rd, h.size as int) else |_| {
+                return eof_end(h)
+            }
+            if h.kind == 120 {
+                pax = payload
+                have_pax = true
+            }
+            continue
+        }
+        if long_name.len > 0 { h.name = long_name }
+        if long_link.len > 0 { h.linkname = long_link }
+        if have_pax {
+            let path = header.pax_value(pax, "path".bytes())
+            if path.len > 0 { h.name = path }
+            let linkpath = header.pax_value(pax, "linkpath".bytes())
+            if linkpath.len > 0 { h.linkname = linkpath }
+            let size = header.pax_value(pax, "size".bytes())
+            if size.len > 0 { h.size = decimal_value(size) else h.size }
+            let uid = header.pax_value(pax, "uid".bytes())
+            if uid.len > 0 { h.uid = decimal_value(uid) else h.uid }
+            let gid = header.pax_value(pax, "gid".bytes())
+            if gid.len > 0 { h.gid = decimal_value(gid) else h.gid }
+            let uname = header.pax_value(pax, "uname".bytes())
+            if uname.len > 0 { h.uname = uname }
+            let gname = header.pax_value(pax, "gname".bytes())
+            if gname.len > 0 { h.gname = gname }
+            let mtime = header.pax_value(pax, "mtime".bytes())
+            if mtime.len > 0 {
+                let t = time_value(mtime) else (h.mtime, 0)
+                h.mtime = t.0
+                h.mtime_ns = t.1
+            }
+        }
+        return Next { end: false, h: h }
+    }
+}
+
+fn open_input(mut r: Run) -> Reader ! {failed} {
+    if names.same(r.o.archive, "-".bytes()) {
+        return Reader { file: fs.stdin(), seekable: false, blocks: 0 }
+    }
+    let f = fs.open(path_text(r.o.archive)) else |_| {
+        let name = copy r.o.archive
+        fatal_open(mut r, name, os_error())
+        return failed
+    }
+    Reader { file: f, seekable: true, blocks: 0 }
+}
+
+fn trimmed(b: List[byte]) -> List[byte] {
+    var end = b.len
+    while end > 1 && b[end - 1] == 47 as byte { end -= 1 }
+    names.part(b, 0, end)
+}
+
+/// Whether member `name` is selected by the operands, marking the first
+/// operand that selects it.
+fn selected(mut r: Run, name: List[byte]) -> bool {
+    var any = false
+    var i = 0
+    let member = trimmed(name)
+    var k = 0
+    for it in r.o.items {
+        if !it.chdir {
+            any = true
+            let want = trimmed(it.value)
+            var hit = names.same(member, want)
+            if !hit && member.len > want.len && member[want.len] == 47 as byte {
+                hit = names.same(names.part(member, 0, want.len), want)
+            }
+            if hit {
+                if !r.found[k] { r.found[k] = true }
+                return true
+            }
+            k += 1
+        }
+        i += 1
+    }
+    !any
+}
+
+fn report_missing(mut r: Run) {
+    var k = 0
+    for it in r.o.items {
+        if !it.chdir {
+            if !r.found[k] {
+                err_line(r, "{names.quote(it.value)}: Not found in archive")
+                r.failed = true
+            }
+            k += 1
+        }
+    }
+}
+
+fn prepare_operands(mut r: Run) {
+    for it in r.o.items { if !it.chdir { (mut r.found).push(false) } }
+}
+
+fn change_dirs(mut r: Run) -> bool {
+    let items = copy r.o.items
+    for it in items {
+        if it.chdir {
+            env.set_cwd(path_text(it.value)) else |_| {
+                fatal_open(mut r, it.value, chdir_code(it.value))
+                return false
+            }
+        }
+    }
+    true
+}
+
+/// `-t`: list members, skipping their data.
+pub fn list(mut r: Run) {
+    mtime_note(r)
+    var rd = open_input(mut r) else |_| { return }
+    if !change_dirs(mut r) { return }
+    prepare_operands(mut r)
+    loop {
+        let next = next_member(mut r, mut rd)
+        if next.end { break }
+        let h = next.h
+        if selected(mut r, h.name) {
+            if r.o.verbose >= 1 {
+                let line = long_line(mut r, h, h.name)
+                say(mut r, line)
+            } else {
+                var line: List[byte] = []
+                names.quote_into(mut line, h.name)
+                say(mut r, line)
+            }
+        }
+        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+        if data > 0 {
+            if !skip_data(mut r, mut rd, data) {
+                err_line(r, "Unexpected EOF in archive")
+                err_line(r, "Error is not recoverable: exiting now")
+                r.fatal = true
+                return
+            }
+        }
+    }
+    report_missing(mut r)
+}
+
+// ------------------------------------------------------------ extract
+
+fn final_mode(r: Run, mode: int) -> int {
+    let keep = if r.o.same_perms >= 0 then r.o.same_perms == 1 else r.root
+    if keep { return mode & 0o7777 }
+    mode & 0o777 & 0o777 - r.umask
+}
+
+fn owners(mut r: Run, h: header.Header) -> (int, int) {
+    var uid = h.uid as int
+    var gid = h.gid as int
+    if !r.o.numeric {
+        load_ids(mut r)
+        if h.uname.len > 0 {
+            let u = id_of(r.users, h.uname)
+            if u >= 0 { uid = u }
+        }
+        if h.gname.len > 0 {
+            let g = id_of(r.groups, h.gname)
+            if g >= 0 { gid = g }
+        }
+    }
+    (uid, gid)
+}
+
+fn chown_wanted(r: Run) -> bool {
+    if r.o.same_owner >= 0 { return r.o.same_owner == 1 }
+    r.root
+}
+
+fn set_owner(mut r: Run, path: str, name: List[byte], ids: (int, int), link: bool) {
+    if !chown_wanted(r) { return }
+    if link {
+        fs.set_link_owner(path, ids.0, ids.1) else |_| {
+            fail(
+                mut r,
+                name,
+                "Cannot change ownership to uid {fmt.to_str(ids.0)}, gid {fmt.to_str(ids.1)}",
+                os_error(),
+            )
+        }
+    } else {
+        fs.set_owner(path, ids.0, ids.1) else |_| {
+            fail(
+                mut r,
+                name,
+                "Cannot change ownership to uid {fmt.to_str(ids.0)}, gid {fmt.to_str(ids.1)}",
+                os_error(),
+            )
+        }
+    }
+}
+
+fn set_time(mut r: Run, path: str, name: List[byte], h: header.Header, link: bool) {
+    let t = fs.time(h.mtime as int, h.mtime_ns)
+    if link {
+        fs.set_link_times(path, fs.time_now(), t) else |_| {
+            fail(mut r, name, "Cannot utime", os_error())
+        }
+    } else {
+        fs.set_times(path, fs.time_now(), t) else |_| {
+            fail(mut r, name, "Cannot utime", os_error())
+        }
+    }
+}
+
+/// Create the missing directories above `path` (GNU's default mode);
+/// answers false after reporting one that cannot be made.
+fn make_parents(mut r: Run, path: List[byte]) -> bool {
+    var i = 0
+    while i < path.len {
+        if path[i] == 47 as byte && i > 0 {
+            let dir = names.part(path, 0, i)
+            let text = path_text(dir)
+            let info = fs.stat(text) else |_| {
+                fs.create_dir_mode(text, 0o777) else |_| {
+                    let code = os_error()
+                    let again = fs.stat(text) else |_| {
+                        fail(mut r, dir, "Cannot mkdir", code)
+                        return false
+                    }
+                    if again.kind != 1 {
+                        fail(mut r, dir, "Cannot mkdir", code)
+                        return false
+                    }
+                }
+                i += 1
+                continue
+            }
+            if info.kind != 1 {
+                fail(mut r, dir, "Cannot mkdir", 17)
+                return false
+            }
+        }
+        i += 1
+    }
+    true
+}
+
+/// Remove what stands at `path` so a new member can take its place:
+/// anything but a nonempty directory.
+fn clear_place(path: str) -> bool {
+    let info = fs.lstat(path) else |_| { return true }
+    if info.kind == 1 {
+        fs.remove_dir(path) else |_| { return false }
+        return true
+    }
+    fs.remove(path) else |_| { return false }
+    true
+}
+
+fn open_new(mut r: Run, path: str, name: List[byte]) -> fs.File ! {failed} {
+    var tried_parents = false
+    var tried_clear = false
+    loop {
+        let f = fs.create_new_with_mode(path, 0o600) else |e| {
+            let code = os_error()
+            if code == 17 && !tried_clear {
+                tried_clear = true
+                if clear_place(path) { continue }
+                fail(mut r, name, "Cannot open", code)
+                return failed
+            }
+            if code == 2 && !tried_parents {
+                tried_parents = true
+                if make_parents(mut r, name) { continue }
+                fail(mut r, name, "Cannot open", code)
+                return failed
+            }
+            fail(mut r, name, "Cannot open", code)
+            return failed
+        }
+        return f
+    }
+}
+
+fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
+    var left: int = size
+    while left > 0 {
+        var want = left
+        if want > CHUNK { want = CHUNK }
+        let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
+        if got == 0 { return false }
+        fs.write_chunk(mut out, r.scratch) else |_| {}
+        left -= got
+    }
+    let pad = (512 - size % 512) % 512
+    rd.blocks += (size + pad) / 512
+    var p = pad
+    while p > 0 {
+        let got = fs.read_into(mut rd.file, mut r.scratch, p) else |_| { 0 }
+        if got == 0 { return false }
+        p -= got
+    }
+    true
+}
+
+fn unsafe_target(target: List[byte]) -> bool {
+    target.len > 0 && target[0] == 47 as byte || names.has_dotdot(target)
+}
+
+fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -> bool {
+    let path = path_text(name)
+    let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+    let ids = owners(mut r, h)
+    if h.kind == 53 {
+        var made = false
+        fs.create_dir_mode(path, 0o700) else |_| {
+            let code = os_error()
+            if code == 2 && make_parents(mut r, name) {
+                fs.create_dir_mode(path, 0o700) else |_| {
+                    fail(mut r, name, "Cannot mkdir", os_error())
+                    return true
+                }
+                made = true
+            }
+            if !made {
+                let info = fs.lstat(path) else |_| {
+                    fail(mut r, name, "Cannot mkdir", code)
+                    return true
+                }
+                if info.kind != 1 {
+                    if !clear_place(path) {
+                        fail(mut r, name, "Cannot mkdir", code)
+                        return true
+                    }
+                    fs.create_dir_mode(path, 0o700) else |_| {
+                        fail(mut r, name, "Cannot mkdir", os_error())
+                        return true
+                    }
+                }
+            }
+        }
+        let info = fs.lstat(path) else |_| { return true }
+        (mut r.dirs).push(Pending {
+            path: path,
+            target: [],
+            mode: final_mode(r, h.mode),
+            uid: ids.0,
+            gid: ids.1,
+            mtime: h.mtime as int,
+            mtime_ns: h.mtime_ns,
+            ino: info.ino,
+            dev: info.dev,
+        })
+        return true
+    }
+    if h.kind == 50 {
+        if !r.o.absolute && unsafe_target(h.linkname) {
+            var f = open_new(mut r, path, name) else |_| { return true }
+            fs.close(take f) else |_| {}
+            let info = fs.lstat(path) else |_| { return true }
+            (mut r.symlinks).push(Pending {
+                path: path,
+                target: copy h.linkname,
+                mode: 0,
+                uid: ids.0,
+                gid: ids.1,
+                mtime: h.mtime as int,
+                mtime_ns: h.mtime_ns,
+                ino: info.ino,
+                dev: info.dev,
+            })
+            return true
+        }
+        make_symlink(mut r, path, name, h.linkname, ids, h.mtime as int, h.mtime_ns)
+        return true
+    }
+    if h.kind == 49 {
+        var target = copy h.linkname
+        if !r.o.absolute {
+            let s = names.strip_unsafe(target)
+            report_prefix(mut r, s.prefix, true)
+            target = s.name
+        }
+        var tried = false
+        loop {
+            fs.link(path_text(target), path) else |_| {
+                let code = os_error()
+                if code == 17 && !tried {
+                    tried = true
+                    if clear_place(path) { continue }
+                }
+                if code == 2 && !tried {
+                    tried = true
+                    if make_parents(mut r, name) { continue }
+                }
+                fail(mut r, name, "Cannot hard link to '{names.quote(target)}'", code)
+                return true
+            }
+            return true
+        }
+    }
+    if h.kind == 54 {
+        var tried = false
+        loop {
+            fs.mkfifo(path, 0o600) else |_| {
+                let code = os_error()
+                if code == 17 && !tried {
+                    tried = true
+                    if clear_place(path) { continue }
+                }
+                if code == 2 && !tried {
+                    tried = true
+                    if make_parents(mut r, name) { continue }
+                }
+                fail(mut r, name, "Cannot mkfifo", code)
+                return true
+            }
+            break
+        }
+        set_owner(mut r, path, name, ids, false)
+        fs.set_mode(path, final_mode(r, h.mode)) else |_| {}
+        set_time(mut r, path, name, h, false)
+        return true
+    }
+    if h.kind == 51 || h.kind == 52 {
+        err_line(r, "{names.quote(name)}: Cannot mknod: Operation not supported")
+        r.failed = true
+        return true
+    }
+    var out = open_new(mut r, path, name) else |_| {
+        return skip_data(mut r, mut rd, data)
+    }
+    let ok = write_data(mut r, mut rd, mut out, data)
+    fs.close(take out) else |_| {}
+    if !ok { return false }
+    set_owner(mut r, path, name, ids, false)
+    fs.set_mode(path, final_mode(r, h.mode)) else |_| {
+        fail(mut r, name, "Cannot change mode", os_error())
+    }
+    set_time(mut r, path, name, h, false)
+    true
+}
+
+fn make_symlink(
+    mut r: Run,
+    path: str,
+    name: List[byte],
+    target: List[byte],
+    ids: (int, int),
+    mtime: int,
+    ns: int,
+) {
+    var tried = false
+    var tried_parents = false
+    loop {
+        fs.symlink(path_text(target), path) else |_| {
+            let code = os_error()
+            if code == 17 && !tried {
+                tried = true
+                if clear_place(path) { continue }
+            }
+            if code == 2 && !tried_parents {
+                tried_parents = true
+                if make_parents(mut r, name) { continue }
+            }
+            fail(mut r, name, "Cannot create symlink to '{names.quote(target)}'", code)
+            return
+        }
+        break
+    }
+    set_owner(mut r, path, name, ids, true)
+    let t = fs.time(mtime, ns)
+    fs.set_link_times(path, fs.time_now(), t) else |_| {
+        fail(mut r, name, "Cannot utime", os_error())
+    }
+}
+
+fn is_ancestor(dir: List[byte], name: List[byte]) -> bool {
+    if dir.len >= name.len { return false }
+    if name[dir.len] != 47 as byte { return false }
+    names.same(names.part(name, 0, dir.len), dir)
+}
+
+fn apply_dir(mut r: Run, p: Pending) {
+    let info = fs.lstat(p.path) else |_| { return }
+    if info.kind != 1 { return }
+    if chown_wanted(r) {
+        fs.set_owner(p.path, p.uid, p.gid) else |_| {
+            fail(
+                mut r,
+                p.path.bytes(),
+                "Cannot change ownership to uid {fmt.to_str(p.uid)}, gid {fmt.to_str(p.gid)}",
+                os_error(),
+            )
+        }
+    }
+    fs.set_mode(p.path, p.mode) else |_| {}
+    fs.set_times(p.path, fs.time_now(), fs.time(p.mtime, p.mtime_ns)) else |_| {}
+}
+
+/// GNU settles a directory's metadata as soon as a member outside it
+/// arrives, newest first; the rest wait for the end.
+fn apply_nonancestors(mut r: Run, name: List[byte]) {
+    while r.dirs.len > 0 {
+        if is_ancestor(r.dirs[r.dirs.len - 1].path.bytes(), name) { return }
+        let top = (mut r.dirs).pop() else |_| { return }
+        apply_dir(mut r, top)
+    }
+}
+
+fn finish_extract(mut r: Run) {
+    let links = copy r.symlinks
+    for p in links {
+        let info = fs.lstat(p.path) else |_| { continue }
+        if info.ino != p.ino || info.dev != p.dev || info.kind != 0 { continue }
+        fs.remove(p.path) else |_| { continue }
+        make_symlink(mut r, p.path, p.path.bytes(), p.target, (p.uid, p.gid), p.mtime, p.mtime_ns)
+    }
+    while r.dirs.len > 0 {
+        let top = (mut r.dirs).pop() else |_| { return }
+        apply_dir(mut r, top)
+    }
+}
+
+/// `-x`: extract selected members under the current directory.
+pub fn extract(mut r: Run) {
+    mtime_note(r)
+    var rd = open_input(mut r) else |_| { return }
+    if !change_dirs(mut r) { return }
+    prepare_operands(mut r)
+    loop {
+        let next = next_member(mut r, mut rd)
+        if next.end { break }
+        let h = next.h
+        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+        if !selected(mut r, h.name) {
+            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            continue
+        }
+        var name = copy h.name
+        var refused = false
+        if !r.o.absolute {
+            let s = names.strip_unsafe(h.name)
+            report_prefix(mut r, s.prefix, false)
+            if names.has_dotdot(h.name) {
+                err_line(r, "{names.quote(h.name)}: Member name contains '..'")
+                r.failed = true
+                refused = true
+            }
+            name = s.name
+        }
+        if refused {
+            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            continue
+        }
+        announce(mut r, h, h.name)
+        name = trimmed(name)
+        apply_nonancestors(mut r, name)
+        if name.len == 0 {
+            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            continue
+        }
+        if !extract_one(mut r, mut rd, h, name) {
+            err_line(r, "Unexpected EOF in archive")
+            err_line(r, "Error is not recoverable: exiting now")
+            r.fatal = true
+            return
+        }
+    }
+    finish_extract(mut r)
+    report_missing(mut r)
+}
