@@ -1337,7 +1337,10 @@ pub fn extract(mut r: Run) {
         let h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
         if !selected(mut r, h.name) {
-            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                break
+            }
             continue
         }
         var name = copy h.name
@@ -1353,23 +1356,29 @@ pub fn extract(mut r: Run) {
             name = s.name
         }
         if refused {
-            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                break
+            }
             continue
         }
         announce(mut r, h, h.name)
         name = trimmed(name)
         apply_nonancestors(mut r, name)
         if name.len == 0 {
-            if data > 0 && !skip_data(mut r, mut rd, data) { break }
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                break
+            }
             continue
         }
         if !extract_one(mut r, mut rd, h, name) {
-            err_line(r, "Unexpected EOF in archive")
-            err_line(r, "Error is not recoverable: exiting now")
-            r.fatal = true
-            return
+            cut_short(mut r)
+            break
         }
     }
+    // Directories and deferred links are settled even after a cut.
     finish_extract(mut r)
+    if r.fatal { return }
     report_missing(mut r)
 }
