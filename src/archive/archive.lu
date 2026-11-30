@@ -38,6 +38,8 @@ pub struct Run {
     block: List[byte],
     /// The names members are selected by, `-K`'s first.
     wanted: List[Wanted],
+    /// `-s`: the name the members are being matched against.
+    head: int,
     /// `-K`: the starting member has been reached.
     begun: bool,
     /// An empty name came first: every member is selected.
@@ -116,6 +118,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         scratch: [],
         block: [],
         wanted: [],
+        head: 0,
         begun: true,
         match_all: false,
         exact_dirs: [],
@@ -1102,6 +1105,13 @@ fn under(m: List[byte], w: List[byte]) -> int {
     0
 }
 
+// The names whose state decides an early end: all of them, or under -s
+// the ones reached so far.
+fn reached(r: Run) -> int {
+    if r.o.same_order { return r.head + 1 }
+    r.wanted.len
+}
+
 /// Whether member `name` (a directory when `dir`) is selected, keeping
 /// each name's count. Sets `done` when `--occurrence` has every name it
 /// needs and the archive is read no further: before an unselected member,
@@ -1118,14 +1128,26 @@ fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
     let n = r.o.occurrence
     var at = 0 - 1
     var how = 0
-    var k = 0
-    while k < r.wanted.len && at < 0 {
-        let w = under(member, r.wanted[k].name)
-        if w != 0 && (w != 3 || k == 0) {
-            at = k
-            how = w
+    if r.o.same_order {
+        how = under(member, r.wanted[r.head].name)
+        if how != 0 {
+            at = r.head
+        } else if r.wanted[r.head].count > 0 && r.head + 1 < r.wanted.len {
+            // The current name is done with: the next one takes over.
+            r.head += 1
+            how = under(member, r.wanted[r.head].name)
+            if how != 0 { at = r.head }
         }
-        k += 1
+    } else {
+        var k = 0
+        while k < r.wanted.len && at < 0 {
+            let w = under(member, r.wanted[k].name)
+            if w != 0 && (w != 3 || k == 0) {
+                at = k
+                how = w
+            }
+            k += 1
+        }
     }
     var sel = false
     if how == 3 {
@@ -1164,11 +1186,11 @@ fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
     sel
 }
 
-// --occurrence: every name has its occurrence, and none has a
+// --occurrence: every name reached has its occurrence, and none has a
 // directory inside it selected.
 fn satisfied(r: Run) -> bool {
     var k = 0
-    while k < r.wanted.len {
+    while k < reached(r) {
         if r.wanted[k].count < r.o.occurrence || r.wanted[k].open { return false }
         k += 1
     }
@@ -1183,14 +1205,19 @@ fn inside_exact_dir(r: Run, member: List[byte]) -> bool {
 }
 
 fn report_missing(mut r: Run) {
+    var k = 0
     for w in r.wanted {
-        if w.count == 0 {
-            name_err(r, w.shown, "Not found in archive")
-            r.failed = true
-        } else if w.count < r.o.occurrence {
-            name_err(r, w.shown, "Required occurrence not found in archive")
-            r.failed = true
+        // Under -s, a name passed by is never reported.
+        if !r.o.same_order || k >= r.head {
+            if w.count == 0 {
+                name_err(r, w.shown, "Not found in archive")
+                r.failed = true
+            } else if w.count < r.o.occurrence {
+                name_err(r, w.shown, "Required occurrence not found in archive")
+                r.failed = true
+            }
         }
+        k += 1
     }
 }
 
@@ -1201,13 +1228,13 @@ fn wanted_name(name: List[byte], shown: List[byte]) -> Wanted {
 fn prepare_operands(mut r: Run) {
     var operands = 0
     for it in r.o.items { if !it.chdir { operands += 1 } }
-    // -K's member comes first.
-    let use_k = r.o.starting_set
+    // -K's member comes first; under -s with names it is not used at all.
+    let use_k = r.o.starting_set && !(r.o.same_order && operands > 0)
     if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting)) }
     for it in r.o.items {
         if !it.chdir {
-            // An empty name after the first one takes nothing.
-            if it.value.len > 0 || r.wanted.len == 0 {
+            // An empty name after the first one takes nothing but under -s.
+            if it.value.len > 0 || r.o.same_order || r.wanted.len == 0 {
                 (mut r.wanted).push(wanted_name(trimmed(it.value), it.value))
             }
         }

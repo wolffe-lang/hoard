@@ -102,6 +102,8 @@ pub struct Options {
     force_local: bool,
     /// `--occurrence`: which occurrence of each name to act on; 0 for every one.
     occurrence: int,
+    /// `-s`, `--same-order`, `--preserve-order`: the names follow the archive.
+    same_order: bool,
     /// `-K`, `--starting-file`: the member to start at.
     starting: List[byte],
     starting_set: bool,
@@ -196,6 +198,7 @@ fn defaults(prog: str) -> Options {
         ignore_zeros: false,
         force_local: false,
         occurrence: 0,
+        same_order: false,
         starting: [],
         starting_set: false,
     }
@@ -769,6 +772,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         // restricted mode change nothing hoard's own reader does.
         return
     }
+    if name == "same-order" || name == "preserve-order" { o.same_order = true; return }
     if name == "starting-file" {
         o.starting = value.bytes()
         o.starting_set = true
@@ -1158,6 +1162,7 @@ pub fn parse(prog: str, args: List[str]) -> Options {
         // The read controls conflict with -c, and with no operation at all
         // (which the pinned build names 'unknown?'), in this order.
         var what = ""
+        if o.same_order { what = "--same-order" }
         if o.starting_set { what = "--starting-file" }
         if o.occurrence > 0 { what = "--occurrence" }
         if what.len > 0 {
