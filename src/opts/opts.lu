@@ -123,6 +123,8 @@ pub struct Options {
     hard_dereference: bool,
     /// `-l`, `--check-links`: report files whose links were not all archived.
     check_links: bool,
+    /// `--sort`: directory entries as read (0), by name (1) or by inode (2).
+    sort: int,
 }
 
 /// `--warning` keywords in the pinned build's order; bit `i` is keyword
@@ -223,6 +225,7 @@ fn defaults(prog: str) -> Options {
         dereference: false,
         hard_dereference: false,
         check_links: false,
+        sort: 0,
     }
 }
 
@@ -336,6 +339,30 @@ fn fatal(mut o: Options, text: str) {
 
 // argmatch's report for a bad `--warning` keyword: the problem and every
 // keyword it would take.
+// argmatch: `word` exactly, or a prefix of one word only; answers its
+// index, or -1 after the pinned build's report of an invalid or ambiguous
+// argument and every word it takes (status 2).
+fn argmatch(mut o: Options, option: str, words: List[str], word: str) -> int {
+    var hit = 0 - 1
+    var count = 0
+    var i = 0
+    while i < words.len {
+        if words[i] == word { return i }
+        if words[i].starts_with(word) {
+            hit = i
+            count += 1
+        }
+        i += 1
+    }
+    if count == 1 { return hit }
+    let what = if count == 0 then "invalid" else "ambiguous"
+    eprint("{o.name}: {what} argument '{word}' for '{option}'")
+    eprint("Valid arguments are:")
+    for w in words { eprint("  - '{w}'") }
+    o.status = 2
+    0 - 1
+}
+
 fn bad_keyword(mut o: Options, what: str, word: str) {
     eprint("{o.name}: {what} argument '{word}' for '--warning'")
     eprint("Valid arguments are:")
@@ -808,6 +835,11 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "dereference" { o.dereference = true; return }
     if name == "hard-dereference" { o.hard_dereference = true; return }
     if name == "check-links" { o.check_links = true; return }
+    if name == "sort" {
+        let k = argmatch(mut o, "--sort", "none,name,inode".split(","), value)
+        if k >= 0 { o.sort = k }
+        return
+    }
     if name == "ignore-zeros" { o.ignore_zeros = true; return }
     if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
         // Reading whole records, seeking past member data and the

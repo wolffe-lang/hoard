@@ -640,12 +640,13 @@ fn dump(
         h.name = copy dir_name
         h.kind = 53
         h.size = 0
-        let entries = fs.entries(path_text(path)) else |_| {
+        let listed = fs.entries(path_text(path)) else |_| {
             let code = os_error()
             write_header(mut r, mut w, h, dir_name, path_shown(path, true))
             fail(mut r, path, "Cannot open", code)
             return
         }
+        let entries = sorted_entries(r, path, listed)
         if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
         // Under --no-recursion the directory is still read, as the pinned
         // build reads it, but nothing in it is archived.
@@ -723,6 +724,56 @@ fn dump(
         name_err(r, path, "File shrank by {fmt.to_str(short)} bytes; padding with zeros")
         r.failed = true
     }
+}
+
+// Whether byte string `a` sorts before `b`, byte by byte.
+fn before(a: List[byte], b: List[byte]) -> bool {
+    var i = 0
+    while i < a.len && i < b.len {
+        if a[i] != b[i] { return a[i] < b[i] }
+        i += 1
+    }
+    a.len < b.len
+}
+
+// --sort: a directory's entries as read, by name, or by inode number.
+fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[fs.Entry] {
+    if r.o.sort == 0 { return copy entries }
+    var keys: List[int] = []
+    for e in entries {
+        var k = 0
+        if r.o.sort == 2 {
+            let info = fs.lstat(path_text(join(dir, e.name))) else |_| {
+                (mut keys).push(0)
+                continue
+            }
+            k = info.ino
+        }
+        (mut keys).push(k)
+    }
+    var out = copy entries
+    var i = 1
+    while i < out.len {
+        var j = i
+        while j > 0 &&
+            (
+                if r.o.sort == 2 {
+                    keys[j] < keys[j - 1]
+                } else {
+                    before(out[j].name, out[j - 1].name)
+                }
+            ) {
+            let t = copy out[j]
+            out[j] = copy out[j - 1]
+            out[j - 1] = t
+            let kt = keys[j]
+            keys[j] = keys[j - 1]
+            keys[j - 1] = kt
+            j -= 1
+        }
+        i += 1
+    }
+    out
 }
 
 fn path_shown(path: List[byte], dir: bool) -> List[byte] {
