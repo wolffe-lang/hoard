@@ -9,6 +9,7 @@
 use std.fs
 use std.env
 use std.fmt
+use std.time
 use header
 use names
 use opts
@@ -44,6 +45,12 @@ pub struct Run {
     multi: bool,
     dirs: List[Pending],
     symlinks: List[Pending],
+    /// `--index-file`: verbose lines go here instead.
+    index: fs.File,
+    index_open: bool,
+    itext: List[byte],
+    /// The wall clock at the start, in milliseconds, for `--totals`.
+    started: int,
 }
 
 /// Metadata applied after the members: a directory's mode, owner and
@@ -91,6 +98,10 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         multi: false,
         dirs: [],
         symlinks: [],
+        index: fs.stdout(),
+        index_open: false,
+        itext: [],
+        started: time.unix_ms(),
     }
 }
 
@@ -144,6 +155,12 @@ fn fatal_open(mut r: Run, name: List[byte], code: int) {
 /// Append a line to standard output (or standard error when the archive
 /// itself is standard output), flushing past one chunk.
 fn say(mut r: Run, line: List[byte]) {
+    if r.index_open {
+        names.add_bytes(mut r.itext, line)
+        (mut r.itext).push(10 as byte)
+        if r.itext.len >= CHUNK { flush_text(mut r) }
+        return
+    }
     if r.names_to_err {
         var b = copy line
         (mut b).push(10 as byte)
@@ -158,10 +175,64 @@ fn say(mut r: Run, line: List[byte]) {
 
 /// Write buffered standard output.
 pub fn flush_text(mut r: Run) {
+    if r.itext.len > 0 {
+        fs.write_chunk(mut r.index, r.itext) else |_| {}
+        r.itext = []
+    }
     if r.text.len == 0 { return }
     var o = fs.stdout()
     fs.write_chunk(mut o, r.text) else |_| {}
     r.text = []
+}
+
+/// `--index-file`: open it before anything is read or written, as the
+/// pinned build does while it reads its options.
+fn open_index(mut r: Run) -> bool {
+    if !r.o.indexed { return true }
+    let path = copy r.o.index_file
+    r.index = fs.create_with_mode(path_text(path), 0o666) else |_| {
+        fatal_open(mut r, path, os_error())
+        return false
+    }
+    r.index_open = true
+    true
+}
+
+/// A byte count as `--totals` prints it: binary units, rounded up, one
+/// decimal below ten.
+fn human(n: int) -> str {
+    if n < 1024 { return "{fmt.to_str(n)}B" }
+    let units = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+    var k = 0
+    var scale: int = 1024
+    while k + 1 < units.len && n / 1024 >= scale {
+        scale = scale * 1024
+        k += 1
+    }
+    let tenths = (n * 10 + scale - 1) / scale
+    if tenths < 100 { return "{fmt.to_str(tenths / 10)}.{fmt.to_str(tenths % 10)}{units[k]}" }
+    let whole = (n + scale - 1) / scale
+    if whole >= 1024 && k + 1 < units.len {
+        let up = (n * 10 + scale * 1024 - 1) / (scale * 1024)
+        return "{fmt.to_str(up / 10)}.{fmt.to_str(up % 10)}{units[k + 1]}"
+    }
+    "{fmt.to_str(whole)}{units[k]}"
+}
+
+/// `--totals`: the bytes moved, and the rate since the start (`?` when no
+/// time passed).
+fn totals(r: Run, what: str, n: int) {
+    if !r.o.totals { return }
+    let elapsed = time.unix_ms() - r.started
+    let rate = if elapsed <= 0 then "?" else human(n * 1000 / elapsed)
+    eprint("Total bytes {what}: {fmt.to_str(n)} ({human(n)}, {rate}/s)")
+}
+
+/// The bytes the archive was read in: whole records, as the pinned build
+/// reads them.
+fn read_bytes(r: Run, rd: Reader) -> int {
+    let record = r.o.blocking * 512
+    (rd.blocks * 512 + record - 1) / record * record
 }
 
 fn report_prefix(mut r: Run, prefix: List[byte], links: bool) {
@@ -627,6 +698,7 @@ pub fn create(mut r: Run) {
         r.fatal = true
         return
     }
+    if !open_index(mut r) { return }
     mtime_note(r)
     let out = open_output(mut r) else |_| { return }
     var w = writer(out, r.o.blocking * 512)
@@ -645,6 +717,7 @@ pub fn create(mut r: Run) {
     }
     if r.fatal { return }
     finish(mut w)
+    totals(r, "written", w.total)
 }
 
 // ------------------------------------------------------------ reader
@@ -949,6 +1022,7 @@ fn change_dirs(mut r: Run) -> bool {
 
 /// `-t`: list members, skipping their data.
 pub fn list(mut r: Run) {
+    if !open_index(mut r) { return }
     mtime_note(r)
     var rd = open_input(mut r) else |_| { return }
     if !change_dirs(mut r) { return }
@@ -975,6 +1049,7 @@ pub fn list(mut r: Run) {
     }
     if r.fatal { return }
     report_missing(mut r)
+    totals(r, "read", read_bytes(r, rd))
 }
 
 // ------------------------------------------------------------ extract
@@ -1376,6 +1451,7 @@ fn finish_extract(mut r: Run) {
 
 /// `-x`: extract selected members under the current directory.
 pub fn extract(mut r: Run) {
+    if !open_index(mut r) { return }
     mtime_note(r)
     var rd = open_input(mut r) else |_| { return }
     if !change_dirs(mut r) { return }
