@@ -10,7 +10,9 @@
   read first, with its quoting, C escapes and error lines; `TAPE` names the
   default archive; a second `-f` is refused; `-b` takes leading blanks and
   `+` and goes up to 2147483647. argp's hidden `--program-name` and
-  `--HANG` are built. The corpus grows to 963 cases.
+  `--HANG` are built. The corpus grows to 963 cases. A quote inside a
+  `TAR_OPTIONS` word, which makes GNU tar abort, joins the parts of the word
+  as a shell does (`docs/DIVERGENCES.md`, entry 4).
 - Report an archive that ends inside a member's data, a header or a GNU
   long-name record with `Unexpected EOF in archive` and status 2, in every
   form; the oracle's own texts for these cuts, and its silent success when a
