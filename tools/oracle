@@ -560,9 +560,12 @@ def grammar_cases():
     escapes = ['a', 'b', 'f', 'n', 'r', 't', 'v', '\\\\', '"', "'", '?', '0', '1', '12', '123', '1234', '400', '8', 'x41',
                'x4', 'x414', 'xg', 'X41', 'q', 'e', 'E', 'u0041', ' ', '$', '`', '#', 'x', '9', '07', '0x']
     for i, e in enumerate(escapes):
-        to.append(('escape-%02d' % i, '--owner=p\\%sq:7' % e, ['-cvvf', '-', 'one']))
+        # An escape that makes a NUL ends the word there: it goes after the
+        # id, so the owner stays a name with an id.
+        form = '--owner=pq:7\\%s9' if e in ('0', '400', '0x') else '--owner=p\\%sq:7'
+        to.append(('escape-%02d' % i, form % e, ['-cvvf', '-', 'one']))
         if i % 4 == 0:
-            to.append(('escape-dq-%02d' % i, '"--owner=p\\%sq:7"' % e, ['-cvvf', '-', 'one']))
+            to.append(('escape-dq-%02d' % i, '"%s"' % (form % e), ['-cvvf', '-', 'one']))
         if i % 7 == 0 and e != "'":
             to.append(('escape-sq-%02d' % i, "'--owner=p\\%sq:7'" % e, ['-cvvf', '-', 'one']))
     for name, value, argv in to:
