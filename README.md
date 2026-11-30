@@ -21,24 +21,31 @@ styles, local time with `--utc` and `--full-time`, `-R`, `--totals`,
 `--index-file`, `--show-omitted-dirs`, `--show-stored-names` and `--warning`,
 and the read controls: `-i`, `--record-size`, `--occurrence`, `-K`, `-s`,
 `--force-local`, and `-B`, `-n`, `--seek`, `--no-seek` and `--restrict`,
-which change nothing hoard prints. A remote archive name (`HOST:FILE`) is
-refused as GNU tar refuses a host that does not resolve. Character and block
-devices are archived; creating device nodes on extraction is not yet
-supported. Other options are refused by name.
+which change nothing hoard prints, and the create controls: `-h`,
+`--hard-dereference`, `-l`, `--recursion`/`--no-recursion`, `--sort`,
+`--ignore-failed-read`, `--atime-preserve`, `--add-file`, `--mode`,
+`--one-file-system` and `--unquote`/`--no-unquote`, with operands unquoted as
+GNU tar unquotes them. A remote archive name (`HOST:FILE`) is refused as GNU
+tar refuses a host that does not resolve. Character and block devices are
+archived; creating device nodes on extraction is not yet supported. Other
+options, and `--atime-preserve=system`, are refused by name.
 
-The command corpus (`tools/oracle`) runs **1766 cases** against the pinned
+The command corpus (`tools/oracle`) runs **2114 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
 argp's hidden options), the listing controls (quoting styles, time zones,
 block numbers, totals, warnings), the read controls (zero blocks, record
 sizes, occurrences, starting members, names in archive order, remote names),
-statuses, malformed archives, extraction
+the create controls (links, recursion, sorting, unreadable files, modes,
+file systems, unquoting), statuses, malformed archives, extraction
 safety (`..`, absolute names, symbolic-link traversal, hard links, `-P`) and
 permissions as root and as an ordinary user. Each case compares the exit
 status, standard output, standard error, every archive written and the
 extracted tree. Rows that read the wall clock run on a frozen clock and are
-reported as not measured on the static binary. The families not yet covered
+reported as not measured on the static binary; the `--one-file-system` rows
+need two tmpfs mounts the gate's container is given. `tests/atime_preserve.py`
+compares the access and change times each program leaves. The families not yet covered
 are printed at the end of every run.
 
 hoard does the correct thing where GNU tar contradicts POSIX or its own
