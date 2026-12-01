@@ -164,14 +164,15 @@ def cuts(src):
     out += [('glob', 'g-data-5', 'match', a[:gh + 517], FORMS + NAMED[2:4]),
             ('glob', 'g-header-100', 'match', a[:gh + 100], FORMS + NAMED[2:4]),
             ('glob', 'after-g', 'match', a[:gh + 1024], FORMS + NAMED[2:4])]
-    # Other endings right after an extension record: still the oracle's.
+    # The end marker right after an extension record: the member it
+    # describes is still lost.
     for fmt, kind in (('paxx', b'x'), ('gnulong', b'L'), ('paxlong', b'x')):
         a = src[fmt]
         at = [m[0] for m in members(a) if m[1] == kind][-1] + 1024
-        out += [(fmt, 'ext-two-zero', 'match', a[:at] + bytes(1024), FORMS),
-                (fmt, 'ext-one-zero', 'match', a[:at] + bytes(512), FORMS),
-                (fmt, 'ext-partial-zero', 'match', a[:at] + bytes(100), FORMS),
-                (fmt, 'ext-zero-to-record', 'match', a[:at] + bytes(10240 - at % 10240), FORMS)]
+        out += [(fmt, 'ext-two-zero', 'report', a[:at] + bytes(1024), FORMS),
+                (fmt, 'ext-one-zero', 'report', a[:at] + bytes(512), FORMS),
+                (fmt, 'ext-partial-zero', 'report', a[:at] + bytes(100), FORMS),
+                (fmt, 'ext-zero-to-record', 'report', a[:at] + bytes(10240 - at % 10240), FORMS)]
     cases = []
     for fmt, name, cls, data, forms in out:
         for how, argv in forms:
