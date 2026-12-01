@@ -2,6 +2,12 @@
 
 ## Unreleased — 0.1.0
 
+- Report a member lost after a GNU long-name record or pax extended header
+  also when the archive ends there with zero blocks, a lone zero block,
+  fewer than 512 zero bytes or zero padding to the record, read past under
+  `-i` or not: `Unexpected EOF in archive` and status 2, where GNU tar
+  succeeds silently (`docs/DIVERGENCES.md`, entry 3).
+
 - Build `--pax-option` as GNU tar 1.35 behaves. `exthdr.name` templates
   (`%d`, `%f`, `%n`, `%p`, `%%`) and `exthdr.mtime` set the extended
   headers' names and times; `delete=` takes shell patterns over the records
