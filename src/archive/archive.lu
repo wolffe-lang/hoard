@@ -1127,6 +1127,11 @@ pub fn create(mut r: Run) {
             }
         } else if it.note.len > 0 {
             err_line(r, it.note)
+            if it.stop {
+                err_line(r, "Error is not recoverable: exiting now")
+                r.fatal = true
+                return
+            }
         } else {
             let member = member_for(mut r, it.value)
             r.walk_recurse = it.recurse
@@ -1656,7 +1661,14 @@ fn prepare_operands(mut r: Run) {
     let use_k = r.o.starting_set && !(r.o.same_order && operands > 0)
     if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting, false)) }
     for it in r.o.items {
-        if it.note.len > 0 { err_line(r, it.note) }
+        if it.note.len > 0 {
+            err_line(r, it.note)
+            if it.stop {
+                err_line(r, "Error is not recoverable: exiting now")
+                r.fatal = true
+                return
+            }
+        }
         if opts.is_name(it) {
             // An empty name after the first one takes nothing but under -s.
             if it.value.len > 0 || r.o.same_order || r.wanted.len == 0 {
@@ -1687,6 +1699,7 @@ pub fn list(mut r: Run) {
     var rd = open_input(mut r) else |_| { return }
     if !change_dirs(mut r) { return }
     prepare_operands(mut r)
+    if r.fatal { return }
     loop {
         if r.done { break }
         let next = next_member(mut r, mut rd)
@@ -2128,6 +2141,7 @@ pub fn extract(mut r: Run) {
     var rd = open_input(mut r) else |_| { return }
     if !change_dirs(mut r) { return }
     prepare_operands(mut r)
+    if r.fatal { return }
     loop {
         if r.done { break }
         let next = next_member(mut r, mut rd)

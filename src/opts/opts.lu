@@ -67,6 +67,8 @@ pub struct Item {
     /// Not a name but a message about a -T list, printed when the names
     /// before it have been archived.
     note: str,
+    /// The note is a list that cannot be read: the run stops there.
+    stop: bool,
 }
 
 /// An item that names a file or member: not a directory change, not a note.
@@ -931,6 +933,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
             tags: o.tag_names.len,
             listed: false,
             note: "",
+            stop: false,
         })
         return
     }
@@ -1487,8 +1490,11 @@ fn read_list(mut o: Options, value: str) {
         }
     } else {
         body = fs.read_bytes(value) else |_| {
+            // Read after the options are checked, as the pinned build reads
+            // its lists: the run stops where the list's names would be.
             let code = os_error()
-            fatal(mut o, "{value}: Cannot stat: {os_error_text(code)}")
+            list_note(mut o, "{value}: Cannot stat: {os_error_text(code)}", true)
+            o.items[o.items.len - 1].stop = true
             return
         }
     }
@@ -1597,6 +1603,7 @@ fn push_operand(mut o: Options, arg: str) {
         tags: o.tag_names.len,
         listed: o.in_list,
         note: "",
+        stop: false,
     })
     o.trailing = []
 }
@@ -1616,6 +1623,7 @@ fn list_note(mut o: Options, text: str, fails: bool) {
         tags: o.tag_names.len,
         listed: false,
         note: text,
+        stop: false,
     })
     if fails { o.soft_fail = true }
 }
