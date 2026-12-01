@@ -37,7 +37,6 @@ NOT_YET = [
     ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
     ('totals-signal', '--totals=SIGNAL: totals printed on a signal need a handler while the archive is read or written'),
     ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
-    ('patterns', '-X/--exclude and its families, wildcards and anchoring'),
     ('name-lists', '-T, --null and --verbatim-files-from'),
     ('pax-option', '--pax-option keywords beyond the time recipe'),
     ('atime-system', '--atime-preserve=system: reading a file without moving its access time needs an open flag the standard library does not take'),
