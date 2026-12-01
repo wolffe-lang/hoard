@@ -1529,7 +1529,7 @@ fn read_list(mut o: Options, value: str) {
                         list_note(mut o, "{value}:{fmt.to_str(line)}: unrecognized option", true)
                     }
                 } else {
-                    push_operand(mut o, names.text(entry))
+                    push_operand(mut o, names.text(entry).trim())
                 }
             }
         }
