@@ -941,13 +941,7 @@ fn read_ignore_files(mut r: Run, dir: List[byte], entries: List[fs.Entry]) {
             if names.same(e.name, want) {
                 let body = fs.read_bytes(path_text(join(dir, want))) else |_| { continue }
                 for line in opts.pattern_lines(body) {
-                    (mut r.local).push(globs.Pattern {
-                        text: line,
-                        wildcards: true,
-                        anchored: false,
-                        slash: true,
-                        fold: false,
-                    })
+                    (mut r.local).push(opts.ignore_pattern(line))
                 }
             }
         }

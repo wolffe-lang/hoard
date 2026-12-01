@@ -1256,9 +1256,27 @@ fn operand(o: Options, arg: str) -> List[byte] {
 // therefore had an effect.
 // A name as a pattern with the options in force: exclusions take
 // wildcards unanchored, member names neither, unless an option said so.
+// Member names are anchored unless --no-anchored says otherwise; exclusions
+// are not, unless --anchored says so.
+fn anchored_default(member: bool) -> bool {
+    member
+}
+
+/// A pattern read from an ignore file: wildcards, the default anchoring of
+/// an exclusion.
+pub fn ignore_pattern(text: List[byte]) -> globs.Pattern {
+    globs.Pattern {
+        text: copy text,
+        wildcards: true,
+        anchored: anchored_default(false),
+        slash: true,
+        fold: false,
+    }
+}
+
 fn pattern(o: Options, text: List[byte], member: bool) -> globs.Pattern {
     let wild = if o.pat_wild < 0 then !member else o.pat_wild == 1
-    let anchored = if o.pat_anchor < 0 then member else o.pat_anchor == 1
+    let anchored = if o.pat_anchor < 0 then anchored_default(member) else o.pat_anchor == 1
     globs.Pattern {
         text: copy text,
         wildcards: wild,
