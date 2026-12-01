@@ -169,10 +169,10 @@ def cuts(src):
     for fmt, kind in (('paxx', b'x'), ('gnulong', b'L'), ('paxlong', b'x')):
         a = src[fmt]
         at = [m[0] for m in members(a) if m[1] == kind][-1] + 1024
-        out += [(fmt, 'ext-two-zero', 'report', a[:at] + bytes(1024), FORMS),
-                (fmt, 'ext-one-zero', 'report', a[:at] + bytes(512), FORMS),
-                (fmt, 'ext-partial-zero', 'report', a[:at] + bytes(100), FORMS),
-                (fmt, 'ext-zero-to-record', 'report', a[:at] + bytes(10240 - at % 10240), FORMS)]
+        out += [(fmt, 'ext-two-zero', 'report', a[:at] + bytes(1024), FORMS + CONTROLS[2:4]),
+                (fmt, 'ext-one-zero', 'report', a[:at] + bytes(512), FORMS + CONTROLS[2:4]),
+                (fmt, 'ext-partial-zero', 'report', a[:at] + bytes(100), FORMS + CONTROLS[2:4]),
+                (fmt, 'ext-zero-to-record', 'report', a[:at] + bytes(10240 - at % 10240), FORMS + CONTROLS[2:4])]
     cases = []
     for fmt, name, cls, data, forms in out:
         for how, argv in forms:

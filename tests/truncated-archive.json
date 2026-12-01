@@ -2970,6 +2970,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"gnulong-ext-one-zero-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "gnulong-ext-one-zero-file-tvf": [
 0,
 11,
@@ -3006,6 +3012,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"gnulong-ext-one-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "gnulong-ext-one-zero-pipe-xvf": [
 0,
 11,
@@ -3013,6 +3025,12 @@
 "7f6f27a71edd866a"
 ],
 "gnulong-ext-partial-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnulong-ext-partial-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -3054,6 +3072,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"gnulong-ext-partial-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "gnulong-ext-partial-zero-pipe-xvf": [
 0,
 4,
@@ -3061,6 +3085,12 @@
 "7f6f27a71edd866a"
 ],
 "gnulong-ext-two-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnulong-ext-two-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -3102,6 +3132,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"gnulong-ext-two-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "gnulong-ext-two-zero-pipe-xvf": [
 0,
 4,
@@ -3109,6 +3145,12 @@
 "7f6f27a71edd866a"
 ],
 "gnulong-ext-zero-to-record-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"gnulong-ext-zero-to-record-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -3145,6 +3187,12 @@
 "4f53cda18c2baa0c"
 ],
 "gnulong-ext-zero-to-record-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"gnulong-ext-zero-to-record-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -4362,6 +4410,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"paxlong-ext-one-zero-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "paxlong-ext-one-zero-file-tvf": [
 0,
 11,
@@ -4398,6 +4452,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"paxlong-ext-one-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "paxlong-ext-one-zero-pipe-xvf": [
 0,
 11,
@@ -4405,6 +4465,12 @@
 "7f6f27a71edd866a"
 ],
 "paxlong-ext-partial-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxlong-ext-partial-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4446,6 +4512,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"paxlong-ext-partial-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "paxlong-ext-partial-zero-pipe-xvf": [
 0,
 4,
@@ -4453,6 +4525,12 @@
 "7f6f27a71edd866a"
 ],
 "paxlong-ext-two-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxlong-ext-two-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4494,6 +4572,12 @@
 "e3b0c44298fc1c14",
 "7f6f27a71edd866a"
 ],
+"paxlong-ext-two-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
 "paxlong-ext-two-zero-pipe-xvf": [
 0,
 4,
@@ -4501,6 +4585,12 @@
 "7f6f27a71edd866a"
 ],
 "paxlong-ext-zero-to-record-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxlong-ext-zero-to-record-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4537,6 +4627,12 @@
 "4f53cda18c2baa0c"
 ],
 "paxlong-ext-zero-to-record-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"7f6f27a71edd866a"
+],
+"paxlong-ext-zero-to-record-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
@@ -4746,6 +4842,12 @@
 "092fcfbbcfca3b5b",
 "4f53cda18c2baa0c"
 ],
+"paxx-ext-one-zero-file-tfi": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
 "paxx-ext-one-zero-file-tvf": [
 0,
 10,
@@ -4782,6 +4884,12 @@
 "e3b0c44298fc1c14",
 "dca6f266bdea83dc"
 ],
+"paxx-ext-one-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"dca6f266bdea83dc"
+],
 "paxx-ext-one-zero-pipe-xvf": [
 0,
 10,
@@ -4789,6 +4897,12 @@
 "dca6f266bdea83dc"
 ],
 "paxx-ext-partial-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxx-ext-partial-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4830,6 +4944,12 @@
 "e3b0c44298fc1c14",
 "dca6f266bdea83dc"
 ],
+"paxx-ext-partial-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"dca6f266bdea83dc"
+],
 "paxx-ext-partial-zero-pipe-xvf": [
 0,
 4,
@@ -4837,6 +4957,12 @@
 "dca6f266bdea83dc"
 ],
 "paxx-ext-two-zero-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxx-ext-two-zero-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4878,6 +5004,12 @@
 "e3b0c44298fc1c14",
 "dca6f266bdea83dc"
 ],
+"paxx-ext-two-zero-pipe-xfi": [
+0,
+4,
+"e3b0c44298fc1c14",
+"dca6f266bdea83dc"
+],
 "paxx-ext-two-zero-pipe-xvf": [
 0,
 4,
@@ -4885,6 +5017,12 @@
 "dca6f266bdea83dc"
 ],
 "paxx-ext-zero-to-record-file-tf": [
+0,
+4,
+"092fcfbbcfca3b5b",
+"4f53cda18c2baa0c"
+],
+"paxx-ext-zero-to-record-file-tfi": [
 0,
 4,
 "092fcfbbcfca3b5b",
@@ -4921,6 +5059,12 @@
 "4f53cda18c2baa0c"
 ],
 "paxx-ext-zero-to-record-pipe-xf": [
+0,
+4,
+"e3b0c44298fc1c14",
+"dca6f266bdea83dc"
+],
+"paxx-ext-zero-to-record-pipe-xfi": [
 0,
 4,
 "e3b0c44298fc1c14",
