@@ -4,6 +4,7 @@
 
 use std.fmt
 use std.bytes as byteops
+use globs
 
 /// POSIX ustar interchange format.
 pub const USTAR: int = 0
@@ -172,7 +173,7 @@ fn parsed_number(b: List[byte], start: int, n: int) -> i64 ! {invalid, number_ra
 pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
     if format < USTAR ||
         format > GNU ||
-        h.name.len == 0 ||
+        h.name.len == 0 && h.kind != 120 ||
         h.size < 0 ||
         h.mode < 0 ||
         h.mode > 0o7777 {
@@ -355,22 +356,6 @@ fn timestamp(seconds: i64, nanos: int) -> List[byte] {
     out
 }
 
-fn extension_name(name: List[byte]) -> List[byte] {
-    var end = name.len
-    while end > 0 && name[end - 1] == 47 as byte { end -= 1 }
-    var split = 0 - 1
-    for i in 0..end { if name[i] == 47 as byte { split = i } }
-    var out: List[byte] = []
-    if split < 0 {
-        append(mut out, "./PaxHeaders/".bytes())
-    } else {
-        append(mut out, field(name, 0, split + 1))
-        append(mut out, "PaxHeaders/".bytes())
-    }
-    append(mut out, field(name, split + 1, end - split - 1))
-    out
-}
-
 fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -> () ! {
     invalid,
     number_range,
@@ -381,6 +366,110 @@ fn extension(mut out: List[byte], h: Header, format: int, payload: List[byte]) -
     append(mut out, payload)
     let padding = (512 - payload.len % 512) % 512
     append(mut out, zeros(padding))
+}
+
+/// `--pax-option` for the extended headers a create writes.
+pub struct PaxSpec {
+    /// `exthdr.name`: `%d`, `%f`, `%n`, `%p` and `%%` are replaced.
+    template: List[byte],
+    /// The process id `%p` stands for.
+    pid: int,
+    /// `exthdr.mtime`, when given: the extended header's own mtime.
+    mtime_set: bool,
+    mtime: i64,
+    /// `delete=`: patterns over the keys of the records hoard writes.
+    delete: List[List[byte]],
+    /// `KEY:=VALUE`, in the order given.
+    keys: List[List[byte]],
+    values: List[List[byte]],
+}
+
+/// No `--pax-option`: the default name, no deletions, no added records.
+pub fn default_pax() -> PaxSpec {
+    PaxSpec {
+        template: "%d/PaxHeaders/%f".bytes(),
+        pid: 0,
+        mtime_set: false,
+        mtime: 0,
+        delete: [],
+        keys: [],
+        values: [],
+    }
+}
+
+fn deleted(spec: PaxSpec, key: List[byte]) -> bool {
+    for p in spec.delete {
+        if globs.fnmatch(p, key, true, false, false) { return true }
+    }
+    false
+}
+
+fn overridden(spec: PaxSpec, key: List[byte]) -> bool {
+    for k in spec.keys {
+        if same_bytes(k, key) { return true }
+    }
+    false
+}
+
+fn text_of(b: List[byte]) -> str {
+    str_from_utf8(b) else ""
+}
+
+fn same_bytes(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+// One of the member's own records, unless deleted; overridden ones are kept
+// out but still count towards writing the header.
+fn natural(mut payload: List[byte], any: bool, spec: PaxSpec, key: str, value: List[byte]) -> bool {
+    let k = key.bytes()
+    if deleted(spec, k) { return any }
+    if !overridden(spec, k) { append(mut payload, record(key, value)) }
+    true
+}
+
+// The extended header's name from its template: %d the directory of the
+// member (`.` when none), %f its last component, %n 0, %p the process id,
+// %% a percent sign; any other `%c` stays as written.
+fn template_name(spec: PaxSpec, name: List[byte]) -> List[byte] {
+    var end = name.len
+    while end > 0 && name[end - 1] == 47 as byte { end -= 1 }
+    var split = 0 - 1
+    for i in 0..end { if name[i] == 47 as byte { split = i } }
+    let dir = if split < 0 then ".".bytes() else field(name, 0, split)
+    let base = field(name, split + 1, end - split - 1)
+    var out: List[byte] = []
+    let t = spec.template
+    var i = 0
+    while i < t.len {
+        let c = t[i] as int
+        if c == 37 && i + 1 < t.len {
+            let n = t[i + 1] as int
+            if n == 100 {
+                append(mut out, dir)
+            } else if n == 102 {
+                append(mut out, base)
+            } else if n == 110 {
+                (mut out).push(48 as byte)
+            } else if n == 112 {
+                append(mut out, decimal(spec.pid as i64))
+            } else if n == 37 {
+                (mut out).push(37 as byte)
+            } else {
+                (mut out).push(t[i])
+                (mut out).push(t[i + 1])
+            }
+            i += 2
+            continue
+        }
+        (mut out).push(t[i])
+        i += 1
+    }
+    out
 }
 
 /// Encode metadata extensions plus the main header, never member data.
@@ -397,6 +486,17 @@ pub fn member_with(
     format: int,
     long_user: List[byte],
     long_group: List[byte],
+) -> List[byte] ! EncodeErrors {
+    member_pax(h, format, long_user, long_group, default_pax())
+}
+
+/// `member_with`, writing pax extended headers as `--pax-option` asks.
+pub fn member_pax(
+    h: Header,
+    format: int,
+    long_user: List[byte],
+    long_group: List[byte],
+    spec: PaxSpec,
 ) -> List[byte] ! EncodeErrors {
     if h.name.len > MAX_META ||
         h.linkname.len > MAX_META ||
@@ -433,26 +533,36 @@ pub fn member_with(
             extension(mut out, long, GNU, payload)?
         }
     } else if format == PAX {
+        // The member's own records, less those deleted; KEY:=VALUE records
+        // follow in reverse order, only in a header those records call for.
         var payload: List[byte] = []
-        if h.name.len > 100 || !ascii(h.name) { append(mut payload, record("path", h.name)) }
-        if h.linkname.len > 100 || !ascii(h.linkname) {
-            append(mut payload, record("linkpath", h.linkname))
+        var any = false
+        if h.name.len > 100 || !ascii(h.name) {
+            any = natural(mut payload, any, spec, "path", h.name)
         }
-        if h.uid > 2097151 { append(mut payload, record("uid", decimal(h.uid))) }
-        if h.gid > 2097151 { append(mut payload, record("gid", decimal(h.gid))) }
-        if h.size > 8589934591 { append(mut payload, record("size", decimal(h.size))) }
+        if h.linkname.len > 100 || !ascii(h.linkname) {
+            any = natural(mut payload, any, spec, "linkpath", h.linkname)
+        }
+        if h.uid > 2097151 { any = natural(mut payload, any, spec, "uid", decimal(h.uid)) }
+        if h.gid > 2097151 { any = natural(mut payload, any, spec, "gid", decimal(h.gid)) }
+        if h.size > 8589934591 { any = natural(mut payload, any, spec, "size", decimal(h.size)) }
         if h.mtime < 0 || h.mtime > 8589934591 || h.mtime_ns != 0 {
-            append(mut payload, record("mtime", timestamp(h.mtime, h.mtime_ns)))
+            any = natural(mut payload, any, spec, "mtime", timestamp(h.mtime, h.mtime_ns))
         }
         if h.times {
-            append(mut payload, record("atime", timestamp(h.atime, h.atime_ns)))
-            append(mut payload, record("ctime", timestamp(h.ctime, h.ctime_ns)))
+            any = natural(mut payload, any, spec, "atime", timestamp(h.atime, h.atime_ns))
+            any = natural(mut payload, any, spec, "ctime", timestamp(h.ctime, h.ctime_ns))
         }
-        if payload.len > 0 {
-            var x = regular(extension_name(h.name))
+        if any {
+            var k = spec.keys.len
+            while k > 0 {
+                k -= 1
+                append(mut payload, record(text_of(spec.keys[k]), spec.values[k]))
+            }
+            var x = regular(template_name(spec, h.name))
             x.kind = 120
             x.size = payload.len as i64
-            x.mtime = if h.mtime < 0 { 0 } else { h.mtime }
+            x.mtime = if spec.mtime_set { spec.mtime } else if h.mtime < 0 { 0 } else { h.mtime }
             extension(mut out, x, PAX, payload)?
         }
     }

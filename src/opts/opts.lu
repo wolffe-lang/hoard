@@ -107,7 +107,18 @@ pub struct Options {
     group: int,
     group_name: List[byte],
     numeric: bool,
-    keep_times: bool,
+    // --pax-option: the extended header name template and time, delete=
+    // patterns, KEY:=VALUE records in the order given, and the dates read
+    // from braces for -v's notes.
+    pax_template: str,
+    pax_mtime_set: bool,
+    pax_mtime: int,
+    pax_delete: List[str],
+    pax_keys: List[str],
+    pax_values: List[str],
+    pax_note_texts: List[str],
+    pax_note_s: List[int],
+    pax_note_ns: List[int],
     absolute: bool,
     same_perms: int,
     same_owner: int,
@@ -268,7 +279,15 @@ fn defaults(prog: str) -> Options {
         group: 0,
         group_name: [],
         numeric: false,
-        keep_times: true,
+        pax_template: "%d/PaxHeaders/%f",
+        pax_mtime_set: false,
+        pax_mtime: 0,
+        pax_delete: [],
+        pax_keys: [],
+        pax_values: [],
+        pax_note_texts: [],
+        pax_note_s: [],
+        pax_note_ns: [],
         absolute: false,
         same_perms: 0 - 1,
         same_owner: 0 - 1,
@@ -976,16 +995,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "group" { parse_identity(mut o, value, false); return }
     if name == "numeric-owner" { o.numeric = true; return }
     if name == "pax-option" {
-        for piece in value.split(",") {
-            if piece == "delete=atime" ||
-                piece == "delete=ctime" ||
-                piece == "exthdr.name=%d/PaxHeaders/%f" {
-                if piece == "delete=atime" || piece == "delete=ctime" { o.keep_times = false }
-            } else {
-                not_yet(mut o, "--pax-option={value}")
-                return
-            }
-        }
+        pax_option(mut o, value)
         return
     }
     if name == "absolute-names" { o.absolute = true; return }
@@ -1587,6 +1597,72 @@ fn list_option(mut o: Options, t: str) -> bool {
     if !known || argument != has { return false }
     apply(mut o, name, value, has, "--" + name)
     true
+}
+
+// --pax-option: a comma-separated list of keyword options.
+fn pax_option(mut o: Options, value: str) {
+    for piece in value.split(",") {
+        if piece.len == 0 { continue }
+        let b = piece.bytes()
+        var eq = 0 - 1
+        var k = 0
+        while k < b.len {
+            if b[k] as int == 61 {
+                eq = k
+                break
+            }
+            k += 1
+        }
+        if eq < 0 {
+            usage_error(mut o, "Keyword {piece} is unknown or not yet implemented")
+            return
+        }
+        let per_member = eq > 0 && b[eq - 1] as int == 58
+        let key = piece.get(0..(if per_member then eq - 1 else eq)) else ""
+        let val = piece.get(eq + 1..piece.len) else ""
+        if per_member {
+            (mut o.pax_keys).push(key)
+            let v = pax_value(mut o, val, true)
+            (mut o.pax_values).push(v)
+        } else if key == "delete" {
+            (mut o.pax_delete).push(val)
+        } else if key == "exthdr.name" {
+            o.pax_template = val
+        } else if key == "exthdr.mtime" {
+            let t = pax_value(mut o, val, false)
+            let from = if t.starts_with("-") then 1 else 0
+            if !digits(t.get(from..t.len) else "") {
+                not_yet(mut o, "--pax-option={value}")
+                return
+            }
+            o.pax_mtime_set = true
+            o.pax_mtime = number(t)
+        } else if key == "globexthdr.name" || key == "globexthdr.mtime" {
+            // Only global extended headers use these, and none is written.
+        } else {
+            // KEY=VALUE: a global extended header, not built yet.
+            not_yet(mut o, "--pax-option={value}")
+            return
+        }
+    }
+}
+
+// A pax option's value: a date in braces becomes its seconds since the
+// Epoch, noted under -v for a KEY:=VALUE record.
+fn pax_value(mut o: Options, val: str, noted: bool) -> str {
+    let vb = val.bytes()
+    // A value in braces: `{` and `}` compared as bytes.
+    if !(vb.len >= 2 && vb[0] as int == 123 && vb[vb.len - 1] as int == 125) { return val }
+    let text = val.get(1..val.len - 1) else ""
+    let now = time.unix_ms()
+    let w = dates.parse(text, now / 1000, now % 1000 * 1000000)
+    if !w.ok { return val }
+    if noted {
+        (mut o.pax_note_texts).push(text)
+        (mut o.pax_note_s).push(w.s)
+        (mut o.pax_note_ns).push(w.ns)
+    }
+    if w.ns != 0 then fmt.to_str(w.s) + "." + names.fraction(w.ns) else fmt.to_str(w.s)
 }
 
 fn push_operand(mut o: Options, arg: str) {

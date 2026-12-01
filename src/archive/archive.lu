@@ -612,7 +612,7 @@ fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
         h.uname = copy u
         h.gname = copy g
     }
-    if r.o.format == header.PAX && r.o.keep_times {
+    if r.o.format == header.PAX {
         h.times = true
         h.atime = info.atime_s as i64
         h.atime_ns = info.atime_ns
@@ -641,7 +641,7 @@ fn write_header(
         return false
     }
     let owners = long_names_owner(mut r)
-    let bytes = header.member_with(h, r.o.format, owners.0, owners.1) else |e| {
+    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, pax_spec(r)) else |e| {
         match e {
             path => {
                 name_err(r, path, "file name is too long (cannot be split); not dumped")
@@ -977,9 +977,36 @@ fn member_for(mut r: Run, path: List[byte]) -> names.Stripped {
     s
 }
 
+// --pax-option as the header encoder takes it.
+fn pax_spec(r: Run) -> header.PaxSpec {
+    var spec = header.default_pax()
+    spec.template = r.o.pax_template.bytes()
+    spec.pid = env.pid()
+    spec.mtime_set = r.o.pax_mtime_set
+    spec.mtime = r.o.pax_mtime as i64
+    for d in r.o.pax_delete {
+        let b = d.bytes()
+        (mut spec.delete).push(b)
+    }
+    for k in r.o.pax_keys {
+        let b = k.bytes()
+        (mut spec.keys).push(b)
+    }
+    for v in r.o.pax_values {
+        let b = v.bytes()
+        (mut spec.values).push(b)
+    }
+    spec
+}
+
 // Under -v, how a date string was read, when that differs from the string.
 fn mtime_note(r: Run) {
     if r.o.verbose == 0 { return }
+    var k = 0
+    while k < r.o.pax_note_texts.len {
+        date_note(r, "pax-option", r.o.pax_note_texts[k], r.o.pax_note_s[k], r.o.pax_note_ns[k])
+        k += 1
+    }
     if r.o.mtime_set && r.o.mtime_noted {
         date_note(r, "mtime", r.o.mtime_text, r.o.mtime_s, r.o.mtime_ns)
     }
