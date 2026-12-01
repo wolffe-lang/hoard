@@ -999,6 +999,22 @@ fn pax_spec(r: Run) -> header.PaxSpec {
     spec
 }
 
+// A record of a member's extended header on read: none when --pax-option
+// deletes its key, the last KEY:=VALUE given for it when one overrides it.
+fn pax_get(r: Run, pax: List[byte], key: str) -> List[byte] {
+    let kb = key.bytes()
+    for d in r.o.pax_delete {
+        let db = d.bytes()
+        if globs.fnmatch(db, kb, true, false, false) { return [] }
+    }
+    var k = r.o.pax_keys.len
+    while k > 0 {
+        k -= 1
+        if r.o.pax_keys[k] == key { return r.o.pax_values[k].bytes() }
+    }
+    header.pax_value(pax, kb)
+}
+
 // Under -v, how a date string was read, when that differs from the string.
 fn mtime_note(r: Run) {
     if r.o.verbose == 0 { return }
@@ -1437,21 +1453,21 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
         if long_name.len > 0 { h.name = long_name }
         if long_link.len > 0 { h.linkname = long_link }
         if have_pax {
-            let path = header.pax_value(pax, "path".bytes())
+            let path = pax_get(r, pax, "path")
             if path.len > 0 { h.name = path }
-            let linkpath = header.pax_value(pax, "linkpath".bytes())
+            let linkpath = pax_get(r, pax, "linkpath")
             if linkpath.len > 0 { h.linkname = linkpath }
-            let size = header.pax_value(pax, "size".bytes())
+            let size = pax_get(r, pax, "size")
             if size.len > 0 { h.size = decimal_value(size) else h.size }
-            let uid = header.pax_value(pax, "uid".bytes())
+            let uid = pax_get(r, pax, "uid")
             if uid.len > 0 { h.uid = decimal_value(uid) else h.uid }
-            let gid = header.pax_value(pax, "gid".bytes())
+            let gid = pax_get(r, pax, "gid")
             if gid.len > 0 { h.gid = decimal_value(gid) else h.gid }
-            let uname = header.pax_value(pax, "uname".bytes())
+            let uname = pax_get(r, pax, "uname")
             if uname.len > 0 { h.uname = uname }
-            let gname = header.pax_value(pax, "gname".bytes())
+            let gname = pax_get(r, pax, "gname")
             if gname.len > 0 { h.gname = gname }
-            let mtime = header.pax_value(pax, "mtime".bytes())
+            let mtime = pax_get(r, pax, "mtime")
             if mtime.len > 0 {
                 let t = time_value(mtime) else (h.mtime, 0)
                 h.mtime = t.0
