@@ -2,6 +2,17 @@
 
 ## Unreleased — 0.1.0
 
+- Read `-T` name lists as GNU tar 1.35 does. A line is a name as written,
+  not trimmed, with escapes unquoted unless `--no-unquote`; blank lines are
+  skipped. A line starting with `-` may hold a positional option, its
+  argument after `=` or a space or attached to `-C`, `-X` or `-T`; any other
+  option line is reported by its line number and fails the run. `--null`
+  separates names by NUL bytes, a NUL without it is warned about and then
+  separates, `--verbatim-files-from` takes every line as a name, the same
+  list twice is refused, and `-T -` reads standard input. Names from a list
+  sit in order with the operands, on create and as member names on `-t`
+  and `-x`. The corpus grows to 2675 cases.
+
 - Build the patterns as GNU tar 1.35 behaves. `--exclude` and `-X` (one
   pattern a line, trailing white space dropped, `-X -` from standard input)
   leave out matching files on create and members on read, by default with
