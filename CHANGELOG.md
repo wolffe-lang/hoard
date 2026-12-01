@@ -2,6 +2,16 @@
 
 ## Unreleased — 0.1.0
 
+- Build `--pax-option` as GNU tar 1.35 behaves. `exthdr.name` templates
+  (`%d`, `%f`, `%n`, `%p`, `%%`) and `exthdr.mtime` set the extended
+  headers' names and times; `delete=` takes shell patterns over the records
+  hoard writes, and `delete=atime` alone now keeps `ctime`; `KEY:=VALUE`
+  records follow a member's own records, in the pinned build's order, in
+  the headers those records call for; a value in braces is a date. On read,
+  `delete=` and `KEY:=VALUE` apply to the records. An unknown keyword gets
+  GNU tar's text; `KEY=VALUE`, which writes a global header, is refused by
+  name. The corpus grows to 2733 cases.
+
 - Read `-T` name lists as GNU tar 1.35 does. A line is a name as written,
   not trimmed, with escapes unquoted unless `--no-unquote`; blank lines are
   skipped. A line starting with `-` may hold a positional option, its
