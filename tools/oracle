@@ -286,6 +286,7 @@ def cases():
     out += date_cases()
     out += pattern_cases()
     out += list_cases()
+    out += pax_cases()
     return out
 
 
@@ -1687,6 +1688,70 @@ def list_cases():
                              ('extract', ['-xvf', '../a.tar'] + T, b'd/dir\n'),
                              ('list-spaces', ['-tf', '../a.tar'] + T, b'd/a.c \n')):
         add(Case('nl-read-' + name, 'read', ['tar'] + argv, archive_bytes=tree, prepare=written_all({'../list': body})))
+    return out
+
+
+def pax_world(work):
+    """A file in a directory, for the %d of extended header names."""
+    (work / 'sub').mkdir(exist_ok=True)
+    (work / 'sub/inner').write_bytes(b'in')
+    for path in (work / 'sub/inner', work / 'sub'):
+        os.utime(path, (T, T))
+
+
+def pax_cases():
+    """--pax-option: extended header names and times, delete= patterns,
+    KEY:=VALUE records, its errors, and the read side."""
+    out = []
+    add = out.append
+    base = ['--format=pax', '-cvf', '-', '--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
+    quiet = 'delete=atime,delete=ctime'
+    # A fractional --mtime writes an extended header, which carries the
+    # KEY:=VALUE records and takes the header name and time options.
+    F = '@1700000000.5'
+
+    def case(name, opt, operands=('one',), mtime='@1700000000', **kw):
+        kw.setdefault('outputs', ('../out.tar',))
+        argv = ['tar'] + base[:-1] + ['--mtime=' + mtime] + (['--pax-option=' + opt] if opt is not None else []) + list(operands)
+        add(Case('px-' + name, 'create', argv, 'files', prepare=pax_world, **kw))
+    for name, opt in (('name-default', quiet + ',exthdr.name=%d/PaxHeaders/%f'), ('name-x', quiet + ',exthdr.name=x/%f'),
+                      ('name-percent-n', quiet + ',exthdr.name=%%/%n'), ('name-empty', quiet + ',exthdr.name='),
+                      ('name-unknown-percent', quiet + ',exthdr.name=a%xb/%f'), ('name-plain', quiet + ',exthdr.name=fixed')):
+        case(name, opt + ',comment:=c', mtime=F)
+        case(name + '-dir', opt + ',comment:=c', operands=('sub/inner', 'one'), mtime=F)
+    for name, opt in (('mtime-0', 'exthdr.mtime=0'), ('mtime-number', 'exthdr.mtime=1700000123'),
+                      ('mtime-braces', 'exthdr.mtime={2024-01-02 03:04:05}')):
+        case(name, quiet + ',comment:=c,' + opt, mtime=F)
+    for name, opt in (('delete-atime', 'delete=atime'), ('delete-ctime', 'delete=ctime'), ('delete-star-time', 'delete=*time'),
+                      ('delete-mtime', quiet + ',delete=mtime'), ('delete-comment', quiet + ',comment:=c,delete=comment'),
+                      ('delete-question', 'delete=?time'), ('delete-class', 'delete=[ac]time'), ('delete-none', quiet + ',delete=nosuch')):
+        case(name, opt)
+    case('delete-mtime-fraction', quiet + ',delete=mtime', mtime='@1700000000.5')
+    case('mtime-fraction', quiet, mtime='@1700000000.5')
+    for key, value in (('comment', 'hello'), ('user.key', 'value'), ('mtime', '1'), ('mtime', '1.5'), ('uid', '7'),
+                       ('gid', '8'), ('uname', 'bob'), ('gname', 'grp'), ('path', 'renamed'), ('size', '5'),
+                       ('atime', '5'), ('ctime', '6'), ('linkpath', 'x'), ('comment', '{2024-01-02}'), ('comment', '')):
+        case('add-%s-%s' % (key.replace('.', '-'), date_slug(value)), quiet + ',%s:=%s' % (key, value), mtime=F)
+    case('add-twice', quiet + ',comment:=a,comment:=b', mtime=F)
+    case('add-no-header', quiet + ',comment:=c')
+    case('add-then-delete', quiet + ',comment:=c,delete=comment', mtime=F)
+    case('add-keeps-times', 'comment:=hello')
+    case('empty', '')
+    case('commas', quiet + ',,comment:=c', mtime=F)
+    # A KEY=VALUE word writes a global header, which is not built yet.
+    for word in ('bogus', 'linkdata', 'delete', 'exthdr.name', 'globexthdr.name=g/%n', 'globexthdr.mtime=5'):
+        case('word-' + date_slug(word), quiet + ',' + word)
+    # The read side: delete= ignores records, KEY:=VALUE overrides them.
+    data = finish(pax_member(b'f', [(b'mtime', b'1700000000.5'), (b'uname', b'alice'), (b'comment', b'kept')]))
+
+    def read(name, argv):
+        add(Case('px-read-' + name, 'read', ['tar'] + argv, archive_bytes=data))
+    read('plain', ['--full-time', '-tvf', '../a.tar'])
+    read('delete-mtime', ['--full-time', '-tvf', '../a.tar', '--pax-option=delete=mtime'])
+    read('delete-uname', ['-tvf', '../a.tar', '--pax-option=delete=uname'])
+    read('override-uname', ['-tvf', '../a.tar', '--pax-option=uname:=bob'])
+    read('override-mtime', ['--full-time', '-tvf', '../a.tar', '--pax-option=mtime:=1700000100'])
+    read('extract-delete-mtime', ['-xvf', '../a.tar', '--pax-option=delete=mtime'])
     return out
 
 
