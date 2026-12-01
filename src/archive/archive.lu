@@ -1372,9 +1372,10 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if first && rd.blocks == 0 {
                 err_line(r, "This does not look like a tar archive")
                 r.failed = true
-            } else if got == 0 && described && !skipping && !after_zero {
+            } else if described && !skipping {
                 // The archive ended between an extension record and the
-                // member it describes: that member is lost.
+                // member it describes, whatever came between: that member
+                // is lost.
                 cut_short(mut r)
             } else if skipping || r.o.ignore_zeros && (got == 0 || after_zero) {
                 // Past a bad header, or past zero blocks under -i: just the end.
@@ -1395,6 +1396,12 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             if r.o.ignore_zeros {
                 after_zero = true
                 continue
+            }
+            if described {
+                // The end marker came before the member an extension
+                // record describes: that member is lost all the same.
+                cut_short(mut r)
+                return eof_end(header.regular("?".bytes()))
             }
             let more = read_block(mut r, mut rd)
             if (more < 512 || !zero_block(r.block)) && opts.warns(r.o, "alone-zero-block") {
