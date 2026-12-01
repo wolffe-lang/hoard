@@ -37,12 +37,11 @@ NOT_YET = [
     ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
     ('totals-signal', '--totals=SIGNAL: totals printed on a signal need a handler while the archive is read or written'),
     ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
-    ('pax-option', '--pax-option keywords beyond the time recipe'),
     ('atime-system', '--atime-preserve=system: reading a file without moving its access time needs an open flag the standard library does not take'),
     ('record-allocation', 'a blocking factor up to 2147483647 is accepted as the oracle accepts it; a record too large to allocate makes the oracle print memory exhausted and exit 2, while the runtime ends the process, so that path cannot be matched yet'),
     ('mutation', '-r/-u/-A/--delete/-d'),
     ('non-utf8-paths', 'file names that are not UTF-8 on the command line or in the file system'),
-    ('global-pax', 'pax global extended headers are read past but not applied'),
+    ('global-pax', 'pax global extended headers are read past but not applied, and --pax-option KEY=VALUE, which writes one, is refused by name'),
 ]
 
 
