@@ -1259,7 +1259,7 @@ fn operand(o: Options, arg: str) -> List[byte] {
 // Member names are anchored unless --no-anchored says otherwise; exclusions
 // are not, unless --anchored says so.
 fn anchored_default(member: bool) -> bool {
-    member
+    true
 }
 
 /// A pattern read from an ignore file: wildcards, the default anchoring of
