@@ -63,6 +63,10 @@ missing option argument.
   items, pure numbers, `@SECONDS`, `TZ="RULE"` prefixes), the times it
   yields in the process's zone through `std.time`, and the `Treating date`
   rendering.
+- `src/globs/`: shell patterns (`*`, `?`, bracket classes, escapes) with
+  the four matching options, matched against a whole name or a trailing run
+  of its components, a leading directory counting, for exclusions and for
+  member names.
 
 ## Tools
 
