@@ -2,6 +2,19 @@
 
 ## Unreleased — 0.1.0
 
+- Build the patterns as GNU tar 1.35 behaves. `--exclude` and `-X` (one
+  pattern a line, trailing white space dropped, `-X -` from standard input)
+  leave out matching files on create and members on read, by default with
+  wildcards that cross `/`, unanchored, a leading directory counting.
+  `--exclude-vcs`, `--exclude-backups`, `--exclude-vcs-ignores`,
+  `--exclude-ignore[-recursive]`, `--exclude-caches[-under|-all]` and
+  `--exclude-tag[-under|-all]` act as GNU tar's do, with its messages. Member
+  names on `-t` and `-x` take `--wildcards`, `--no-anchored` and
+  `--ignore-case`, and a literal name with pattern characters that is not
+  found gets GNU tar's warning. The pattern options are positional: each
+  applies to the names after it, and one after the last operand of a create
+  is reported. The corpus grows to 2599 cases.
+
 - Read every date GNU tar 1.35 reads, in `--mtime`, `--newer`,
   `--after-date`, `-N` and `--newer-mtime`: calendar dates, times of day,
   zone names and corrections, days of the week, relative items, pure
