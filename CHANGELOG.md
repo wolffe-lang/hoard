@@ -13,7 +13,7 @@
   `--ignore-case`, and a literal name with pattern characters that is not
   found gets GNU tar's warning. The pattern options are positional: each
   applies to the names after it, and one after the last operand of a create
-  is reported. The corpus grows to 2599 cases.
+  is reported. The corpus grows to 2622 cases.
 
 - Read every date GNU tar 1.35 reads, in `--mtime`, `--newer`,
   `--after-date`, `-N` and `--newer-mtime`: calendar dates, times of day,

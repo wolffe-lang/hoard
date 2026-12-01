@@ -35,7 +35,7 @@ tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
 options, and `--atime-preserve=system`, are refused by name.
 
-The command corpus (`tools/oracle`) runs **2599 cases** against the pinned
+The command corpus (`tools/oracle`) runs **2622 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
