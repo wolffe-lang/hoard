@@ -427,7 +427,7 @@ fn same_bytes(a: List[byte], b: List[byte]) -> bool {
 // out but still count towards writing the header.
 fn natural(mut payload: List[byte], any: bool, spec: PaxSpec, key: str, value: List[byte]) -> bool {
     let k = key.bytes()
-    if deleted(spec, k) { return any }
+    if deleted(spec, k) || key == "ctime" && deleted(spec, "atime".bytes()) { return any }
     if !overridden(spec, k) { append(mut payload, record(key, value)) }
     true
 }
