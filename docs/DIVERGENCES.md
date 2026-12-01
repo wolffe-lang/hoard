@@ -99,9 +99,10 @@ oracle's status, standard error, standard output and tree for every case
 Command: `-t` or `-x` of an archive whose last member header, GNU long-name
 record or pax extended header is cut short, that ends in fewer than 512
 trailing bytes holding a nonzero byte, after at least one whole member, or
-that ends on a block boundary right after a whole GNU long-name or
-long-link record or pax extended header, before the member header it
-describes.
+that ends after a whole GNU long-name or long-link record or pax extended
+header, before the member header it describes, whatever follows the
+record: nothing, two zero blocks, one zero block, fewer than 512 zero
+bytes or zero padding to the end of the record, with `-i` or without.
 
 **Oracle.** A cut header block is ignored: the members before it are
 listed or extracted, nothing is printed on standard error and the status is
@@ -115,6 +116,9 @@ with status 2. A cut inside a pax extended header's data already prints the
 two lines below, and hoard matches it there. An archive that ends right
 after a whole long-name record or pax extended header is treated like a
 cut header: the record is dropped, nothing is printed and the status is 0.
+So is one that ends with zero blocks or zero bytes after such a record,
+except that a single zero block prints `tar: A lone zero block at N`, still
+with status 0; under `-i` that block is read past and nothing is printed.
 
 **hoard.** The members before the cut are listed or extracted as the oracle
 does, then
@@ -129,17 +133,18 @@ after a cut, as the oracle does not report them after a cut inside data.
 lost; succeeding silently hides that from every script that checks the
 status. The long-name text is a third message for the same condition.
 An extension record is written only in front of the member it describes,
-so an archive that stops after one has lost that member too.
-A partial first block still prints the oracle's `This does not look like a
-tar archive`, and fewer than 512 zero bytes after the last member, or a
-lone zero block, are still a normal end, as in the oracle. So are zero
-blocks, a lone zero block and fewer than 512 zero bytes right after an
-extension record: there hoard keeps the oracle's bytes.
+so an archive that stops after one has lost that member too, and an end
+marker after the record does not bring the member back. A lone zero block
+there prints the two lines alone, as every other cut does, not the lone
+zero block warning. A partial first block still prints the oracle's `This
+does not look like a tar archive`, and fewer than 512 zero bytes after the
+last member, or a lone zero block, are still a normal end, as in the oracle.
 
 **Rows.** As for entry 2, in the same file. The oracle's silence after a
 whole extension record is pinned by the `oracle-truncated-*-after-x-*` and
-`oracle-truncated-*-after-long-*` rows, so a change in the oracle is
-noticed.
+`oracle-truncated-*-after-long-*` rows, and its bytes when zero blocks or
+zero bytes follow the record by the `oracle-truncated-*-ext-*` rows, so a
+change in the oracle is noticed.
 
 ## 4. A quote inside a TAR_OPTIONS word
 
