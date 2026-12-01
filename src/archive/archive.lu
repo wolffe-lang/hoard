@@ -1397,12 +1397,6 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
                 after_zero = true
                 continue
             }
-            if described {
-                // The end marker came before the member an extension
-                // record describes: that member is lost all the same.
-                cut_short(mut r)
-                return eof_end(header.regular("?".bytes()))
-            }
             let more = read_block(mut r, mut rd)
             if (more < 512 || !zero_block(r.block)) && opts.warns(r.o, "alone-zero-block") {
                 // One zero block, then anything but a second one.
