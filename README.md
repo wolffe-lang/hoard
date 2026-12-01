@@ -16,7 +16,9 @@ formats, with `-f FILE`, `-f -` (standard input or output), `-C DIR`, `-v` and
 `-vv`, `-b`, `-H`/`--format`, `-P`, `-p`, `--same-owner`/`--no-same-owner`,
 `--numeric-owner`, `--owner`, `--group`, `--mtime` with every date form GNU
 tar reads, `--newer`/`--after-date`/`-N`, `--newer-mtime`, `--clamp-mtime` and the
-pax recipe `--pax-option=delete=atime,delete=ctime`, with `TAR_OPTIONS` and
+`--pax-option` (extended header names and times, `delete=` patterns and
+`KEY:=VALUE` records; `KEY=VALUE`, which writes a global header, is refused
+by name), with `TAR_OPTIONS` and
 `TAPE` read as GNU tar reads them, and the listing controls: the quoting
 styles, local time with `--utc` and `--full-time`, `-R`, `--totals`,
 `--index-file`, `--show-omitted-dirs`, `--show-stored-names` and `--warning`,
@@ -37,7 +39,7 @@ tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
 options, and `--atime-preserve=system`, are refused by name.
 
-The command corpus (`tools/oracle`) runs **2675 cases** against the pinned
+The command corpus (`tools/oracle`) runs **2733 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
