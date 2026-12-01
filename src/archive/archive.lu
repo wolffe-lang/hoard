@@ -131,7 +131,8 @@ pub fn start(prog: str, o: opts.Options) -> Run {
     Run {
         prog: prog,
         o: copy o,
-        failed: false,
+        // An error in a -T list fails the run at its end.
+        failed: o.soft_fail,
         fatal: false,
         text: [],
         names_to_err: false,
@@ -1102,9 +1103,10 @@ fn is_dev_null(r: Run) -> bool {
 /// `-c`: archive every operand in order, honouring `-C` between them.
 pub fn create(mut r: Run) {
     var count = 0
-    for it in r.o.items { if !it.chdir { count += 1 } }
+    for it in r.o.items { if opts.is_name(it) { count += 1 } }
     r.multi = count > 1
-    if count == 0 {
+    // A -T list counts as names given, even when it holds none.
+    if count == 0 && r.o.lists_read.len == 0 {
         err_line(r, "Cowardly refusing to create an empty archive")
         eprint("Try '{r.o.invoked} --help' or '{r.o.invoked} --usage' for more information.")
         r.fatal = true
@@ -1123,6 +1125,8 @@ pub fn create(mut r: Run) {
                 fatal_open(mut r, it.value, chdir_code(it.value))
                 return
             }
+        } else if it.note.len > 0 {
+            err_line(r, it.note)
         } else {
             let member = member_for(mut r, it.value)
             r.walk_recurse = it.recurse
@@ -1130,6 +1134,8 @@ pub fn create(mut r: Run) {
             r.ign_n = it.ignores
             r.tag_n = it.tags
             dump(mut r, mut w, it.value, member.name, member.prefix, true)
+            // A name read from a -T list is also stripped as a link target.
+            if it.listed { report_prefix(mut r, member.prefix, true) }
         }
     }
     if r.fatal { return }
@@ -1645,12 +1651,13 @@ fn walk_excluded(r: Run, path: List[byte]) -> bool {
 
 fn prepare_operands(mut r: Run) {
     var operands = 0
-    for it in r.o.items { if !it.chdir { operands += 1 } }
+    for it in r.o.items { if opts.is_name(it) { operands += 1 } }
     // -K's member comes first; under -s with names it is not used at all.
     let use_k = r.o.starting_set && !(r.o.same_order && operands > 0)
     if use_k { (mut r.wanted).push(wanted_name(r.o.starting, r.o.starting, false)) }
     for it in r.o.items {
-        if !it.chdir {
+        if it.note.len > 0 { err_line(r, it.note) }
+        if opts.is_name(it) {
             // An empty name after the first one takes nothing but under -s.
             if it.value.len > 0 || r.o.same_order || r.wanted.len == 0 {
                 (mut r.wanted).push(wanted_item(it))
