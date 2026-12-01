@@ -286,6 +286,7 @@ def cases():
     out += create_cases()
     out += date_cases()
     out += pattern_cases()
+    out += list_cases()
     return out
 
 
@@ -1630,6 +1631,63 @@ def pattern_cases():
     read('list-X', ['-tf', '../a.tar', '-X', '../pats'], prepare=written('../pats', b'*.c\n'))
     for opt in ('--exclude-vcs', '--exclude-backups', '--exclude-caches', '--exclude-tag=TAGFILE'):
         read('list-' + opt.strip('-').replace('=', '-'), ['-tf', '../a.tar', opt])
+    return out
+
+
+def written_all(files):
+    def prepare(work):
+        for rel, body in files.items():
+            (work / rel).write_bytes(body)
+    return prepare
+
+
+def list_cases():
+    """-T name lists: lines kept as written, options inside a list, NUL
+    separation, --verbatim-files-from, and list names on -t."""
+    out = []
+    add = out.append
+
+    def case(name, argv, body, **kw):
+        kw.setdefault('outputs', ('../out.tar',))
+        if body is not None:
+            kw.setdefault('prepare', written_all({'../list': body, '../list2': b'd/b.c\n'}))
+        add(Case('nl-' + name, 'create', ['tar', '-cvf', '-'] + argv, 'tree', **kw))
+    T = ['-T', '../list']
+    for name, body in (('plain', b'd/a.c\nd/b.c\n'), ('blank-lines', b'\nd/a.c\n\n'), ('spaces', b'  d/a.c  \n'),
+                       ('C-line', b'-C\nd\na.c\n'), ('C-attached', b'-Cd\na.c\n'), ('C-long', b'--directory=d\na.c\n'),
+                       ('exclude-line', b'--exclude=*.c\nd/dir\n'), ('v-line', b'-v\nd/a.c\n'),
+                       ('bad-option', b'--bogus\nd/a.c\n'), ('no-recursion-line', b'--no-recursion\nd/dir\n'),
+                       ('nul-auto', b'd/a.c\0d/b.c\0'), ('escape', b'd/sp\\040ace\n'), ('backslash-t', b'd/dir\\/x.c\n'),
+                       ('missing', b'd/nosuch\nd/a.c\n'), ('no-newline', b'd/a.c'), ('crlf', b'd/a.c\r\n'),
+                       ('T-nested', b'-T\n../list2\n'), ('dashdash', b'--\nd/a.c\n'), ('dash-name', b'-dash\n'),
+                       ('add-file', b'--add-file=d/a.c\n'), ('file-option', b'-f\nx\n'), ('null-line', b'--null\nd/a.c\n'),
+                       ('unquote-off-line', b'--no-unquote\nd/sp\\040ace\n'), ('C-missing-arg', b'-C\n'),
+                       # Options inside a list that the first measurements did not try.
+                       ('wildcards-line', b'--wildcards\n--exclude=d/*.c\nd\n'), ('recursion-line', b'--no-recursion\n--recursion\nd/dir\n'),
+                       ('unquote-line', b'--no-unquote\n--unquote\nd/sp\\040ace\n'), ('no-null-line', b'--null\n--no-null\nd/a.c\n'),
+                       ('anchored-line', b'--anchored\n--exclude=a.c\nd\n'), ('ignore-case-line', b'--ignore-case\n--exclude=A.C\nd\n'),
+                       ('exclude-vcs-line', b'--exclude-vcs\nd\n'), ('X-attached-line', b'-X../pats\nd\n'),
+                       ('files-from-line', b'--files-from=../list2\nd/a.c\n'), ('C-long-space', b'--directory d\na.c\n'),
+                       ('verbatim-line', b'--verbatim-files-from\n-C\nd/a.c\n')):
+        case(name, T, body, prepare=written_all({'../list': body, '../list2': b'd/b.c\n', '../pats': b'*.c\n'}))
+    for name, argv, body in (
+            ('null', ['--null'] + T, b'd/a.c\0d/sp ace\0'), ('no-null', ['--null', '--no-null'] + T, b'd/a.c\n'),
+            ('verbatim', ['--verbatim-files-from'] + T, b'-C\nd/a.c\n'),
+            ('verbatim-spaces', ['--verbatim-files-from'] + T, b' d/a.c\n'),
+            ('no-verbatim', ['--verbatim-files-from', '--no-verbatim-files-from'] + T, b'-v\nd/a.c\n'),
+            ('no-unquote', ['--no-unquote'] + T, b'd/sp\\040ace\n'), ('unquote', ['--unquote'] + T, b'd/sp\\040ace\n'),
+            ('then-operand', T + ['a.c'], b'-C\nd\n'), ('missing-file', ['-T', '../nosuch'], b''), ('empty', T, b''),
+            ('twice', T + T, b'd/a.c\n'), ('null-option-after', T + ['--null'], b'd/a.c\n'),
+            ('no-recursion', ['--no-recursion'] + T, b'd/dir\n')):
+        case(name, argv, body)
+    case('stdin', ['-T', '-'], None, stdin=b'd/a.c\n')
+    names = [b'd/', b'd/a.c', b'd/b.c', b'd/dir/', b'd/dir/x.c', b'd/dir/sub/', b'd/dir/sub/y.c']
+    tree = finish(ustar_blocks([(n, b'5', b'', b'') if n.endswith(b'/') else (n, b'0', b'', n[-1:]) for n in names]))
+    for name, argv, body in (('list', ['-tf', '../a.tar'] + T, b'd/a.c\nd/nosuch\n'),
+                             ('list-wild', ['-tf', '../a.tar', '--wildcards'] + T, b'd/*.c\n'),
+                             ('extract', ['-xvf', '../a.tar'] + T, b'd/dir\n'),
+                             ('list-spaces', ['-tf', '../a.tar'] + T, b'd/a.c \n')):
+        add(Case('nl-read-' + name, 'read', ['tar'] + argv, archive_bytes=tree, prepare=written_all({'../list': body})))
     return out
 
 
