@@ -30,12 +30,14 @@ GNU tar unquotes them, and the patterns: `--exclude`, `-X`, the
 version-control, backup, ignore-file, cache and tag families, and member
 names on `-t` and `-x` with `--wildcards`, `--anchored`,
 `--wildcards-match-slash` and `--ignore-case` and their negations, all
-positional as in GNU tar. A remote archive name (`HOST:FILE`) is refused as GNU
+positional as in GNU tar, and the name lists: `-T` with its lines kept as
+written, the options a list may hold, `--null` and `--verbatim-files-from`.
+A remote archive name (`HOST:FILE`) is refused as GNU
 tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
 options, and `--atime-preserve=system`, are refused by name.
 
-The command corpus (`tools/oracle`) runs **2622 cases** against the pinned
+The command corpus (`tools/oracle`) runs **2675 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
 grammar (every ambiguous prefix, old-style words, `TAR_OPTIONS`, `TAPE` and
@@ -45,7 +47,8 @@ sizes, occurrences, starting members, names in archive order, remote names),
 the create controls (links, recursion, sorting, unreadable files, modes,
 file systems, unquoting), the date grammar (every measured date string,
 file dates, `--newer`, `--clamp-mtime`), the patterns (exclusion and its
-families on create and read, wildcard member names), statuses, malformed archives, extraction
+families on create and read, wildcard member names), the name lists,
+statuses, malformed archives, extraction
 safety (`..`, absolute names, symbolic-link traversal, hard links, `-P`) and
 permissions as root and as an ordinary user. Each case compares the exit
 status, standard output, standard error, every archive written and the
