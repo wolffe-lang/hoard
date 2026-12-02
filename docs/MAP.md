@@ -100,4 +100,8 @@ missing option argument.
   holds hoard's listing of the stored time (divergence 6).
 - `tools/memory`: peak resident size creating and extracting a 4 GiB member
   through a pipe.
+- `tools/compression-env`, `tools/compression-oracle`: the fixed compressor
+  PATH and executable identities, then 90 GNU-only compression observations
+  pinned in `tests/compression-oracle.json`. These are oracle measurements,
+  not hoard feature support or additions to the command agreement count.
 - `tools/gate`: every leaf above, in order, with an `END` line for each.

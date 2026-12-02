@@ -88,6 +88,17 @@ dated package snapshot):
 `tools/oracle --only NAME` runs one case; `tools/check-test` runs the unit
 rows on the native, checked and reference engines.
 
+`tools/compression-oracle` checks 90 oracle-only observations: GNU tar with
+gzip, bzip2, xz, lzma and zstd, in three archive formats, over files and
+standard input/output. Each creation is decompressed and compared with the
+complete plain archive; listings, diagnostics, statuses and extracted trees
+are checked as well. The signed gzip 1.13 build comes first on PATH; the
+other filters come from the dated package snapshot. Every executable digest,
+including `/bin/sh` and the probe interpreter, is checked before a row runs.
+These probes do not count as hoard agreements: hoard compression is not yet
+implemented. `--record PATH` captures observations for review and never
+updates the committed observations during a normal check.
+
 ## Sources
 
 POSIX.1-2024 (`pax`, the ustar and pax interchange formats), GNU tar's
