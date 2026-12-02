@@ -25,21 +25,59 @@ def gate_commands(root):
     return commands
 
 
+# Only actual dependencies of each leaf belong here. Git is used by this
+# host-side adapter, never by an image step. Compiler paths remain explicit
+# in the commands; PATH also exposes those verified binaries to preflight.
+TOOLS = {
+    'gate-plan-test': 'python3',
+    'compression-environment-test': 'python3',
+    'compression-probe-test': 'python3',
+    'toolchain-test': 'python3',
+    'oracle-identity-test': 'python3',
+    'checked-record-test': 'python3',
+    'ci-plan-test': 'python3',
+    'apt-retry-test': 'python3,sh',
+    'oracle-image-test': 'python3,sh',
+    'toolchain-pin': 'python3,wolf',
+    'format': 'wolf',
+    'unit-engines': 'python3,wolf,lupin,cc',
+    'oracle-pin': 'python3,ldd',
+    'header-probe-build': 'wolf,cc',
+    'header-oracle': 'python3',
+    'compression-oracle': 'python3,tar,sh,gzip,bzip2,xz,lzma,zstd',
+    'command-build': 'sh,python3,wolf,cc,dirname,mkdir',
+    'command-oracle-native': 'python3,cc,rm',
+    'command-oracle': 'python3,cc,rm',
+    'overflow-divergence': 'python3',
+    'truncated-archive': 'python3,rm',
+    'tar-options-divergence': 'python3',
+    'vv-mtime-divergence': 'python3',
+    'atime-preserve': 'python3',
+    'static-reproducibility': 'sh,python3,wolf,cc,dirname,mkdir,uname,chmod,cp,sha256sum,readelf,grep,strip,wc',
+    'static-oracle': 'python3,cc,rm',
+    'streaming-memory': 'python3,time,rm',
+    'public-text': 'python3',
+}
+
+
 def render(root, engine, image, head):
     flags = ['--cpus=2', '--memory=6g', '--memory-swap=6g',
              '--tmpfs', '/xdev:rw,size=8m', '--tmpfs', '/xdev/inner:rw,size=8m',
              '-e', 'HOARD_REQUIRE_XDEV=1', '-e', 'HOARD_HEAD=' + head,
              '-e', 'SHELL=/bin/sh', '-e', 'HOME=/build-home', '-e', 'TMPDIR=/work-tmp',
+             '-e', 'PATH=/work/.wolf-bin:/usr/bin:/bin',
              '-e', 'WOLF_STD=/work/.wolf-bin/std', '-v', str(root) + ':/work', '-w', '/work']
     lines = ['engine ' + shlex.join([engine, *flags]), 'floor 35 ' + shlex.quote(str(root))]
     inputs = json.loads((root / 'ci/compression-gate-transfer.json').read_text())['files']
     paths = [item['path'] for item in inputs] + ['ci/compression-gate-transfer.json']
     for path in paths:
         lines.append('rig ' + shlex.quote(str(root / path)) + ' ' + shlex.quote('committed=%s:%s:%s' % (root, head, path)))
-    tools = 'python3,bash,git,cc,curl,gpg,make,tar,gzip,bzip2,xz,lzma,zstd,clang,ld.lld,readelf,time'
-    for name, command in gate_commands(root):
+    commands = gate_commands(root)
+    if set(TOOLS) != {name for name, _ in commands}:
+        raise ValueError('gate tool declarations differ from complete step set')
+    for name, command in commands:
         lines.append('step %s image=%s tools=%s -- %s' %
-                     (name, image, tools, shlex.join([engine, 'run', '--rm', *flags, image, *command])))
+                     (name, image, TOOLS[name], shlex.join([engine, 'run', '--rm', *flags, image, *command])))
     return '\n'.join(lines) + '\n'
 
 
