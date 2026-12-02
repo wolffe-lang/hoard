@@ -1,4 +1,1025 @@
 {
-  "observations": {},
+  "observations": {
+    "cz-oracle-gnu-bzip2-create-file": {
+      "archive_sha256": "bef19315c35c5088dff0af7967d14719f0428cb965ebd5786c50ee63554b6a88",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bef19315c35c5088dff0af7967d14719f0428cb965ebd5786c50ee63554b6a88"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-gnu-bzip2-create-stdout": {
+      "archive_sha256": "bef19315c35c5088dff0af7967d14719f0428cb965ebd5786c50ee63554b6a88",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bef19315c35c5088dff0af7967d14719f0428cb965ebd5786c50ee63554b6a88"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bef19315c35c5088dff0af7967d14719f0428cb965ebd5786c50ee63554b6a88"
+      }
+    },
+    "cz-oracle-gnu-bzip2-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-bzip2-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-bzip2-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-bzip2-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-gzip-create-file": {
+      "archive_sha256": "f0d7a439573e3c479d7d63597f7896ae9633e26cf4d77c8e9d76b78c57ea47f2",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "f0d7a439573e3c479d7d63597f7896ae9633e26cf4d77c8e9d76b78c57ea47f2"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-gnu-gzip-create-stdout": {
+      "archive_sha256": "f0d7a439573e3c479d7d63597f7896ae9633e26cf4d77c8e9d76b78c57ea47f2",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "f0d7a439573e3c479d7d63597f7896ae9633e26cf4d77c8e9d76b78c57ea47f2"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "f0d7a439573e3c479d7d63597f7896ae9633e26cf4d77c8e9d76b78c57ea47f2"
+      }
+    },
+    "cz-oracle-gnu-gzip-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-gzip-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-gzip-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-gzip-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-lzma-create-file": {
+      "archive_sha256": "1c34a2d865793157b308df0d212c9e8cabf4ab227fba1a551f6e285a9406ee87",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c34a2d865793157b308df0d212c9e8cabf4ab227fba1a551f6e285a9406ee87"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-gnu-lzma-create-stdout": {
+      "archive_sha256": "1c34a2d865793157b308df0d212c9e8cabf4ab227fba1a551f6e285a9406ee87",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c34a2d865793157b308df0d212c9e8cabf4ab227fba1a551f6e285a9406ee87"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c34a2d865793157b308df0d212c9e8cabf4ab227fba1a551f6e285a9406ee87"
+      }
+    },
+    "cz-oracle-gnu-lzma-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-lzma-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-lzma-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-lzma-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-xz-create-file": {
+      "archive_sha256": "ea831b9de38acf11a8e302ac73d6063db41887857f5be3c07fc731abb2ee15e6",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "ea831b9de38acf11a8e302ac73d6063db41887857f5be3c07fc731abb2ee15e6"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-gnu-xz-create-stdout": {
+      "archive_sha256": "ea831b9de38acf11a8e302ac73d6063db41887857f5be3c07fc731abb2ee15e6",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "ea831b9de38acf11a8e302ac73d6063db41887857f5be3c07fc731abb2ee15e6"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "ea831b9de38acf11a8e302ac73d6063db41887857f5be3c07fc731abb2ee15e6"
+      }
+    },
+    "cz-oracle-gnu-xz-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-xz-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-xz-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-xz-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-zstd-create-file": {
+      "archive_sha256": "a467e73adf1521327fdd45388bb8fa3303b39c4b7e6b4cff8db988938938c82e",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "a467e73adf1521327fdd45388bb8fa3303b39c4b7e6b4cff8db988938938c82e"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-gnu-zstd-create-stdout": {
+      "archive_sha256": "a467e73adf1521327fdd45388bb8fa3303b39c4b7e6b4cff8db988938938c82e",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "a467e73adf1521327fdd45388bb8fa3303b39c4b7e6b4cff8db988938938c82e"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7"
+      },
+      "plain_sha256": "1c16a40296e5298c3c327a4b33f44fe85acca887da9978f288488cf13d957ec7",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "a467e73adf1521327fdd45388bb8fa3303b39c4b7e6b4cff8db988938938c82e"
+      }
+    },
+    "cz-oracle-gnu-zstd-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-zstd-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-gnu-zstd-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-gnu-zstd-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-bzip2-create-file": {
+      "archive_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-pax-bzip2-create-stdout": {
+      "archive_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      }
+    },
+    "cz-oracle-pax-bzip2-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-bzip2-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-bzip2-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-bzip2-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-gzip-create-file": {
+      "archive_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-pax-gzip-create-stdout": {
+      "archive_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      }
+    },
+    "cz-oracle-pax-gzip-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-gzip-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-gzip-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-gzip-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-lzma-create-file": {
+      "archive_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-pax-lzma-create-stdout": {
+      "archive_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      }
+    },
+    "cz-oracle-pax-lzma-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-lzma-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-lzma-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-lzma-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-xz-create-file": {
+      "archive_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-pax-xz-create-stdout": {
+      "archive_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      }
+    },
+    "cz-oracle-pax-xz-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-xz-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-xz-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-xz-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-zstd-create-file": {
+      "archive_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-pax-zstd-create-stdout": {
+      "archive_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      }
+    },
+    "cz-oracle-pax-zstd-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-zstd-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-pax-zstd-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-pax-zstd-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-bzip2-create-file": {
+      "archive_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-ustar-bzip2-create-stdout": {
+      "archive_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "cc5cf6bc88752fadb047443a979eb010a3beb4dbbce7647e9b462fb63ad0a804"
+      }
+    },
+    "cz-oracle-ustar-bzip2-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-bzip2-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-bzip2-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-bzip2-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-gzip-create-file": {
+      "archive_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-ustar-gzip-create-stdout": {
+      "archive_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "bb84b437d17585c3bd241738246003a8ee5f60e70e82f3299412f9ad359b2f8f"
+      }
+    },
+    "cz-oracle-ustar-gzip-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-gzip-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-gzip-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-gzip-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-lzma-create-file": {
+      "archive_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-ustar-lzma-create-stdout": {
+      "archive_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "491396744da71c83ec20caae39f38ae76d30e943f045c1322ae3035586e2b6fc"
+      }
+    },
+    "cz-oracle-ustar-lzma-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-lzma-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-lzma-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-lzma-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-xz-create-file": {
+      "archive_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-ustar-xz-create-stdout": {
+      "archive_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "846ab9af2892f71f7c7c7d99c0e381071619771f4ed5510c919b452cdee12f0a"
+      }
+    },
+    "cz-oracle-ustar-xz-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-xz-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-xz-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-xz-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-zstd-create-file": {
+      "archive_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cz-oracle-ustar-zstd-create-stdout": {
+      "archive_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f",
+      "compressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      },
+      "decompressor": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862"
+      },
+      "plain_sha256": "24961a12bccbdbb92b89e433c42f9b5d2b82f77e13971cb8c78ea62712ac2862",
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "415bf34da2d67a0c17b4282e96d95d4bd3ef529181f89386eefaee1cca1c1d2f"
+      }
+    },
+    "cz-oracle-ustar-zstd-extract-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-zstd-extract-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "tree_sha256": "c172eb77b5f74486bc41dc2d9888bc7f2f0bf71b2bc318442c96694774b11055"
+    },
+    "cz-oracle-ustar-zstd-list-file": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    },
+    "cz-oracle-ustar-zstd-list-stdin": {
+      "tar": {
+        "status": 0,
+        "stderr_hex": "",
+        "stdout_sha256": "8499972d8d1326ea49043b8fb36be87430a7dc60a7b40fa135d58a1aa7207aba"
+      }
+    }
+  },
   "schema": 1
 }
