@@ -33,7 +33,7 @@ FORMATS = ('gnu', 'ustar', 'pax')
 # Features outside this stage. Rows for them are not counted as agreement;
 # each is named so a later stage can retire it.
 NOT_YET = [
-    ('compression', '-z/-j/-J/--zstd/-a/-I: the in-process codecs come later'),
+    ('compression', '-z/-j/-J/--zstd/-a/-I: external-program plumbing comes later; the separate compression probes measure the oracle only'),
     ('device-extract', 'creating character and block nodes needs a mknod surface the standard library lacks; the hosted root job records the oracle only'),
     ('totals-signal', '--totals=SIGNAL: totals printed on a signal need a handler while the archive is read or written'),
     ('name-maps', '--owner-map/--group-map and names without an id that the password file does not hold'),
