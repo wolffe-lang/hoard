@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "mode": "0644",
+      "path": "ci/oracle.Containerfile",
+      "sha256": "3020b83b459cdfc237c2a352d53512fd9d8c9870316b8c85e18167e2c6527241"
+    },
+    {
+      "mode": "0755",
+      "path": "ci/apt-retry",
+      "sha256": "fd366d3bb3e53b9f26da6d8b991902d21e0ed45e0ad2baa7b6a9d7a47cd46c76"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/bootstrap/ca-certificates_20260816ubuntu0.24.04.2_all.deb",
+      "sha256": "f9fbacd417b515450b831032cc39d18059e9874e67525679a43c16071dabf9a0"
+    }
+  ],
+  "version": 1
+}
