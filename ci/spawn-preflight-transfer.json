@@ -1,0 +1,40 @@
+{
+  "files": [
+    {
+      "mode": "0644",
+      "path": "wolf-toolchain.toml",
+      "sha256": "0fdbbdba19271aea19b31a5069e52bdd5fd79e0af04d71beefc5b68f524264ad"
+    },
+    {
+      "mode": "0644",
+      "path": "hoard-oracle.toml",
+      "sha256": "1ba5e0eb4a3fa2ce97bcecaeb063ae1ef7506a69797d5a4bb2b6f4235d6e0465"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/fetch-toolchain",
+      "sha256": "2dbb7a5555cca90cb1d9284f54b8921b1b3d76771b6ceb652fb5cdb1b4ba67f7"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/spawn_probe.lu",
+      "sha256": "94958a6ffa105dd1d7e93b6e19633ec82e677e5475646bf517a783d8eb31a46b"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/spawn_probe.py",
+      "sha256": "8485e9d5d495eddcf9f6ac176fd0dc0b1b69da7eea3531a16f7e8f2fecb79003"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_spawn_probe.py",
+      "sha256": "f22fe9418331a427ab978a57211066ee5a9f0bcd5d6d51c0d8be3f14d5f4c47a"
+    },
+    {
+      "mode": "0755",
+      "path": "tests/build_spawn_probe",
+      "sha256": "45797afbdc61025f474169a8af82ee522c1ed91a30f4490861306f7558472d9e"
+    }
+  ],
+  "version": 1
+}
