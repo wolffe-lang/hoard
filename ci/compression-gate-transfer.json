@@ -53,12 +53,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "8358bd63a1fe21f26f19d629443b4ad27e4971b909ec8dc7599d864a912b4558"
+      "sha256": "e3669bd18c50105dc62c1bf017ff03abad2c255385469b94aa99d34a76f5bcc4"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "27fb8be20fe70ab3a332d10b6e3f74192b0b6f3c14dec4d8c8bcb8e690cb3f55"
+      "sha256": "ebb908b833703e50bebdcbd51dcc1feb3f5b2ad5fc57beaa196cd8b900ebf570"
     },
     {
       "mode": "0755",
