@@ -1,0 +1,36 @@
+#!/bin/sh
+# Build only the std spawn witness, not hoard command acceptance.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$root"
+tier=${1:?expected native or static}
+case "$tier" in native|static) ;; *) printf '%s\n' 'expected native or static' >&2; exit 64 ;; esac
+tools/fetch-toolchain --verify
+export WOLF_STD="$root/.wolf-bin/std" SHELL=/bin/sh CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=2
+mkdir -p target/spawn/home target/tmp "target/spawn/$tier"
+export HOME="$root/target/spawn/home" TMPDIR="$root/target/tmp"
+case "$tier" in
+    native)
+        .wolf-bin/wolf build --no-cache --deny-warnings tests/spawn_probe.lu -o target/spawn/native/probe
+        ;;
+    static)
+        [ "$(uname -s):$(uname -m)" = Linux:x86_64 ] || { printf '%s\n' 'FAIL cz-spawn-static-build: requires Linux x86-64'; exit 1; }
+        real=$(command -v cc)
+        mkdir -p target/spawn/static/bin
+        printf '#!/bin/sh\nexec "%s" -static "$@"\n' "$real" > target/spawn/static/bin/cc
+        chmod 755 target/spawn/static/bin/cc
+        PATH="$root/target/spawn/static/bin:$PATH" .wolf-bin/wolf build --release --no-cache --deny-warnings tests/spawn_probe.lu -o target/spawn/static/probe
+        readelf -hW target/spawn/static/probe > target/spawn/static/elf-header.txt
+        readelf -lW target/spawn/static/probe > target/spawn/static/elf-program-headers.txt
+        if ! grep -Eq 'Type: +EXEC' target/spawn/static/elf-header.txt; then
+            printf '%s\n' 'FAIL cz-spawn-static-build: not an executable ELF'
+            exit 1
+        fi
+        if grep -q INTERP target/spawn/static/elf-program-headers.txt; then
+            printf '%s\n' 'FAIL cz-spawn-static-build: dynamic interpreter present'
+            exit 1
+        fi
+        ;;
+    *) printf '%s\n' 'expected native or static' >&2; exit 64 ;;
+esac
+printf 'PASS cz-spawn-%s-build\n' "$tier"
