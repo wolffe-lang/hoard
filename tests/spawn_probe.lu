@@ -1,0 +1,6 @@
+//! member: false
+//! Native spawn adequacy predictions before compression plumbing changes.
+//! 1. Existing pipes and descriptor maps preserve bounded binary bytes.
+//! 2. Children inherit the supplied environment and mapped standard handles.
+//! 3. wait_status preserves a nonzero child exit code without renumbering it.
+//! This measures existing std, not hoard compression or signal behavior.
