@@ -2,6 +2,12 @@
 
 ## Unreleased — 0.1.0
 
+- Prepare the compression oracle: snapshot zstd, gzip 1.13 first on its
+  PATH, executable digest checks and 90 pinned GNU-only observations across
+  gzip, bzip2, xz, lzma and zstd. Creation is compared after decompression;
+  listing, status, diagnostics and extracted trees are checked too. Hoard's
+  compression options remain unimplemented.
+
 - Report a member lost after a GNU long-name record or pax extended header
   also when the archive ends there with zero blocks, a lone zero block,
   fewer than 512 zero bytes or zero padding to the record, read past under
