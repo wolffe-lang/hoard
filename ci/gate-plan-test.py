@@ -23,6 +23,19 @@ class GatePlan(unittest.TestCase):
         self.assertIn(('compression-oracle', ['python3', '-I', 'tools/compression-oracle']), rows)
         self.assertEqual(rows[-1][0], 'public-text')
 
+    def test_tools_are_declared_per_step(self):
+        lines = self.module().render(ROOT, '/approved/podman', 'immutable-image', 'f' * 40).splitlines()
+        declarations = {}
+        for line in lines:
+            if line.startswith('step '):
+                tokens = shlex.split(line)
+                declarations[tokens[1]] = next(t[6:] for t in tokens if t.startswith('tools=')).split(',')
+        self.assertTrue(all('git' not in tools for tools in declarations.values()))
+        self.assertEqual(declarations['format'], ['wolf'])
+        self.assertEqual(declarations['gate-plan-test'], ['python3'])
+        self.assertEqual(declarations['compression-oracle'], ['python3', 'tar', 'sh', 'gzip', 'bzip2', 'xz', 'lzma', 'zstd'])
+        self.assertNotIn('gzip', declarations['public-text'])
+
     def test_container_plan_preserves_commands(self):
         module = self.module()
         lines = module.render(ROOT, '/approved/podman', 'immutable-image', 'f' * 40).splitlines()
