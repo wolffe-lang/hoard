@@ -3,3 +3,75 @@
 //! reconstructed from a coarsened error row. Measure os_error immediately
 //! after start fails, after first setting a different known filesystem error.
 //! Required observations: missing -> 2, denied -> 13, not-directory -> 20.
+
+use std.env
+use std.fs
+use std.process
+
+fn attempt(c: process.Command, job: bool) -> process.Child ! {unsupported, invalid, not_found, denied, io} {
+    if job { return process.start_job(c, 0 - 1, 0)? }
+    process.start(c)?
+}
+
+fn main() {
+    let args = env.args()
+    if args.len != 2 { process.exit(64); return }
+    let operation = args[0]
+    let mode = args[1]
+    if operation != "plain" && operation != "mapped" && operation != "job" { process.exit(64); return }
+    let bad = env.get("HOARD_PROBE_BAD") else ""
+    if bad.len == 0 { process.exit(64); return }
+    var program = ""
+    var expected = 0
+    if mode == "missing" {
+        program = bad + ".missing"
+        expected = 2
+    } else if mode == "denied" {
+        program = bad
+        expected = 13
+    } else if mode == "notdir" {
+        program = bad + "/child"
+        expected = 20
+    } else {
+        process.exit(64)
+        return
+    }
+    // Establish a different, real host filesystem error before the spawn.
+    let poison = if mode == "notdir" then bad + ".missing" else bad + "/poison"
+    let f = fs.open(poison) else |_| { fs.File { fd: 0 - 1 } }
+    let before = os_error()
+    let wanted_before = if mode == "notdir" then 2 else 20
+    if f.fd >= 0 {
+        fs.close(take f) else |_| {}
+        print("FAIL cz-spawn-errno-precondition")
+        process.exit(1)
+        return
+    }
+    if before != wanted_before {
+        print("OBS precondition errno={before} expected={wanted_before}")
+        print("FAIL cz-spawn-errno-precondition")
+        process.exit(1)
+        return
+    }
+    var c = process.command(program)
+    if operation != "plain" {
+        process.set_stdin(mut c, fs.stdin())
+        process.set_stdout(mut c, fs.stdout())
+        process.set_stderr(mut c, fs.stderr())
+    }
+    var number = 0
+    var row = "started"
+    let child = attempt(c, operation == "job") else |e| {
+        number = os_error()
+        row = "{e}"
+        process.Child { slot: 0 - 1 }
+    }
+    if child.slot >= 0 { let _ = process.wait_status(take child) else 0 - 999 }
+    print("OBS operation={operation} mode={mode} row={row} before={before} errno={number} expected={expected}")
+    if row != "started" && number == expected {
+        print("PASS cz-spawn-errno-{operation}-{mode}")
+    } else {
+        print("FAIL cz-spawn-errno-{operation}-{mode}")
+        process.exit(1)
+    }
+}
