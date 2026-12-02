@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Ninety oracle-only compression observations; not hoard conformance.
+
+--record captures a candidate for review. A normal run only checks the committed
+observations and never updates them. No tar or codec implementation is imported.
+"""
+import argparse
+import hashlib
+import importlib.util
+from importlib.machinery import SourceFileLoader
+import json
+import os
+import pathlib
+import platform
+import stat
+import subprocess
+import tempfile
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+FORMATS = ('gnu', 'ustar', 'pax')
+COMPRESSORS = {'gzip': '-z', 'bzip2': '-j', 'xz': '-J', 'lzma': '--lzma', 'zstd': '--zstd'}
+FORMS = ('create-file', 'create-stdout', 'list-file', 'list-stdin', 'extract-file', 'extract-stdin')
+
+
+def case_names():
+    return ['cz-oracle-%s-%s-%s' % (fmt, codec, form)
+            for fmt in FORMATS for codec in COMPRESSORS for form in FORMS]
+
+
+def check_observations(actual, expected):
+    if set(actual) != set(expected):
+        raise ValueError('observation keys differ: missing=%s extra=%s' %
+                         (sorted(set(expected) - set(actual)), sorted(set(actual) - set(expected))))
+    for name in sorted(actual):
+        if actual[name] != expected[name]:
+            raise ValueError('observation differs: ' + name)
+
+
+def inventory(root):
+    rows = {}
+    groups = {}
+    for path in sorted(root.rglob('*')):
+        name = str(path.relative_to(root))
+        info = path.lstat()
+        row = dict(mode=stat.S_IMODE(info.st_mode), uid=info.st_uid,
+                   gid=info.st_gid, mtime_ns=info.st_mtime_ns)
+        if stat.S_ISREG(info.st_mode):
+            with path.open('rb') as stream:
+                checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+            row.update(type='file', size=info.st_size, sha256=checksum)
+            groups.setdefault((info.st_dev, info.st_ino), []).append(name)
+        elif stat.S_ISDIR(info.st_mode):
+            row.update(type='directory')
+        elif stat.S_ISLNK(info.st_mode):
+            row.update(type='symlink', target=os.readlink(path))
+        else:
+            raise ValueError('unexpected fixture type: ' + name)
+        rows[name] = row
+    for members in groups.values():
+        for name in members:
+            rows[name]['hardlinks'] = sorted(members)
+    return rows
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def summary(result):
+    return dict(status=result.returncode, stdout_sha256=sha(result.stdout), stderr_hex=result.stderr.hex())
+
+
+def execute(argv, cwd, env, data=None):
+    return subprocess.run(argv, cwd=cwd, env=env, input=data, capture_output=True, timeout=30)
+
+
+def successful(result, label):
+    if result.returncode != 0 or result.stderr:
+        raise ValueError('%s failed: %s' % (label, json.dumps(summary(result), sort_keys=True)))
+
+
+def fixture(root):
+    source = root / 'source'
+    source.mkdir()
+    (source / 'dir').mkdir()
+    (source / 'f').write_bytes(bytes(range(256)) * 256 + b'!')
+    (source / 'f').chmod(0o644)
+    (source / 'dir/a').write_bytes(b'two\n')
+    (source / 'dir/a').chmod(0o640)
+    os.link(source / 'f', source / 'hard')
+    (source / 'sym').symlink_to('f')
+    return source
+
+
+def observe(fmt, codec, form, work, env):
+    source = fixture(work)
+    recipe = ['--format=' + fmt, '--owner=0', '--group=0', '--numeric-owner', '--mtime=@1700000000']
+    if fmt == 'pax':
+        recipe += ['--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime']
+    members = ['f', 'hard', 'dir', 'sym']
+    plain = execute(['tar', *recipe, '-cf', '-', *members], source, env)
+    successful(plain, 'plain create')
+    encoded = execute([codec], work, env, plain.stdout)
+    successful(encoded, 'bare compressor')
+    path = work / 'input.tar.compressed'
+    path.write_bytes(encoded.stdout)
+    option = COMPRESSORS[codec]
+    if form.startswith('create-'):
+        destination = str(work / 'created') if form == 'create-file' else '-'
+        result = execute(['tar', *recipe, option, '-cf', destination, *members], source, env)
+        successful(result, 'compressed create')
+        archive = (work / 'created').read_bytes() if form == 'create-file' else result.stdout
+        if form == 'create-file' and result.stdout:
+            raise ValueError('file create wrote archive bytes to stdout')
+        if archive != encoded.stdout:
+            raise ValueError('compressed bytes differ from plain archive piped into bare program')
+        decoded = execute([codec, '-d'], work, env, archive)
+        successful(decoded, 'decompress')
+        if decoded.stdout != plain.stdout:
+            raise ValueError('decompressed bytes differ from plain archive')
+        return dict(tar=summary(result), plain_sha256=sha(plain.stdout), archive_sha256=sha(archive),
+                    compressor=summary(encoded), decompressor=summary(decoded))
+    if form.startswith('list-'):
+        baseline = execute(['tar', '-tf', '-'], work, env, plain.stdout)
+        argv = ['tar', '-tf', str(path)] if form == 'list-file' else ['tar', option, '-tf', '-']
+        result = execute(argv, work, env, None if form == 'list-file' else encoded.stdout)
+        successful(baseline, 'plain list')
+        if summary(result) != summary(baseline):
+            raise ValueError('compressed listing differs from plain listing: ' + json.dumps(summary(result), sort_keys=True))
+        return dict(tar=summary(result))
+    baseline_dir = work / 'plain-tree'
+    actual_dir = work / 'compressed-tree'
+    baseline_dir.mkdir()
+    actual_dir.mkdir()
+    baseline = execute(['tar', '-xf', '-'], baseline_dir, env, plain.stdout)
+    argv = ['tar', option, '-xf', str(path)] if form == 'extract-file' else ['tar', option, '-xf', '-']
+    result = execute(argv, actual_dir, env, None if form == 'extract-file' else encoded.stdout)
+    successful(baseline, 'plain extract')
+    if summary(result) != summary(baseline):
+        raise ValueError('compressed extraction streams differ from plain extraction: ' + json.dumps(summary(result), sort_keys=True))
+    expected_tree = inventory(baseline_dir)
+    actual_tree = inventory(actual_dir)
+    if actual_tree != expected_tree:
+        raise ValueError('compressed extraction tree differs from plain extraction')
+    return dict(tar=summary(result), tree_sha256=sha(json.dumps(actual_tree, sort_keys=True).encode()))
+
+
+def load_environment():
+    path = ROOT / 'tools/compression-env'
+    spec = importlib.util.spec_from_loader('compression_env', SourceFileLoader('compression_env', str(path)))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--list', action='store_true')
+    parser.add_argument('--only', choices=case_names())
+    parser.add_argument('--record', type=pathlib.Path, help='capture observations for manual review, not a gate verdict')
+    args = parser.parse_args()
+    if args.list:
+        print('\n'.join(case_names()))
+        return 0
+    if platform.system() != 'Linux':
+        raise ValueError('run the oracle-only compression probes in the pinned Linux image')
+    pins = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())
+    packages = pathlib.Path('/opt/oracle-packages.tsv').read_bytes()
+    if sha(packages) != pins['environment']['packages_sha256']:
+        raise ValueError('compression package closure differs from pin')
+    module = load_environment()
+    env = module.compression_environment(ROOT)
+    identities = module.verify_program_identities(ROOT, env, pins)
+    target = ROOT / 'target/compression'
+    (target / 'programs.json').write_text(json.dumps(identities, sort_keys=True, indent=2) + '\n')
+    print('PASS cz-path-pinned-gzip', flush=True)
+    for name, item in sorted(identities.items()):
+        print('PROGRAM %s sha256=%s path=%s' % (name, item['sha256'], item['path']), flush=True)
+    print('PASS cz-program-identities', flush=True)
+    expected = None if args.record else json.loads((ROOT / 'tests/compression-oracle.json').read_text())['observations']
+    actual = {}
+    failed = False
+    os.umask(0o022)
+    for fmt in FORMATS:
+        for codec in COMPRESSORS:
+            for form in FORMS:
+                name = 'cz-oracle-%s-%s-%s' % (fmt, codec, form)
+                if args.only and args.only != name:
+                    continue
+                try:
+                    with tempfile.TemporaryDirectory(prefix='oracle-', dir=target / 'tmp') as folder:
+                        actual[name] = observe(fmt, codec, form, pathlib.Path(folder), env)
+                    if expected is not None:
+                        check_observations({name: actual[name]}, {name: expected[name]} if name in expected else {})
+                    print(('MEASURE ' if args.record else 'PASS ') + name, flush=True)
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    print('FAIL ' + name, flush=True)
+                    print('  ' + str(error), flush=True)
+                    failed = True
+    payload = dict(schema=1, observations=actual)
+    (target / 'observations.json').write_text(json.dumps(payload, sort_keys=True, indent=2) + '\n')
+    if expected is not None and not args.only:
+        try:
+            check_observations(actual, expected)
+        except ValueError as error:
+            print('FAIL cz-oracle-observation-set\n  ' + str(error), flush=True)
+            failed = True
+    if args.record:
+        if failed:
+            print('FAIL cz-oracle-capture: invariant failure; candidate not written', flush=True)
+        else:
+            args.record.write_text(json.dumps(payload, sort_keys=True, indent=2) + '\n')
+            print('MEASUREMENT oracle-only; review before pinning; not hoard conformance', flush=True)
+    return int(failed)
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as error:
+        print('FAIL cz-oracle-environment\n  ' + str(error), flush=True)
+        raise SystemExit(1)
