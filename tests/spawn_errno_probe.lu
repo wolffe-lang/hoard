@@ -1,0 +1,5 @@
+//! member: false
+//! Spawn-failure diagnostics need the actual host errno, not a guessed number
+//! reconstructed from a coarsened error row. Measure os_error immediately
+//! after start fails, after first setting a different known filesystem error.
+//! Required observations: missing -> 2, denied -> 13, not-directory -> 20.
