@@ -29,5 +29,15 @@ signing_fingerprint = "155D3FC500C834486D1EEA677FD9FCCB000BEEEE"
 configure = ["--prefix=/opt/hoard-oracle/gzip"]
 binary_sha256 = "32b05fb427d77f6092c216a377b3fdce8a1bf77a6d693eaddd8659b376b3bb68"
 
+# Snapshot executables used only by the compression probes. The signed tar
+# and gzip build identities above remain separate from distro executables.
+[compression_programs]
+bzip2 = "909769e6f36ab54e52f1099d59aec0e8d2f27b8c53f95c63429f5c571e027ada"
+xz = "9e38d1c49a0817d6c73e49b912a99baf88b8880da472289b43d3e2adfb2b522e"
+lzma = "9e38d1c49a0817d6c73e49b912a99baf88b8880da472289b43d3e2adfb2b522e"
+zstd = "7c5468b370f7c47eda07281e3437fafc568f95d10420051e3aa522709f9342c5"
+sh = "86d31f6fb799e91fa21bad341484564510ca287703a16e9e46c53338776f4f42"
+python3 = "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+
 [keyring]
 url = "https://ftp.gnu.org/gnu/gnu-keyring.gpg"

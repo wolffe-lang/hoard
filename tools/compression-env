@@ -8,6 +8,7 @@ import hashlib
 import os
 import pathlib
 import shutil
+import sys
 
 PROGRAMS = ('tar', 'gzip', 'bzip2', 'xz', 'lzma', 'zstd')
 
@@ -35,4 +36,28 @@ def program_identities(env):
         if hashes[0] != hashes[1]:
             raise ValueError('compression program changed while hashing: ' + name)
         identities[name] = dict(path=str(path), sha256=hashes[0])
+    return identities
+
+
+def verify_program_identities(root, env, pins):
+    identities = program_identities(env)
+    for name in ('tar', 'gzip'):
+        if identities[name]['path'] != str(pathlib.Path(root).resolve() / '.oracle' / name):
+            raise ValueError('pinned compression program not selected: ' + name)
+    # Record the interpreter that actually runs the probe, not a possibly
+    # different python found on the compressor PATH.
+    runtime = pathlib.Path(sys.executable)
+    with runtime.open('rb') as stream:
+        first = hashlib.file_digest(stream, 'sha256').hexdigest()
+    with runtime.open('rb') as stream:
+        second = hashlib.file_digest(stream, 'sha256').hexdigest()
+    if first != second:
+        raise ValueError('compression program changed while hashing: python3')
+    identities['python3'] = dict(path=str(runtime), sha256=first)
+    for name, item in identities.items():
+        expected = pins[name]['binary_sha256'] if name in ('tar', 'gzip') else pins.get('compression_programs', {}).get(name)
+        if not expected:
+            raise ValueError('missing compression pin: ' + name)
+        if item['sha256'] != expected:
+            raise ValueError('compression program identity mismatch: ' + name)
     return identities
