@@ -4,3 +4,134 @@
 //! 2. Children inherit the supplied environment and mapped standard handles.
 //! 3. wait_status preserves a nonzero child exit code without renumbering it.
 //! This measures existing std, not hoard compression or signal behavior.
+
+use std.env
+use std.fs
+use std.process
+
+fn report(name: str, ok: bool) -> bool {
+    if ok { print("PASS {name}") } else { print("FAIL {name}") }
+    ok
+}
+
+fn echo_child(marker: bool) {
+    var input = fs.stdin()
+    var output = fs.stdout()
+    var done = false
+    var failed = false
+    while !done {
+        let chunk = fs.read_chunk(mut input, 64) else |e| {
+            if "{e}" != "eof" { failed = true }
+            done = true
+            List[byte]()
+        }
+        if chunk.len > 0 {
+            fs.write_chunk(mut output, chunk) else |_| { failed = true }
+        }
+    }
+    if failed { process.exit(42); return }
+    if marker {
+        if (env.get("HOARD_PROBE_ENV") else "") == "inherited" {
+            fs.write(mut output, "ENV") else |_| { process.exit(43); return }
+        }
+        process.exit(7)
+    } else {
+        var err = fs.stderr()
+        fs.write(mut err, "ERR") else |_| { process.exit(44); return }
+    }
+}
+
+fn pipe_probe(program: str) {
+    var input = process.pipe() else |_| {
+        let _ = report("cz-spawn-pipe-map", false)
+        process.exit(1)
+        return
+    }
+    var output = process.pipe() else |_| {
+        let _ = report("cz-spawn-pipe-map", false)
+        process.exit(1)
+        return
+    }
+    var c = process.command(program)
+    process.push_arg(mut c, "child-pipe")
+    process.set_stdin(mut c, input.read)
+    process.set_stdout(mut c, output.write)
+    let child = process.start(c) else |_| {
+        let _ = report("cz-spawn-pipe-map", false)
+        process.exit(1)
+        return
+    }
+    var closed = true
+    fs.close(take input.read) else |_| { closed = false }
+    fs.close(take output.write) else |_| { closed = false }
+    let payload: List[byte] = [0 as byte, 255 as byte, 10 as byte, 1 as byte, 127 as byte, 128 as byte, 0 as byte, 42 as byte]
+    var wrote = true
+    fs.write_chunk(mut input.write, payload) else |_| { wrote = false }
+    fs.close(take input.write) else |_| { closed = false }
+    var got: List[byte] = []
+    var done = false
+    var read_ok = true
+    while !done {
+        let chunk = fs.read_chunk(mut output.read, 3) else |e| {
+            if "{e}" != "eof" { read_ok = false }
+            done = true
+            List[byte]()
+        }
+        for b in chunk { (mut got).push(b) }
+    }
+    fs.close(take output.read) else |_| { closed = false }
+    let status = process.wait_status(take child) else 0 - 999
+    var binary = got.len >= payload.len
+    var i = 0
+    while i < payload.len && binary {
+        if got[i] != payload[i] { binary = false }
+        i += 1
+    }
+    let inherited = got.len == 11 && got[8] == 69 as byte && got[9] == 78 as byte && got[10] == 86 as byte
+    var ok = report("cz-spawn-pipe-map", closed && wrote && read_ok)
+    if !report("cz-spawn-binary-bytes", binary) { ok = false }
+    if !report("cz-spawn-env-inherited", inherited) { ok = false }
+    if !report("cz-spawn-exit-status", status == 7) { ok = false }
+    if !ok { process.exit(1) }
+}
+
+fn standard_probe(program: str) {
+    var c = process.command(program)
+    process.push_arg(mut c, "child-stdio")
+    process.set_stdin(mut c, fs.stdin())
+    process.set_stdout(mut c, fs.stdout())
+    process.set_stderr(mut c, fs.stderr())
+    let child = process.start(c) else |_| {
+        let _ = report("cz-spawn-standard-handles", false)
+        process.exit(1)
+        return
+    }
+    let status = process.wait_status(take child) else 0 - 999
+    if !report("cz-spawn-standard-handles", status == 0) { process.exit(1) }
+}
+
+fn shell_probe() {
+    var c = process.command("/bin/sh")
+    process.push_arg(mut c, "-c")
+    process.push_arg(mut c, "exit 23")
+    let child = process.start(c) else |_| {
+        let _ = report("cz-spawn-shell-status", false)
+        process.exit(1)
+        return
+    }
+    let status = process.wait_status(take child) else 0 - 999
+    if !report("cz-spawn-shell-status", status == 23) { process.exit(1) }
+}
+
+fn main() {
+    let args = env.args()
+    let mode = if args.len > 0 then args[0] else "pipes"
+    if mode == "child-pipe" { echo_child(true); return }
+    if mode == "child-stdio" { echo_child(false); return }
+    let program = env.get("HOARD_PROBE_SELF") else ""
+    if program.len == 0 { eprint("probe requires its explicit executable path"); process.exit(64); return }
+    if mode == "pipes" { pipe_probe(program); return }
+    if mode == "stdio" { standard_probe(program); return }
+    if mode == "shell" { shell_probe(); return }
+    process.exit(64)
+}
