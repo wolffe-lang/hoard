@@ -17,7 +17,7 @@ def compression_environment(root, snapshot_path='/usr/bin:/bin'):
     scratch = root / 'target/compression'
     for name in ('home', 'tmp'):
         (scratch / name).mkdir(parents=True, exist_ok=True)
-    return dict(PATH=str(root / '.oracle') + os.pathsep + snapshot_path,
+    return dict(PATH=snapshot_path + os.pathsep + str(root / '.oracle'),
                 LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
                 HOME=str(scratch / 'home'), TMPDIR=str(scratch / 'tmp'))
 
