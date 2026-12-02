@@ -85,6 +85,7 @@ jobs:
           if-no-files-found: warn
           path: |
             target/tests
+            target/compression
             target/header-capture.json
             target/header-mismatch
             target/overflow-evidence
