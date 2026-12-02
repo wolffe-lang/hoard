@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Render every tools/gate leaf as a recorded, capped container step.
+
+The output is a venue-specific adapter, not a second hand-maintained gate list.
+Source inputs and modes come from the committed complete transfer manifest.
+"""
+import argparse
+import ast
+import json
+import pathlib
+import shlex
+import subprocess
+
+
+def gate_commands(root):
+    tree = ast.parse((root / 'tools/gate').read_text())
+    commands = []
+    for node in sorted(ast.walk(tree), key=lambda item: getattr(item, 'lineno', 0)):
+        assign = isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'steps' for t in node.targets)
+        append = isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name) and node.target.id == 'steps'
+        if assign or append:
+            commands.extend(ast.literal_eval(node.value))
+    if not commands or len({name for name, _ in commands}) != len(commands):
+        raise ValueError('gate plan has no steps or duplicate step names')
+    return commands
+
+
+def render(root, engine, image, head):
+    flags = ['--cpus=2', '--memory=6g', '--memory-swap=6g',
+             '--tmpfs', '/xdev:rw,size=8m', '--tmpfs', '/xdev/inner:rw,size=8m',
+             '-e', 'HOARD_REQUIRE_XDEV=1', '-e', 'HOARD_HEAD=' + head,
+             '-e', 'SHELL=/bin/sh', '-e', 'HOME=/build-home', '-e', 'TMPDIR=/work-tmp',
+             '-e', 'WOLF_STD=/work/.wolf-bin/std', '-v', str(root) + ':/work', '-w', '/work']
+    lines = ['engine ' + shlex.join([engine, *flags]), 'floor 35 ' + shlex.quote(str(root))]
+    inputs = json.loads((root / 'ci/compression-gate-transfer.json').read_text())['files']
+    paths = [item['path'] for item in inputs] + ['ci/compression-gate-transfer.json']
+    for path in paths:
+        lines.append('rig ' + shlex.quote(str(root / path)) + ' ' + shlex.quote('committed=%s:%s:%s' % (root, head, path)))
+    tools = 'python3,bash,git,cc,curl,gpg,make,tar,gzip,bzip2,xz,lzma,zstd,clang,ld.lld,readelf,time'
+    for name, command in gate_commands(root):
+        lines.append('step %s image=%s tools=%s -- %s' %
+                     (name, image, tools, shlex.join([engine, 'run', '--rm', *flags, image, *command])))
+    return '\n'.join(lines) + '\n'
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=pathlib.Path, required=True)
+    parser.add_argument('--engine', required=True)
+    parser.add_argument('--image', required=True)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    head = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    print(render(root, args.engine, args.image, head), end='')
