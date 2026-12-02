@@ -51,6 +51,16 @@
       "sha256": "f680e1a9dc881fc7be598b23933489d778cfb26dcdf9a9f229e15f539be68233"
     },
     {
+      "mode": "0644",
+      "path": "ci/gate-plan",
+      "sha256": "8358bd63a1fe21f26f19d629443b4ad27e4971b909ec8dc7599d864a912b4558"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/gate-plan-test.py",
+      "sha256": "27fb8be20fe70ab3a332d10b6e3f74192b0b6f3c14dec4d8c8bcb8e690cb3f55"
+    },
+    {
       "mode": "0755",
       "path": "ci/oracle-image",
       "sha256": "751ef6b03f35c5bb8b55275ab260dd5507706d3aa02094626032371d4ec3b6bc"
@@ -273,7 +283,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "b77c4a7e81563c2ec3ae73df8215fcb9b2fd2d914f644710a199bc0c8f2db7c2"
+      "sha256": "0211d398a61d125f256cdc6dfed65fa278a2b002076a08b396535673965ab48d"
     },
     {
       "mode": "0755",
