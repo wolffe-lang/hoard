@@ -1,0 +1,300 @@
+{
+  "files": [
+    {
+      "mode": "0644",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "3f55f649128c421af12f67e0b4b14cb0396313e15994aeb2b8abac4f630152c8"
+    },
+    {
+      "mode": "0644",
+      "path": ".gitignore",
+      "sha256": "fa1670a2f38984af937884c8462327fdfac0a43dc2842ea3ec3da93a95fa9317"
+    },
+    {
+      "mode": "0644",
+      "path": "CHANGELOG.md",
+      "sha256": "775ab7e100e58d4135bcedfe2cd41d6949efd9d9c176518b2f4ada55ddb49bc4"
+    },
+    {
+      "mode": "0644",
+      "path": "LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "mode": "0644",
+      "path": "LICENSE-TRAINING-DATA",
+      "sha256": "39d16667f8215642b3e1f6b65c5169dc4ca288c5cef87b17f2c16a0be5a74da3"
+    },
+    {
+      "mode": "0644",
+      "path": "README.md",
+      "sha256": "55d1ddc681919c25bf4a556690172ab65934640ee5df07337d08a445e78b8617"
+    },
+    {
+      "mode": "0755",
+      "path": "ci/apt-retry",
+      "sha256": "fd366d3bb3e53b9f26da6d8b991902d21e0ed45e0ad2baa7b6a9d7a47cd46c76"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/apt-retry-test.py",
+      "sha256": "ece8b1f46845653908723438273a5ef5ed8f4ac24bf000380aee5adba5b4e691"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/bootstrap/ca-certificates_20260816ubuntu0.24.04.2_all.deb",
+      "sha256": "f9fbacd417b515450b831032cc39d18059e9874e67525679a43c16071dabf9a0"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/compression-transfer.json",
+      "sha256": "f680e1a9dc881fc7be598b23933489d778cfb26dcdf9a9f229e15f539be68233"
+    },
+    {
+      "mode": "0755",
+      "path": "ci/oracle-image",
+      "sha256": "751ef6b03f35c5bb8b55275ab260dd5507706d3aa02094626032371d4ec3b6bc"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/oracle-image-test.py",
+      "sha256": "ac69993095dfc8e1bb02b11cd259bfd42391a6eb75097257a459f237b81aa7ca"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/oracle.Containerfile",
+      "sha256": "3020b83b459cdfc237c2a352d53512fd9d8c9870316b8c85e18167e2c6527241"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/tiers-test.py",
+      "sha256": "4a48db685250936b2239f55dd2da22798d0d466720103cf1e4752d2cf64bd6b1"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/tiers.py",
+      "sha256": "75b47ca032e0509fbeaeaa447e08a0ff33d9c5f8b84b169ded79e0575e024fd5"
+    },
+    {
+      "mode": "0644",
+      "path": "docs/DIVERGENCES.md",
+      "sha256": "c8008acdecb5f3184533d4869d08f031570b5b56bce1148e49686680ef513670"
+    },
+    {
+      "mode": "0644",
+      "path": "docs/MAP.md",
+      "sha256": "815b1e77278b1f3bf1d8a70dad4b3a6ddf54e3a99679d4d8c591bc6608ead753"
+    },
+    {
+      "mode": "0644",
+      "path": "hoard-oracle.toml",
+      "sha256": "1ba5e0eb4a3fa2ce97bcecaeb063ae1ef7506a69797d5a4bb2b6f4235d6e0465"
+    },
+    {
+      "mode": "0644",
+      "path": "src/archive/archive.lu",
+      "sha256": "974a4a70d9a6a87c56333183595949bd914553c9b5f51cfacf85a1137615a74c"
+    },
+    {
+      "mode": "0644",
+      "path": "src/dates/dates.lu",
+      "sha256": "7e7afa962bc7c4cb2154c7b57e6e273ec912d844bc98b639fa02e34d3376a6b0"
+    },
+    {
+      "mode": "0644",
+      "path": "src/globs/globs.lu",
+      "sha256": "539453ae40998f9c84e3aab7bf857a65e917d47bf1732c1a3ea5183017a266fe"
+    },
+    {
+      "mode": "0644",
+      "path": "src/header/header.lu",
+      "sha256": "99818e07083b14b92b2cb1a2a15e5eaee9484b410135f390929bb3952d0c0bbb"
+    },
+    {
+      "mode": "0644",
+      "path": "src/header_probe.lu",
+      "sha256": "c7511c8b351ed5bf3e23d222bd1e6a05545ff0523eeea91f395212d376edce5d"
+    },
+    {
+      "mode": "0644",
+      "path": "src/header_test.lu",
+      "sha256": "99603fe7e3651df8579bb4158538fedc9f140f3c06d992a59054dd3dfbce3fe5"
+    },
+    {
+      "mode": "0644",
+      "path": "src/hoard.lu",
+      "sha256": "ca980a232f444e1d69f10a54f9f51cee38c48b930ed5d1a2eb8f573c1c59038c"
+    },
+    {
+      "mode": "0644",
+      "path": "src/names/names.lu",
+      "sha256": "56f807b037e70982fc0632acad2c37741599d50809726965aa86ff8ef22e7ff4"
+    },
+    {
+      "mode": "0644",
+      "path": "src/names_test.lu",
+      "sha256": "697ff636f5434ba3e950aead58667cb344982055fb1343cde582828c0b8b1c22"
+    },
+    {
+      "mode": "0644",
+      "path": "src/opts/opts.lu",
+      "sha256": "aeffcadefb05ea98aff2d28b48e9fe089e451f33de49a5950b602f140d029100"
+    },
+    {
+      "mode": "0755",
+      "path": "tests/atime_preserve.py",
+      "sha256": "2eb7350c828852a7115441c3885894b98d44b8fa29f02d38745f3cda46105d4e"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/compiler-repro/contextual-int/main.lu",
+      "sha256": "ff6c198660b60a04b52222d7e71becd3cfdfbbb22c54e65204ea5be4b9eb0782"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/compiler-repro/default-integer/main.lu",
+      "sha256": "6a1e6f7080d8b685d22b8c2bc1cb789fba7fc27311efb12d46a21af030231a76"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/compiler-repro/explicit-i32/main.lu",
+      "sha256": "5c49eb2d9dd3b524c96f09817b6d71e25aa9a3c405d7c75748ee1f4ac7b2b10e"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/compiler-repro/explicit-int/main.lu",
+      "sha256": "a1c77927d548c66f2f3927a28138bee1d310ac804ce56f59390bdc2a3b6fb7a2"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/compression-oracle.json",
+      "sha256": "cc02469e9f9aea65826aae7fba2d79aec645b5b246ffde9d9c05f38b1460fccd"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/fixedclock.c",
+      "sha256": "39572775c9ccf1cf834e2b56e23f591005139c44337cdc6b3389da7915674f0b"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/header_oracle.py",
+      "sha256": "bdb10944d96d1b07eceb62003123cd2eeab2a45ebd83b52f2a7ff2dde569c290"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/root_devices.py",
+      "sha256": "74262b94492ce5333a88d66579112804b758f40081fb049ff2b2f1691d75145d"
+    },
+    {
+      "mode": "0755",
+      "path": "tests/tar_options_quotes.py",
+      "sha256": "f9c31c9e307452509aeff67dede1e5ce5e80400e3a268103993e095271853d71"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_checked_record.py",
+      "sha256": "741b1fcecdfe3c0ed182964ac4580634a4e4daa2f412e2911d7fd6a742fced9d"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_compression_environment.py",
+      "sha256": "f843107654889c0651bb1bcd603138eb39fb45d644f9fb37714ab291cf1ea648"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_compression_probe.py",
+      "sha256": "9b8582cf1eff54a8bcb818ea5433b74525a447bf9205e9c1067287aca00ef020"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_oracle_identity.py",
+      "sha256": "5a350070354be165ad988ef97b78427ac6fb00c6de6860b160a83ab9a579c004"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_toolchain.py",
+      "sha256": "757efa0bce33831c41dc91d96542464e638f5e2629d75bccbf8bf251172dc37c"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/truncated-archive.json",
+      "sha256": "d385dfd7c8cf675b5e912b96b20128ef04f1b6738ac7a87ced089937e8ae4ad2"
+    },
+    {
+      "mode": "0755",
+      "path": "tests/truncated_archive.py",
+      "sha256": "c07e87dd215eac51f2c76ae28c4299452271bdc7830df1711e30487058aa173f"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/ustar_overflow.py",
+      "sha256": "5f72b23e1370cfd0b7e1bc48340f213ac174f25e4071c64afb7085c73a724dd1"
+    },
+    {
+      "mode": "0755",
+      "path": "tests/vv_mtime.py",
+      "sha256": "70b8a1a8bffb1f5b117da4732bc4cc6e3a6c950ba38fba89b10a896c58d060db"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/build",
+      "sha256": "10bd92292e623fd6332ff798b995b5c0c10ea20c2d95ed3755152da5a21280d8"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/check-public",
+      "sha256": "b0b40ff738d6ea89c086c50ea495ab427d31e6a38b0342d055843afaf128f055"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/check-test",
+      "sha256": "3f65a2adefe9c84d66e89370aa1edc0608f4e5b0b8801aac8253d7809ff77c5d"
+    },
+    {
+      "mode": "0644",
+      "path": "tools/compression-env",
+      "sha256": "d46bc523b8b899c27e16a7c61a42cf4da834d12ae946ed89c52fdcbe92f1bcd9"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/compression-oracle",
+      "sha256": "b0af9dd054b1d79ef06e48525d3fc506ca50fc57b640c6c5e39025f7c162dc2c"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/fetch-oracle",
+      "sha256": "98bf94de5c28c2395a18824a77f775072f3fa1e5a3f77b00da0a9f36f0ed7386"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/fetch-toolchain",
+      "sha256": "2dbb7a5555cca90cb1d9284f54b8921b1b3d76771b6ceb652fb5cdb1b4ba67f7"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/gate",
+      "sha256": "b77c4a7e81563c2ec3ae73df8215fcb9b2fd2d914f644710a199bc0c8f2db7c2"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/memory",
+      "sha256": "3b8f410c359c376004291ba34de89d2b56d787bc812efe39fd542090c0b861c9"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/mkhoard",
+      "sha256": "b66838c25681d3053088c6faee5b7358a6af1b1ea1c9a53952563850fe61d251"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/oracle",
+      "sha256": "dcf366b2b2d376161f93e87c78f996b2544fb5bc1697106e2cb25a196f4f34f8"
+    },
+    {
+      "mode": "0644",
+      "path": "wolf-toolchain.toml",
+      "sha256": "0fdbbdba19271aea19b31a5069e52bdd5fd79e0af04d71beefc5b68f524264ad"
+    }
+  ],
+  "version": 1
+}
