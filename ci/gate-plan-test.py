@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""The recorded container plan must contain every complete gate leaf, in order."""
+import importlib.util
+from importlib.machinery import SourceFileLoader
+import pathlib
+import shlex
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class GatePlan(unittest.TestCase):
+    def module(self):
+        spec = importlib.util.spec_from_loader('gate_plan', SourceFileLoader('gate_plan', str(ROOT / 'ci/gate-plan')))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_all_gate_leaves(self):
+        rows = self.module().gate_commands(ROOT)
+        self.assertEqual(len(rows), 28)
+        self.assertEqual(len({name for name, _ in rows}), 28)
+        self.assertIn(('compression-oracle', ['python3', '-I', 'tools/compression-oracle']), rows)
+        self.assertEqual(rows[-1][0], 'public-text')
+
+    def test_container_plan_preserves_commands(self):
+        module = self.module()
+        lines = module.render(ROOT, '/approved/podman', 'immutable-image', 'f' * 40).splitlines()
+        steps = [shlex.split(line) for line in lines if line.startswith('step ')]
+        rows = module.gate_commands(ROOT)
+        self.assertEqual([row[1] for row in steps], [name for name, _ in rows])
+        for tokens, (_, command) in zip(steps, rows):
+            self.assertIn('image=immutable-image', tokens)
+            self.assertIn('--memory-swap=6g', tokens)
+            self.assertIn('--memory=6g', tokens)
+            self.assertIn('--cpus=2', tokens)
+            self.assertEqual(tokens[-len(command):], command)
+            self.assertEqual(tokens[tokens.index('--') + 1], '/approved/podman')
+        self.assertIn('floor 35 ' + str(ROOT), lines)
+
+
+if __name__ == '__main__':
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(GatePlan))
+    print(('PASS ' if result.wasSuccessful() else 'FAIL ') + 'cz-complete-gate-plan')
+    raise SystemExit(not result.wasSuccessful())
