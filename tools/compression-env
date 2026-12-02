@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""A shared, explicit environment for compression comparisons.
+
+The signed gzip build precedes snapshot programs on PATH. Executable hashes
+are evidence of what was run, not a substitute for checking the oracle pins.
+"""
+import hashlib
+import os
+import pathlib
+import shutil
+
+PROGRAMS = ('tar', 'gzip', 'bzip2', 'xz', 'lzma', 'zstd')
+
+
+def compression_environment(root, snapshot_path='/usr/bin:/bin'):
+    root = pathlib.Path(root).resolve()
+    scratch = root / 'target/compression'
+    for name in ('home', 'tmp'):
+        (scratch / name).mkdir(parents=True, exist_ok=True)
+    return dict(PATH=str(root / '.oracle') + os.pathsep + snapshot_path,
+                LC_ALL='C', TZ='UTC', SHELL='/bin/sh',
+                HOME=str(scratch / 'home'), TMPDIR=str(scratch / 'tmp'))
+
+
+def program_identities(env):
+    identities = {}
+    for name in (*PROGRAMS, 'sh'):
+        path = '/bin/sh' if name == 'sh' else shutil.which(name, path=env['PATH'])
+        if path is None:
+            raise ValueError('missing compression program: ' + name)
+        hashes = []
+        for _ in range(2):
+            with pathlib.Path(path).open('rb') as stream:
+                hashes.append(hashlib.file_digest(stream, 'sha256').hexdigest())
+        if hashes[0] != hashes[1]:
+            raise ValueError('compression program changed while hashing: ' + name)
+        identities[name] = dict(path=str(path), sha256=hashes[0])
+    return identities
