@@ -293,6 +293,15 @@ fn filter_status(mut r: Run, status: int) {
     }
 }
 
+/// Report the actual acknowledged remainder of a failed filtered record.
+/// Uses the ordinary archive filename/diagnostic path and schedules the fatal
+/// tail after child status. No inference from the compressor's outcome.
+pub fn report_short_write(mut r: Run, remainder: int, record: int) {
+    name_err(r, r.o.archive, "Wrote only {fmt.to_str(remainder)} of {fmt.to_str(record)} bytes")
+    r.fatal = true
+    r.filter_tail_needed = true
+}
+
 /// Close/reap an external filter on every operation exit, including fatal
 /// archive paths. Plain operations have an inactive filter and are unchanged.
 pub fn finish_filter(mut r: Run) {
@@ -556,14 +565,32 @@ fn pipe_bytes(mut file: fs.File, bytes: List[byte], mut tail: List[byte]) -> int
     offset
 }
 
+/// Actual progress of an aligned filtered write: completed record bytes,
+/// the acknowledged remainder of a failed record, and whether writing stopped.
+pub struct FilterProgress {
+    complete: int,
+    remainder: int,
+    failed: bool,
+}
+
+/// Write an aligned slab through the production bounded pipe path. A positive
+/// record size and whole-record slab are required; invalid shapes fail without
+/// IO. Retains only reusable tail storage and never fabricates progress.
+pub fn write_filter_records(mut file: fs.File, bytes: List[byte], mut tail: List[byte], record: int) -> FilterProgress {
+    if record <= 0 || bytes.len % record != 0 {
+        return FilterProgress { complete: 0, remainder: 0, failed: true }
+    }
+    let count = pipe_bytes(mut file, bytes, mut tail)
+    FilterProgress { complete: count - count % record, remainder: count % record, failed: count < bytes.len }
+}
+
 fn emit(mut w: Writer) {
     if w.filtered {
-        let count = pipe_bytes(mut w.file, w.rec, mut w.tail)
-        if count < w.record {
+        let progress = write_filter_records(mut w.file, w.rec, mut w.tail, w.record)
+        w.total += progress.complete
+        if progress.failed {
             w.failed = true
-            w.short_write = count
-        } else {
-            w.total += w.record
+            w.short_write = progress.remainder
         }
     } else {
         fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
@@ -635,13 +662,11 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
         if n > 0 {
             if w.fill == 0 && n % w.record == 0 {
                 if w.filtered {
-                    let count = pipe_bytes(mut w.file, r.scratch, mut w.tail)
-                    // Complete records precede the failing record; its actual
-                    // remainder, not the whole slab count, is the diagnostic.
-                    w.total += count - count % w.record
-                    if count < n {
+                    let progress = write_filter_records(mut w.file, r.scratch, mut w.tail, w.record)
+                    w.total += progress.complete
+                    if progress.failed {
                         w.failed = true
-                        w.short_write = count % w.record
+                        w.short_write = progress.remainder
                     }
                 } else {
                     fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
@@ -1317,26 +1342,14 @@ pub fn create(mut r: Run) {
     }
     if r.fatal { return }
     if w.filtered && w.failed {
-        name_err(
-            r,
-            r.o.archive,
-            "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes",
-        )
-        r.fatal = true
-        r.filter_tail_needed = true
+        report_short_write(mut r, w.short_write, w.record)
         return
     }
     trailing_options(mut r)
     missing_links(r)
     finish(mut w)
     if w.filtered && w.failed {
-        name_err(
-            r,
-            r.o.archive,
-            "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes",
-        )
-        r.fatal = true
-        r.filter_tail_needed = true
+        report_short_write(mut r, w.short_write, w.record)
         return
     }
     totals(r, "written", w.total)
