@@ -80,6 +80,11 @@ pub fn is_name(it: Item) -> bool {
 pub struct Options {
     op: int,
     archive: List[byte],
+    /// Explicit external filter text, including an intentionally empty -I.
+    filter: str,
+    filter_set: bool,
+    /// Preserve the spelling for the still-unsupported plain volume mode.
+    multi_option: str,
     items: List[Item],
     verbose: int,
     format: int,
@@ -256,6 +261,9 @@ fn defaults(prog: str) -> Options {
     Options {
         op: NONE,
         archive: "-".bytes(),
+        filter: "",
+        filter_set: false,
+        multi_option: "",
         items: List[Item](),
         verbose: 0,
         format: 2,
@@ -931,6 +939,20 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if other != NONE {
         set_op(mut o, other)
         not_yet(mut o, spelling)
+        return
+    }
+    if name == "gzip" || name == "gunzip" || name == "ungzip" || name == "use-compress-program" {
+        let program = if name == "use-compress-program" then value else "gzip"
+        if o.filter_set && o.filter != program {
+            usage_error(mut o, "Conflicting compression options")
+            return
+        }
+        o.filter = program
+        o.filter_set = true
+        return
+    }
+    if name == "multi-volume" {
+        if o.multi_option.len == 0 { o.multi_option = spelling }
         return
     }
     if name == "verbose" { o.verbose += 1; return }
@@ -1958,6 +1980,21 @@ pub fn parse(prog: str, args: List[str]) -> Options {
         let tape = env.get("TAPE") else |_| { "-" }
         o.archive = tape.bytes()
     }
+    if o.filter_set {
+        if o.op == APPEND || o.op == UPDATE || o.op == DELETE {
+            usage_error(mut o, "Cannot update compressed archives")
+            return o
+        }
+        if o.op == CATENATE {
+            usage_error(mut o, "Cannot concatenate compressed archives")
+            return o
+        }
+        if o.multi_option.len > 0 {
+            usage_error(mut o, "Cannot use multi-volume compressed archives")
+            return o
+        }
+    }
+    if o.multi_option.len > 0 { not_yet(mut o, o.multi_option) }
     if o.refusal.len > 0 {
         eprint("{o.name}: {o.refusal}: not supported by this version")
         o.status = 2
