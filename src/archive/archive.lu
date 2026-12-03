@@ -15,6 +15,7 @@ use names
 use opts
 use dates
 use globs
+use compression
 
 const CHUNK: int = 65536
 
@@ -84,6 +85,11 @@ pub struct Run {
     started: int,
     /// An exit status other than the usual ones, or -1.
     exit: int,
+    /// A borrowed stream backed by one external filter, finalized at main.
+    filter: compression.Filter,
+    filter_program: str,
+    filter_reported: bool,
+    filter_tail_needed: bool,
 }
 
 /// One name members are selected by: an operand, or the `-K` member.
@@ -175,6 +181,10 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         itext: [],
         started: time.unix_ms(),
         exit: 0 - 1,
+        filter: compression.inactive(),
+        filter_program: o.filter,
+        filter_reported: false,
+        filter_tail_needed: false,
     }
 }
 
@@ -235,6 +245,55 @@ fn fatal_open(mut r: Run, name: List[byte], code: int) {
     name_err(r, name, "Cannot open: {os_error_text(code)}")
     err_line(r, "Error is not recoverable: exiting now")
     r.fatal = true
+}
+
+fn filter_start_error(mut r: Run) {
+    if r.filter_reported { return }
+    if r.filter.phase == compression.WORD_FAIL {
+        eprint("{r.prog} (child): cannot split string '{r.filter_program}': missing closing quote")
+        eprint("{r.prog} (child): Error is not recoverable: exiting now")
+        err_line(r, "Child returned status 2")
+    } else if r.filter.phase == compression.EXEC_FAIL {
+        let reason = if r.filter.empty_command then "No such file or directory" else os_error_text(r.filter.errnum)
+        let program = if r.filter.write_side then "/bin/sh" else r.filter_program
+        eprint("{r.prog} (child): {program}: Cannot exec: {reason}")
+        eprint("{r.prog} (child): Error is not recoverable: exiting now")
+        err_line(r, "Child returned status 2")
+    } else {
+        err_line(r, "Cannot create pipe: {os_error_text(r.filter.errnum)}")
+    }
+    err_line(r, "Error is not recoverable: exiting now")
+    r.fatal = true
+    r.filter_reported = true
+}
+
+fn filter_status(mut r: Run, status: int) {
+    if r.filter_reported { return }
+    if r.filter.phase == compression.WAIT_FAIL {
+        err_line(r, "Cannot wait for child: {os_error_text(r.filter.errnum)}")
+        r.fatal = true
+        r.filter_tail_needed = true
+    } else if status != 0 {
+        if status < 0 {
+            err_line(r, "Child died with signal {fmt.to_str(0 - status)}")
+        } else {
+            err_line(r, "Child returned status {fmt.to_str(status)}")
+        }
+        r.fatal = true
+        r.filter_tail_needed = true
+    }
+    if r.filter_tail_needed {
+        err_line(r, "Error is not recoverable: exiting now")
+        r.filter_tail_needed = false
+        r.filter_reported = true
+    }
+}
+
+/// Close/reap an external filter on every operation exit, including fatal
+/// archive paths. Plain operations have an inactive filter and are unchanged.
+pub fn finish_filter(mut r: Run) {
+    let status = compression.finish(mut r.filter, mut r.scratch, true)
+    filter_status(mut r, status)
 }
 
 /// Append a line to standard output (or standard error when the archive
@@ -453,29 +512,56 @@ pub struct Writer {
     fill: int,
     record: int,
     failed: bool,
+    filtered: bool,
+    short_write: int,
+    tail: List[byte],
     /// Bytes written so far, in whole records.
     total: int,
 }
 
-fn writer(file: fs.File, record: int) -> Writer {
+fn writer(file: fs.File, record: int, filtered: bool) -> Writer {
     Writer {
         file: file,
         rec: header.zeros(record),
         fill: 0,
         record: record,
         failed: false,
+        filtered: filtered,
+        short_write: 0,
+        tail: [],
         total: 0,
     }
 }
 
 fn emit(mut w: Writer) {
-    fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
+    if w.filtered {
+        var offset = 0
+        while offset < w.record && !w.failed {
+            var count = 0
+            if offset == 0 {
+                count = fs.write_some(mut w.file, w.rec) else |_| { 0 }
+            } else {
+                (mut w.tail).reset()
+                for at in offset..w.record { (mut w.tail).push(w.rec[at]) }
+                count = fs.write_some(mut w.file, w.tail) else |_| { 0 }
+            }
+            if count == 0 {
+                w.failed = true
+                w.short_write = offset
+            } else {
+                offset += count
+            }
+        }
+    } else {
+        fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
+    }
     w.total += w.record
     w.fill = 0
 }
 
 fn put(mut w: Writer, b: List[byte]) {
     for v in b {
+        if w.filtered && w.failed { return }
         w.rec[w.fill] = v
         w.fill += 1
         if w.fill == w.record { emit(mut w) }
@@ -485,6 +571,7 @@ fn put(mut w: Writer, b: List[byte]) {
 fn put_zeros(mut w: Writer, n: int) {
     var left = n
     while left > 0 {
+        if w.filtered && w.failed { return }
         w.rec[w.fill] = 0 as byte
         w.fill += 1
         left -= 1
@@ -521,7 +608,7 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
     // unaligned edges pass through the record buffer.
     var whole = CHUNK - CHUNK % w.record
     if whole < w.record { whole = w.record }
-    while left > 0 && !ended {
+    while left > 0 && !ended && !(w.filtered && w.failed) {
         var want = w.record - w.fill
         if w.fill == 0 && left >= w.record {
             want = left - left % w.record
@@ -533,7 +620,7 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
             0
         }
         if n > 0 {
-            if w.fill == 0 && n % w.record == 0 {
+            if !w.filtered && w.fill == 0 && n % w.record == 0 {
                 fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
                 w.total += r.scratch.len
             } else {
@@ -543,6 +630,7 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
             got += n
         }
     }
+    if w.filtered && w.failed { return got }
     if left > 0 { put_zeros(mut w, left) }
     put_zeros(mut w, (512 - size % 512) % 512)
     got
@@ -852,7 +940,7 @@ fn dump(
     fs.close(take src) else |_| {}
     if info.size > 0 { restore_atime(r, path, info) }
     if track { remember(mut r, info, member, prefix) }
-    if got < info.size {
+    if got < info.size && !(w.filtered && w.failed) {
         let short = info.size - got
         name_err(r, path, "File shrank by {fmt.to_str(short)} bytes; padding with zeros")
         r.failed = true
@@ -1075,7 +1163,7 @@ fn refuse_remote(mut r: Run) -> bool {
     true
 }
 
-fn open_output(mut r: Run) -> fs.File ! {failed} {
+fn open_destination(mut r: Run) -> fs.File ! {failed} {
     if refuse_remote(mut r) { return failed }
     if names.same(r.o.archive, "-".bytes()) {
         r.names_to_err = true
@@ -1091,6 +1179,22 @@ fn open_output(mut r: Run) -> fs.File ! {failed} {
     r.archive_dev = st.dev
     r.archive_ino = st.ino
     g
+}
+
+fn open_output(mut r: Run) -> fs.File ! {failed} {
+    let destination = open_destination(mut r)?
+    if !r.o.filter_set { return destination }
+    r.filter_program = r.o.filter
+    r.filter = compression.output(r.o.filter, destination)
+    if !names.same(r.o.archive, "-".bytes()) {
+        let owned = fs.File { fd: destination.fd }
+        fs.close(take owned) else |_| {}
+    }
+    if r.filter.phase != 0 {
+        filter_start_error(mut r)
+        return failed
+    }
+    r.filter.file
 }
 
 // Positional options after the last operand of a create had no effect;
@@ -1158,8 +1262,8 @@ pub fn create(mut r: Run) {
     if !open_index(mut r) { return }
     mtime_note(r)
     let out = open_output(mut r) else |_| { return }
-    r.null_archive = is_dev_null(r)
-    var w = writer(out, r.o.blocking * 512)
+    r.null_archive = !r.o.filter_set && is_dev_null(r)
+    var w = writer(out, r.o.blocking * 512, r.o.filter_set)
     let items = copy r.o.items
     for it in items {
         if r.fatal { return }
@@ -1185,11 +1289,24 @@ pub fn create(mut r: Run) {
             // A name read from a -T list is also stripped as a link target.
             if it.listed { report_prefix(mut r, member.prefix, true) }
         }
+        if w.filtered && w.failed { break }
     }
     if r.fatal { return }
+    if w.filtered && w.failed {
+        name_err(r, r.o.archive, "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes")
+        r.fatal = true
+        r.filter_tail_needed = true
+        return
+    }
     trailing_options(mut r)
     missing_links(r)
     finish(mut w)
+    if w.filtered && w.failed {
+        name_err(r, r.o.archive, "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes")
+        r.fatal = true
+        r.filter_tail_needed = true
+        return
+    }
     totals(r, "written", w.total)
 }
 
@@ -1201,10 +1318,16 @@ pub struct Reader {
     file: fs.File,
     seekable: bool,
     blocks: int,
+    prefix: List[byte],
+    prefix_at: int,
 }
 
 fn read_block(mut r: Run, mut rd: Reader) -> int {
     (mut r.block).reset()
+    while rd.prefix_at < rd.prefix.len && r.block.len < 512 {
+        (mut r.block).push(rd.prefix[rd.prefix_at])
+        rd.prefix_at += 1
+    }
     while r.block.len < 512 {
         let n = fs.read_into(mut rd.file, mut r.scratch, 512 - r.block.len) else |_| { 0 }
         if n == 0 { return r.block.len }
@@ -1487,15 +1610,57 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
 
 fn open_input(mut r: Run) -> Reader ! {failed} {
     if refuse_remote(mut r) { return failed }
-    if names.same(r.o.archive, "-".bytes()) {
-        return Reader { file: fs.stdin(), seekable: false, blocks: 0 }
+    let standard = names.same(r.o.archive, "-".bytes())
+    var source = fs.stdin()
+    if !standard {
+        source = fs.open(path_text(r.o.archive)) else |_| {
+            let name = copy r.o.archive
+            fatal_open(mut r, name, os_error())
+            return failed
+        }
     }
-    let f = fs.open(path_text(r.o.archive)) else |_| {
-        let name = copy r.o.archive
-        fatal_open(mut r, name, os_error())
-        return failed
+    var chosen = r.o.filter_set
+    var program = r.o.filter
+    var prefix: List[byte] = []
+    if !chosen {
+        var eof = false
+        while prefix.len < 2 && !eof {
+            let n = fs.read_into(mut source, mut r.scratch, 2 - prefix.len) else |_| { 0 }
+            if n == 0 { eof = true }
+            if n > 0 { for b in r.scratch { if prefix.len < 2 { (mut prefix).push(b) } } }
+        }
+        if compression.gzip_prefix(prefix) {
+            var rewound = false
+            if !standard { rewound = (fs.seek(mut source, 0) else 0 - 1) == 0 }
+            if !rewound {
+                err_line(r, "Archive is compressed. Use -z option")
+                err_line(r, "Error is not recoverable: exiting now")
+                r.fatal = true
+                if !standard { fs.close(take source) else |_| {} }
+                return failed
+            }
+            chosen = true
+            program = "gzip"
+        }
     }
-    Reader { file: f, seekable: true, blocks: 0 }
+    if chosen {
+        r.filter_program = program
+        r.filter = compression.input(program, source)
+        if !standard { fs.close(take source) else |_| {} }
+        if r.filter.phase != 0 {
+            filter_start_error(mut r)
+            return failed
+        }
+        (mut prefix).reset()
+        let n = fs.read_into(mut r.filter.file, mut prefix, 1) else |_| { 0 }
+        if n == 0 {
+            let status = compression.reap(mut r.filter)
+            filter_status(mut r, status)
+            if r.fatal { return failed }
+        }
+        return Reader { file: r.filter.file, seekable: false, blocks: 0, prefix: prefix, prefix_at: 0 }
+    }
+    Reader { file: source, seekable: !standard, blocks: 0, prefix: prefix, prefix_at: 0 }
 }
 
 fn trimmed(b: List[byte]) -> List[byte] {
