@@ -3,6 +3,9 @@
 //! commands are shell text; read-side commands are split into an argv vector.
 
 use opts
+use std.fs
+use std.process
+use std.signal
 
 /// A command has an unclosed quote, or a decoded word is not UTF-8.
 pub error WordErrors = {unclosed, utf8}
@@ -21,4 +24,178 @@ pub fn words(text: str) -> List[str] ! WordErrors {
 /// other signatures are false. Pure, total, and never traps.
 pub fn gzip_prefix(bytes: List[byte]) -> bool {
     bytes.len >= 2 && bytes[0] == 31 as byte && bytes[1] == 139 as byte
+}
+
+/// The pipe could not be created.
+pub const PIPE_FAIL: int = 1
+/// The external program could not be started.
+pub const EXEC_FAIL: int = 2
+/// The read-side command could not be split.
+pub const WORD_FAIL: int = 3
+/// The child could not be reaped.
+pub const WAIT_FAIL: int = 4
+/// The writer's SIGPIPE disposition could not be established.
+pub const SIGNAL_FAIL: int = 5
+
+/// One bounded filter connection. `file` is borrowed by the archive engine;
+/// this object closes that parent copy exactly once and reaps `child_slot`.
+/// Error observations are captured before any cleanup can replace them. The
+/// caller formats diagnostics; the known upstream non-directory error is not
+/// guessed or repaired here.
+pub struct Filter {
+    file: fs.File,
+    child_slot: int,
+    own_file: bool,
+    write_side: bool,
+    phase: int,
+    errnum: int,
+    empty_command: bool,
+    restore_pipe: bool,
+    waited: bool,
+    status: int,
+}
+
+/// An inactive filter; no descriptor is owned and no child exists. Total.
+pub fn inactive() -> Filter {
+    Filter {
+        file: fs.stdin(), child_slot: 0 - 1, own_file: false, write_side: false,
+        phase: 0, errnum: 0, empty_command: false, restore_pipe: false,
+        waited: true, status: 0,
+    }
+}
+
+fn close_copy(file: fs.File) {
+    let owned = fs.File { fd: file.fd }
+    fs.close(take owned) else |_| {}
+}
+
+fn restore(mut f: Filter) {
+    if f.restore_pipe {
+        signal.reset(signal.broken_pipe()) else |_| {}
+        f.restore_pipe = false
+    }
+}
+
+/// Start `/bin/sh -c program`, receiving archive bytes on the returned pipe.
+/// Its stdout is `destination`, its stderr inherited. No output is captured
+/// whole. Phase/errnum report failure without throwing or leaving a child.
+pub fn output(program: str, destination: fs.File) -> Filter {
+    var f = inactive()
+    f.write_side = true
+    let pipe = process.pipe() else |_| {
+        f.phase = PIPE_FAIL
+        f.errnum = os_error()
+        return f
+    }
+    let old = signal.ignored() else |_| {
+        f.phase = SIGNAL_FAIL
+        f.errnum = os_error()
+        close_copy(pipe.read)
+        close_copy(pipe.write)
+        return f
+    }
+    f.restore_pipe = (old & signal.broken_pipe()) == 0
+    signal.ignore(signal.broken_pipe()) else |_| {
+        f.phase = SIGNAL_FAIL
+        f.errnum = os_error()
+        close_copy(pipe.read)
+        close_copy(pipe.write)
+        f.restore_pipe = false
+        return f
+    }
+    var c = process.command("/bin/sh")
+    process.push_arg(mut c, "-c")
+    process.push_arg(mut c, program)
+    process.set_stdin(mut c, pipe.read)
+    process.set_stdout(mut c, destination)
+    let child = process.start_job(c, 0 - 1, signal.broken_pipe()) else |_| {
+        f.phase = EXEC_FAIL
+        f.errnum = os_error()
+        close_copy(pipe.read)
+        close_copy(pipe.write)
+        restore(mut f)
+        return f
+    }
+    close_copy(pipe.read)
+    f.file = pipe.write
+    f.own_file = true
+    f.child_slot = child.slot
+    f.waited = false
+    f
+}
+
+/// Start the split program with `-d` appended, receiving its input from
+/// `source` and returning a pipe of decompressed archive bytes. No shell
+/// interprets read-side text. `empty_command` is a measured invalid input,
+/// not a fabricated host errno. Other exec errors retain the producer's value.
+pub fn input(program: str, source: fs.File) -> Filter {
+    var f = inactive()
+    let argv = words(program) else |_| {
+        f.phase = WORD_FAIL
+        return f
+    }
+    if argv.len == 0 || argv[0].len == 0 {
+        f.phase = EXEC_FAIL
+        f.empty_command = true
+        return f
+    }
+    let pipe = process.pipe() else |_| {
+        f.phase = PIPE_FAIL
+        f.errnum = os_error()
+        return f
+    }
+    var c = process.from_argv(argv)
+    process.push_arg(mut c, "-d")
+    process.set_stdin(mut c, source)
+    process.set_stdout(mut c, pipe.write)
+    let child = process.start(c) else |_| {
+        f.phase = EXEC_FAIL
+        f.errnum = os_error()
+        close_copy(pipe.read)
+        close_copy(pipe.write)
+        return f
+    }
+    close_copy(pipe.write)
+    f.file = pipe.read
+    f.own_file = true
+    f.child_slot = child.slot
+    f.waited = false
+    f
+}
+
+/// Reap once, retaining an exit code or negative host signal number. This
+/// does not close the stream; it is safe after a startup EOF. WAIT_FAIL is
+/// separate from a child outcome. Never traps.
+pub fn reap(mut f: Filter) -> int {
+    if f.waited { return f.status }
+    let child = process.Child { slot: f.child_slot }
+    f.status = process.wait_status(take child) else |_| {
+        f.phase = WAIT_FAIL
+        f.errnum = os_error()
+        0
+    }
+    f.child_slot = 0 - 1
+    f.waited = true
+    f.status
+}
+
+/// Finish one connection. A normal read drains the remaining bounded pipe
+/// into the caller's reusable scratch buffer before closing/reaping. A
+/// deliberately early read may close without draining. A writer closes first
+/// to deliver EOF. Restores only the parent's SIGPIPE ignore changed here.
+pub fn finish(mut f: Filter, mut scratch: List[byte], drain: bool) -> int {
+    if f.own_file {
+        if !f.write_side && drain {
+            var done = false
+            while !done {
+                let count = fs.read_into(mut f.file, mut scratch, 65536) else |_| { 0 }
+                if count == 0 { done = true }
+            }
+        }
+        close_copy(f.file)
+        f.own_file = false
+    }
+    let status = reap(mut f)
+    restore(mut f)
+    status
 }
