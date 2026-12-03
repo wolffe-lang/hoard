@@ -517,8 +517,8 @@ fn announce(mut r: Run, h: header.Header, shown: List[byte], block: int) {
 
 // ------------------------------------------------------------ writer
 
-/// Whole-record output: GNU writes only full records, so a fatal error
-/// leaves nothing of a partial record behind.
+/// Whole-record buffering and aligned slabs. A filtered failure retains the
+/// actual acknowledged remainder, including a partial pipe record.
 pub struct Writer {
     file: fs.File,
     rec: List[byte],
