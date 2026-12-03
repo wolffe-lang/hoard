@@ -42,6 +42,7 @@ def main():
     parser.add_argument('--bin-sha256', required=True)
     parser.add_argument('--candidate-head', required=True)
     parser.add_argument('--measurement-head', required=True)
+    parser.add_argument('--check-contract', action='store_true', help='apply the published count-only exception; retain all raw results')
     args = parser.parse_args()
     if platform.system() != 'Linux':
         raise ValueError('requires the pinned Linux image')
@@ -65,6 +66,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     (output / 'programs.json').write_text(json.dumps(programs, sort_keys=True, indent=2) + '\n')
     samples = {}
+    failed = False
     os.umask(0o022)
     with tempfile.TemporaryDirectory(prefix='short-write-', dir=env['TMPDIR']) as folder:
         base = pathlib.Path(folder)
@@ -81,6 +83,7 @@ def main():
             samples[name] = rows
             for repeat in range(REPEATS):
                 pair = {}
+                raw = {}
                 for side, binary in (('oracle', ROOT / '.oracle/tar'), ('candidate', candidate)):
                     if archive.exists():
                         archive.unlink()
@@ -92,6 +95,8 @@ def main():
                     archive_bytes = archive.read_bytes() if archive.exists() else None
                     if archive_bytes is not None:
                         (log / 'archive').write_bytes(archive_bytes)
+                    result['archive'] = archive_bytes
+                    raw[side] = result
                     count = write_count(result['stderr'])
                     if result['status'] != 2 or result['stdout']:
                         raise ValueError('original failing-create outcome changed')
@@ -100,6 +105,15 @@ def main():
                                       archive_sha256=None if archive_bytes is None else runtime.sha(archive_bytes))
                     print('OBSERVE %s repeat=%d side=%s wrote=%d/10240 status=%d' %
                           (name, repeat, side, count, result['status']), flush=True)
+                if args.check_contract:
+                    try:
+                        pair['comparison'] = runtime.compare_case(case, raw['candidate'], raw['oracle'])
+                        print('EXCEPTION %s repeat=%d (N only)' % (name, repeat), flush=True)
+                    except ValueError as error:
+                        failed = True
+                        pair['comparison'] = 'failure'
+                        pair['error'] = str(error)
+                        print('FAIL %s repeat=%d: %s' % (name, repeat, error), flush=True)
                 rows.append(pair)
                 (output / 'samples.json').write_text(json.dumps(samples, sort_keys=True, indent=2) + '\n')
     if hashlib.sha256(candidate.read_bytes()).hexdigest() != digest:
@@ -113,8 +127,11 @@ def main():
                   measurement_head=args.measurement_head, histograms=histogram)
     (output / 'capture.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n')
     print(json.dumps(histogram, sort_keys=True), flush=True)
-    print('PASS filter-short-write-observation-complete (120 calls; no conformance exemption)', flush=True)
-    return 0
+    print('PASS filter-short-write-observation-complete (120 calls; raw observations retained)', flush=True)
+    if args.check_contract:
+        exceptions = sum(pair.get('comparison') == 'exception' for rows in samples.values() for pair in rows)
+        print(('FAIL' if failed else 'PASS') + ' filter-short-write-reviewed-contract exact=0 exceptions=%d' % exceptions, flush=True)
+    return int(failed)
 
 
 if __name__ == '__main__':
