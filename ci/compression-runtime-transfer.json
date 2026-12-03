@@ -122,6 +122,16 @@
     },
     {
       "mode": "0644",
+      "path": "src/compression/compression.lu",
+      "sha256": "21ab7d2629e546069317dd613e6fb86f984fc3c5ac41af8bc38d4b48dc67773b"
+    },
+    {
+      "mode": "0644",
+      "path": "src/compression_test.lu",
+      "sha256": "dc3d312128ef9fb81d43f2655bc22b7ddae708c78b7a0044e6eb932c301cd36a"
+    },
+    {
+      "mode": "0644",
       "path": "src/dates/dates.lu",
       "sha256": "7e7afa962bc7c4cb2154c7b57e6e273ec912d844bc98b639fa02e34d3376a6b0"
     },
@@ -163,7 +173,7 @@
     {
       "mode": "0644",
       "path": "src/opts/opts.lu",
-      "sha256": "aeffcadefb05ea98aff2d28b48e9fe089e451f33de49a5950b602f140d029100"
+      "sha256": "ec850c949a1803705358d18dbfe435043ab2c37d8feb5a73008697273d5e5423"
     },
     {
       "mode": "0755",
@@ -253,7 +263,7 @@
     {
       "mode": "0644",
       "path": "tests/test_compression_runtime.py",
-      "sha256": "1317a1d59363cc95dad389ac5154690f8a024dcccb712e0d1f3a66b936dcc93a"
+      "sha256": "2b596c632680827e15f1ef54d9970a89fc07afa8655c6a4173bb574e066b1171"
     },
     {
       "mode": "0644",
@@ -318,7 +328,7 @@
     {
       "mode": "0755",
       "path": "tools/compression-runtime",
-      "sha256": "81df48e725920dc871cf753cb90b47cdf1cf41fe9c30e58024432a0d9e7bc293"
+      "sha256": "126168a1735edf01acf5ea54eaae5ebd0f3f9e689b110f876cf5dc542fd87313"
     },
     {
       "mode": "0755",
