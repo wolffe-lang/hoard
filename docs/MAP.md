@@ -3,7 +3,8 @@
 The process edge in `src/hoard.lu` turns argv into `opts.Options`, starts an
 `archive.Run`, performs one operation and maps the outcome to GNU tar's exit
 statuses: 0, 2 for a failure or a usage error, 64 for an unknown option or a
-missing option argument.
+missing option argument. An active external filter is closed and reaped before
+that exit decision, including archive-error paths.
 
 `argv → opts → archive.create | archive.list | archive.extract → status`
 
@@ -18,10 +19,12 @@ missing option argument.
   Options this version does not implement are refused by name, never
   guessed, once the whole command line has been read.
 - `src/archive/`: the streaming engine.
-  - `Writer` holds one record (`-b` × 512 bytes) and writes only whole
-    records, so a fatal error leaves no partial record behind. File data is
-    read into one bounded scratch buffer and written record by record.
-  - `Reader` reads the archive exactly block by block with no read-ahead, so
+  - `Writer` holds one record (`-b` × 512 bytes). Aligned file data goes
+    directly from one reusable bounded scratch slab to the output. Filtered
+    writes use `write_some`, tracking complete records and the actual remainder
+    of a failed record; a reusable tail handles partial writes without growing
+    with the archive.
+  - `Reader` retains any signature prefix before reading complete blocks, so
     member data streams straight to the extracted file. Only whole blocks
     of a member are written, so a member cut short keeps the blocks that
     arrived whole; any cut after the first member ends the run with one
@@ -51,6 +54,13 @@ missing option argument.
     contain `..`, creates symbolic links with absolute or `..` targets behind
     an empty placeholder until the end, and settles a directory's mode, owner
     and times as soon as a member outside it arrives.
+- `src/compression/`: external-program transport, not a codec. Creation maps
+  a pipe to `/bin/sh -c PROG`; reading splits measured quote/escape/variable
+  syntax and appends `-d`. File signatures select gzip on seekable inputs;
+  compressed pipes require an explicit option. Child handles and parent pipe
+  copies are closed/reaped exactly once, and child status remains observable.
+  The read-side non-directory exec reason remains an upstream failure rather
+  than a guessed errno or a changed expectation.
 - `src/header/`: the header codec for ustar, pax and GNU, both directions:
   octal and base-256 numbers, the checksum, the 155/100 ustar split, pax
   extended records with self-inclusive lengths, GNU `././@LongLink` records.
@@ -104,4 +114,19 @@ missing option argument.
   PATH and executable identities, then 90 GNU-only compression observations
   pinned in `tests/compression-oracle.json`. These are oracle measurements,
   not hoard feature support or additions to the command agreement count.
+- `tools/compression-runtime`: 96 separate gzip/filter rows over native,
+  release and static programs. Summaries and raw mismatch streams/archives are
+  retained; the three published count exceptions are reported apart from
+  exact comparisons.
+- `tests/filter_read_concat.py`: pins the original GNU concatenation outcomes
+  and compares hoard with safe equivalents, as documented in divergence 4.
+- `tests/partial_progress.py`, `tests/partial_progress_state.c` and
+  `src/partial_progress_probe.lu`: runtime page/capacity/occupancy facts drive
+  production IO, record accounting and diagnostic formatting. A held reader,
+  nonblocking writer and exact drain establish deterministic progress without
+  signals, sleeps or invented write returns. Linux must execute; other hosts
+  may report a named skip, never a pass.
+- `tests/filter_short_write.py`: repeated raw observations for the three
+  failed-create fixtures, optionally checked against the count-only contract.
+  The original GNU data remains pinned in `tests/failed-create-oracle.json`.
 - `tools/gate`: every leaf above, in order, with an `END` line for each.
