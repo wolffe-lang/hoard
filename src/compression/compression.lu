@@ -1,0 +1,11 @@
+//! member: true
+//! External-filter primitives. The placeholder keeps the first word/magic
+//! rows executable and red before the implementation, without changing CLI.
+
+pub fn words(_text: str) -> List[str] ! {unclosed, utf8} {
+    return unclosed
+}
+
+pub fn gzip_prefix(_bytes: List[byte]) -> bool {
+    false
+}
