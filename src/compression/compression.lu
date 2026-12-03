@@ -6,15 +6,101 @@ use opts
 use std.fs
 use std.process
 use std.signal
+use std.env
 
 /// A command has an unclosed quote, or a decoded word is not UTF-8.
 pub error WordErrors = {unclosed, utf8}
 
-/// Read-side filter words, without shell expansion. `unclosed` names an
-/// unmatched quote; `utf8` names a decoded word this text interface cannot
-/// represent. Never traps.
+fn space(c: int) -> bool { c == 32 || c == 9 || c == 10 }
+
+fn name_head(c: int) -> bool {
+    c == 95 || c >= 65 && c <= 90 || c >= 97 && c <= 122
+}
+
+fn name_tail(c: int) -> bool { name_head(c) || c >= 48 && c <= 57 }
+
+// Insert a value as data, never as new quote/escape syntax. An unquoted
+// standalone expansion keeps its whitespace separators. Quoted or joined
+// expansions retain their complete value in the surrounding word.
+fn insert_value(mut out: List[byte], value: List[byte], inside: bool, joined: bool) {
+    let wrapped = joined && !inside
+    let quoted = inside || wrapped
+    if wrapped { (mut out).push(34 as byte) }
+    for b in value {
+        let c = b as int
+        if c == 92 || c == 34 || !quoted && c == 39 { (mut out).push(92 as byte) }
+        (mut out).push(b)
+    }
+    if wrapped { (mut out).push(34 as byte) }
+}
+
+fn expand(text: List[byte]) -> List[byte] ! {utf8} {
+    var out: List[byte] = []
+    var quote = 0
+    var part = false
+    var i = 0
+    while i < text.len {
+        let c = text[i] as int
+        if quote != 39 && c == 92 {
+            (mut out).push(text[i])
+            i += 1
+            if i < text.len { (mut out).push(text[i]); i += 1 }
+            part = true
+            continue
+        }
+        if c == 39 && quote != 34 || c == 34 && quote != 39 {
+            quote = if quote == c then 0 else c
+            (mut out).push(text[i])
+            part = true
+            i += 1
+            continue
+        }
+        if c == 36 && quote != 39 && i + 1 < text.len {
+            let braced = text[i + 1] == 123 as byte
+            let start = i + (if braced then 2 else 1)
+            var end = start
+            if end < text.len && name_head(text[end] as int) {
+                end += 1
+                while end < text.len && name_tail(text[end] as int) { end += 1 }
+                let name_end = end
+                var fallback: List[byte] = []
+                var has_default = false
+                if braced && end + 1 < text.len && text[end] == 58 as byte && text[end + 1] == 45 as byte {
+                    has_default = true
+                    end += 2
+                    let first = end
+                    while end < text.len && text[end] != 125 as byte { end += 1 }
+                    fallback = slice(text, first, end)
+                }
+                if !braced || end < text.len && text[end] == 125 as byte {
+                    let name = str_from_utf8(slice(text, start, name_end))?
+                    let value = env.get(name) else |e| {
+                        match e { missing => "", utf8 => { return utf8 } }
+                    }
+                    let bytes = if has_default && value.len == 0 then fallback else value.bytes()
+                    if braced { end += 1 }
+                    let joined = part || end < text.len && !space(text[end] as int)
+                    insert_value(mut out, bytes, quote == 34, joined)
+                    if quote != 0 || joined || bytes.len > 0 { part = true }
+                    i = end
+                    continue
+                }
+            }
+        }
+        (mut out).push(text[i])
+        if quote == 0 && space(c) { part = false } else { part = true }
+        i += 1
+    }
+    out
+}
+
+/// Read-side filter words with measured environment-variable expansion, not
+/// shell execution. `unclosed` names an unmatched quote; `utf8` names text
+/// this interface cannot represent. Inserted values are never reinterpreted
+/// as quotes, escapes or further variables. Never traps.
 pub fn words(text: str) -> List[str] ! WordErrors {
-    let split = opts.filter_split(text.bytes())?
+    let expanded = expand(text.bytes())?
+    let split = opts.filter_split(expanded)?
     var out: List[str] = []
     for word in split { (mut out).push(str_from_utf8(word)?) }
     out
