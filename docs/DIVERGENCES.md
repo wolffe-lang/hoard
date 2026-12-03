@@ -5,8 +5,9 @@ signed release tarball (`hoard-oracle.toml`): archive bytes, standard output,
 standard error and the exit status. Where the pinned build contradicts its own
 manual or POSIX, writes a damaged archive, or reports a failure and acts
 anyway, hoard does the correct thing instead and the difference is published
-here. Every entry has one row that holds hoard's behaviour and one that pins
-the oracle's, so a later GNU release that fixes the bug is noticed.
+here. Every entry keeps hoard's contract separate from pinned oracle
+observations. Entry 7 is a narrowly scoped scheduling-dependent diagnostic,
+not a claim that GNU tar is wrong.
 
 Behaviour that is merely surprising but documented or consistent is matched,
 not listed here. Examples: an unknown option exits 64; records are padded to
@@ -253,11 +254,45 @@ status to equal the oracle's, and its listing to be the oracle's own `-tv`
 listing of that archive. Seven forms: `--mtime` in gnu and pax, under
 `--utc`, and `--clamp-mtime` four ways.
 
+## 7. The short-write count when a creation filter exits without reading
+
+Three failed-create fixtures use an empty `-I` command, the quoted whole word
+`"gzip -1"`, or `compression-row-no-such-filter`, with a 10240-byte record.
+Both programs exit 2, produce an empty archive and no standard output, and
+print the same diagnostics except for `N` in this one line:
+
+    tar: ARCHIVE: Wrote only N of 10240 bytes
+
+The pinned GNU observations report 4096. hoard reports the actual acknowledged
+remainder of the failed record; the observed values are 0 and 4096. A writer
+can fill the pipe before the helper closes, or encounter the closed reader
+before starting another record. Compiler optimization and scheduling change
+which happens. Neither program's count is substituted for the other's, and
+hoard's helper launch order is unchanged.
+
+Only `N` in that one line is an exception for these three fixtures. The file
+name, denominator 10240, status 2, empty archive and standard output, shell and
+child diagnostics, line order and every other standard-error byte remain
+exact. Other commands and short-write diagnostics get no such exception.
+These rows are reported as `EXCEPTION`, separately from byte-exact agreements.
+
+The 180 raw GNU observations are retained unchanged in
+`tests/failed-create-oracle.json`, SHA-256
+`6eadf27756f5a4cfcf6853ce9b44046e26b295b8f1ecc5c3944d36b62092c6e4`.
+`tests/test_compression_runtime.py` rejects changes outside the count token.
+`tests/partial_progress.py` independently drives the production write,
+progress accounting and diagnostic against a measured pipe state: the reader
+is held open, the nonblocking pipe is filled, and a known number of bytes is
+drained. It checks exact remainders rather than comparing two races. Capacity
+and page size are read at runtime; an unsupported host reports a named skip,
+not a pass, and Linux must execute the rows.
+
 ## Own text
 
 `--help` and `--version` print hoard's own text, since hoard is not GNU tar.
-Their streams and status (standard output, 0) follow the oracle. Every other
-diagnostic is GNU's byte for byte, with the program name taken from argv[0].
+Their streams and status (standard output, 0) follow the oracle. Apart from
+entry 7's count token, diagnostics follow the oracle byte for byte, with the
+program name taken from argv[0].
 `--usage` inside `TAR_OPTIONS` makes the oracle print its usage text and go on
 to read the command line; hoard prints its own usage text and stops there, as
 it does for `--usage` on the command line. `--show-defaults` prints hoard's own
