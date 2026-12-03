@@ -1,0 +1,20 @@
+{
+  "digests": {
+    "brace": "a36a0e10741a03cc0c236a79e43fed00f7588a54e842245fb72d1ddd52a93891",
+    "quote": "6e4a0f3e0fee0822d7218dbfa2686e6c6b7091beece5fb6836b7a133cec561f4"
+  },
+  "observations": {
+    "brace": {
+      "status": 2,
+      "stderr_hex": "2a2a2a20627566666572206f766572666c6f77206465746563746564202a2a2a3a207465726d696e617465640a7461723a204368696c6420646965642077697468207369676e616c20360a7461723a204572726f72206973206e6f74207265636f76657261626c653a2065786974696e67206e6f770a",
+      "stdout_hex": ""
+    },
+    "quote": {
+      "status": 0,
+      "stderr_hex": "41524753205b22222c20222d64225d0a",
+      "stdout_hex": "6f6e650a"
+    }
+  },
+  "repeats": 20,
+  "schema": 1
+}
