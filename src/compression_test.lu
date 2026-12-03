@@ -38,18 +38,57 @@ fn main() {
     if magic { print("PASS cz-gzip-magic") } else { print("FAIL cz-gzip-magic"); ok = false }
     env.set("HOARD_FILTER_ARG", "fixture value") else |_| { process.exit(1); return }
     env.unset("HOARD_FILTER_MISSING") else |_| { process.exit(1); return }
-    if !row("cz-filter-var-double", "probe \"$HOARD_FILTER_ARG\"", ["probe", "fixture value"]) { ok = false }
-    if !row("cz-filter-var-unquoted", "probe $HOARD_FILTER_ARG", ["probe", "fixture", "value"]) { ok = false }
-    if !row("cz-filter-var-single", "probe '$HOARD_FILTER_ARG'", ["probe", "$HOARD_FILTER_ARG"]) { ok = false }
-    if !row("cz-filter-var-default", "probe ${{HOARD_FILTER_MISSING:-fallback}}", ["probe", "fallback"]) { ok = false }
+    if !row("cz-filter-var-double", "probe \"$HOARD_FILTER_ARG\"", ["probe", "fixture value"]) {
+        ok = false
+    }
+    if !row("cz-filter-var-unquoted", "probe $HOARD_FILTER_ARG", ["probe", "fixture", "value"]) {
+        ok = false
+    }
+    if !row("cz-filter-var-single", "probe '$HOARD_FILTER_ARG'", ["probe", "$HOARD_FILTER_ARG"]) {
+        ok = false
+    }
+    if !row(
+        "cz-filter-var-default",
+        "probe ${{HOARD_FILTER_MISSING:-fallback}}",
+        ["probe", "fallback"],
+    ) {
+        ok = false
+    }
     if !row("cz-filter-var-missing", "probe $HOARD_FILTER_MISSING", ["probe"]) { ok = false }
-    if !row("cz-filter-var-emptyquoted", "probe \"$HOARD_FILTER_MISSING\"", ["probe", ""]) { ok = false }
-    if !row("cz-filter-var-escaped", "probe \"\\$HOARD_FILTER_ARG\"", ["probe", "$HOARD_FILTER_ARG"]) { ok = false }
-    if !row("cz-filter-var-brace-concat", "probe pre${{HOARD_FILTER_ARG}}post", ["probe", "prefixture valuepost"]) { ok = false }
-    if !row("cz-filter-var-quote-concat", "probe \"$HOARD_FILTER_ARG\"x", ["probe", "fixture valuex"]) { ok = false }
-    if !row("cz-filter-var-c-escapes", "probe \\n \\x41 \\101", ["probe", "\n", "A", "A"]) { ok = false }
+    if !row("cz-filter-var-emptyquoted", "probe \"$HOARD_FILTER_MISSING\"", ["probe", ""]) {
+        ok = false
+    }
+    if !row(
+        "cz-filter-var-escaped",
+        "probe \"\\$HOARD_FILTER_ARG\"",
+        ["probe", "$HOARD_FILTER_ARG"],
+    ) {
+        ok = false
+    }
+    if !row(
+        "cz-filter-var-brace-concat",
+        "probe pre${{HOARD_FILTER_ARG}}post",
+        ["probe", "prefixture valuepost"],
+    ) {
+        ok = false
+    }
+    if !row(
+        "cz-filter-var-quote-concat",
+        "probe \"$HOARD_FILTER_ARG\"x",
+        ["probe", "fixture valuex"],
+    ) {
+        ok = false
+    }
+    if !row("cz-filter-var-c-escapes", "probe \\n \\x41 \\101", ["probe", "\n", "A", "A"]) {
+        ok = false
+    }
     var unclosed = false
     let _ = compression.words("probe \"") else |_| { unclosed = true; List[str]() }
-    if unclosed { print("PASS cz-filter-unclosed") } else { print("FAIL cz-filter-unclosed"); ok = false }
+    if unclosed {
+        print("PASS cz-filter-unclosed")
+    } else {
+        print("FAIL cz-filter-unclosed")
+        ok = false
+    }
     if !ok { process.exit(1) }
 }
