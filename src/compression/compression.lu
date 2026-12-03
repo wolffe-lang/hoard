@@ -71,7 +71,10 @@ fn expand(text: List[byte]) -> List[byte] ! {utf8} {
                 let name_end = end
                 var fallback: List[byte] = []
                 var has_default = false
-                if braced && end + 1 < text.len && text[end] == 58 as byte && text[end + 1] == 45 as byte {
+                if braced &&
+                    end + 1 < text.len &&
+                    text[end] == 58 as byte &&
+                    text[end + 1] == 45 as byte {
                     has_default = true
                     end += 2
                     let first = end
@@ -81,7 +84,10 @@ fn expand(text: List[byte]) -> List[byte] ! {utf8} {
                 if !braced || end < text.len && text[end] == 125 as byte {
                     let name = str_from_utf8(slice(text, start, name_end))?
                     let value = env.get(name) else |e| {
-                        match e { missing => "", utf8 => { return utf8 } }
+                        match e {
+                            missing => "",
+                            utf8 => { return utf8 },
+                        }
                     }
                     let bytes = if has_default && value.len == 0 then fallback else value.bytes()
                     if braced { end += 1 }
