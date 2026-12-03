@@ -39,6 +39,37 @@ class CompressionRuntime(unittest.TestCase):
         self.assertTrue(notdir.known)
         self.assertIsNone(notdir.reference_flags)
 
+    def test_failed_create_count_only_exception(self):
+        module = self.module()
+        names = {'cz-runtime-create-empty-filter', 'cz-runtime-create-gzip-wholeword',
+                 'cz-runtime-create-missing-filter'}
+        self.assertEqual(set(module.COUNT_EXCEPTIONS), names)
+        expected = dict(status=2, stdout=b'', archive=b'', stderr=b'tar: /owned/archive: Wrote only 4096 of 10240 bytes\ntar: Error is not recoverable: exiting now\n')
+        for case in module.cases():
+            if case.name in names:
+                actual = dict(expected, stderr=expected['stderr'].replace(b'only 4096', b'only 0'))
+                self.assertEqual(module.compare_case(case, actual, expected), 'exception')
+                self.assertEqual(module.compare_case(case, expected, expected), 'exception')
+
+    def test_count_exception_rejects_every_other_change(self):
+        module = self.module()
+        case = next(c for c in module.cases() if c.name == 'cz-runtime-create-empty-filter')
+        expected = dict(status=2, stdout=b'', archive=b'', stderr=b'tar: /owned/archive: Wrote only 4096 of 10240 bytes\ntar: Error is not recoverable: exiting now\n')
+        changes = [('status', 0), ('stdout', b'x'), ('archive', b'x'),
+                   ('stderr', expected['stderr'].replace(b'10240', b'512')),
+                   ('stderr', expected['stderr'].replace(b'/owned/archive', b'/other/archive')),
+                   ('stderr', expected['stderr']+b'extra line\n'),
+                   ('stderr', expected['stderr'].replace(b'exiting now', b'exiting later')),
+                   ('stderr', expected['stderr'].replace(b'4096', b'10240')),
+                   ('stderr', expected['stderr'].replace(b'4096', b'-1')),
+                   ('stderr', expected['stderr']*2)]
+        for key, value in changes:
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                module.compare_case(case, dict(expected, **{key: value}), expected)
+        other = next(c for c in module.cases() if c.name == 'cz-runtime-read-child-nonzero')
+        with self.assertRaises(ValueError):
+            module.compare_case(other, dict(expected, stderr=expected['stderr'].replace(b'4096', b'0')), expected)
+
     def test_each_result_dimension_is_checked(self):
         module = self.module()
         expected = dict(status=0, stdout=b'\0archive', stderr=b'', archive=b'\0bytes', tree={'f': {'mode': 420}})
