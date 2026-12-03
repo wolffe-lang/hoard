@@ -146,7 +146,7 @@ whole extension record is pinned by the `oracle-truncated-*-after-x-*` and
 zero bytes follow the record by the `oracle-truncated-*-ext-*` rows, so a
 change in the oracle is noticed.
 
-## 4. A quote inside a TAR_OPTIONS word
+## 4. Concatenated quoted or variable parts in option and filter words
 
 Command: any command with `TAR_OPTIONS` holding a word with a quote after its
 first character, such as `--owner="a b":7`, `--owner=a"b"c:7` or
@@ -171,6 +171,30 @@ same word quoted whole shows what the option means.
 pins the oracle's abort for six forms; `hoard-tar-options-inner-quote-FORM`
 requires hoard's run of each form to equal the oracle's run of the same word
 without its inner quotes.
+
+### Read-side external filter commands
+
+The same rule covers `-I` words on read. With the generated argument-recording
+filter `probe-filter` and `HOARD_FILTER_ARG=fixture value`, these two forms
+were each observed 20 times with identical complete outcomes:
+
+| Filter command text | Oracle observation | Observation SHA-256 |
+| --- | --- | --- |
+| `probe-filter pre${HOARD_FILTER_ARG}post` | The filter child aborts with signal 6 after the checked-buffer message; tar reports the child signal and exits 2, with no standard output | `a36a0e10741a03cc0c236a79e43fed00f7588a54e842245fb72d1ddd52a93891` |
+| `probe-filter "$HOARD_FILTER_ARG"x` | The filter receives an empty argument, then `-d`, rather than the concatenated value; listing still exits 0 | `6e4a0f3e0fee0822d7218dbfa2686e6c6b7091beece5fb6836b7a133cec561f4` |
+
+hoard concatenates the first word as `prefixture valuepost` and the second as
+`fixture valuex`, preserving each as one argument, then appends `-d`. The
+comparison uses GNU tar with that complete argument safely quoted as one word.
+It neither reproduces the memory failure nor treats the empty value as correct.
+
+`tests/filter_read_concat.py` keeps separate `oracle-filter-read-concat-brace`
+and `oracle-filter-read-concat-quote` observations and compares the corresponding
+`hoard-filter-read-concat-*` rows against the safe equivalents. The full status,
+standard output and standard error are pinned in
+`tests/filter-read-concat-oracle.json`; the digests above bind each canonical
+observation, not a claim about hoard's status. Every other filter word remains
+an exact comparison unless separately documented.
 
 ## 5. A remote archive name
 
