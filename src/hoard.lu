@@ -31,6 +31,9 @@ fn help_text(prog: str) {
     print("                             input or output)")
     print("  -b, --blocking-factor=N    N x 512 bytes per record")
     print("  -H, --format=FORMAT        gnu (default), ustar, pax or posix")
+    print("  -z, --gzip                run gzip for creation or reading")
+    print("  -I, --use-compress-program=PROG")
+    print("                             run an external archive filter")
     print("  -v, --verbose              list files processed; twice for details")
     print("  -P, --absolute-names       keep leading '/' and '..' in names")
     print("  -p, --preserve-permissions keep permission bits on extraction")
@@ -78,6 +81,7 @@ fn main() {
     } else {
         archive.extract(mut r)
     }
+    archive.finish_filter(mut r)
     archive.flush_text(mut r)
     if r.exit >= 0 { process.exit(r.exit); return }
     if r.fatal { process.exit(2); return }
