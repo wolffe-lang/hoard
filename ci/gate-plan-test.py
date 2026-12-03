@@ -18,13 +18,15 @@ class GatePlan(unittest.TestCase):
 
     def test_all_gate_leaves(self):
         rows = self.module().gate_commands(ROOT)
-        self.assertEqual(len(rows), 39)
-        self.assertEqual(len({name for name, _ in rows}), 39)
+        self.assertEqual(len(rows), 43)
+        self.assertEqual(len({name for name, _ in rows}), 43)
         names = {name for name, _ in rows}
         self.assertTrue({'compression-runtime-test', 'filter-concat-test', 'filter-short-write-test',
                          'spawn-probe-test', 'filtered-bulk-native', 'compression-runtime-native',
                          'compression-runtime-release', 'compression-runtime-static',
-                         'filter-concat-native', 'filter-concat-release', 'filter-concat-static'} <= names)
+                         'filter-concat-native', 'filter-concat-release', 'filter-concat-static',
+                         'partial-progress-test', 'partial-progress-native',
+                         'partial-progress-release', 'partial-progress-static'} <= names)
         self.assertIn(('compression-oracle', ['python3', '-I', 'tools/compression-oracle']), rows)
         self.assertEqual(rows[-1][0], 'public-text')
 
