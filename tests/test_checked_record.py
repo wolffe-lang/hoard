@@ -18,6 +18,24 @@ class CheckedRecords(unittest.TestCase):
     def check(self,code=0):
         return self.module.accept_checked(json.dumps(self.record).encode(),code,'0.2.42',{'header-i64-minimum','header-i64-maximum'})
 
+    def test_compression_requires_every_named_row(self):
+        expected = {
+            'cz-filter-words-basic', 'cz-filter-words-single', 'cz-filter-words-double',
+            'cz-filter-words-backslash', 'cz-filter-words-metachar', 'cz-filter-words-empty',
+            'cz-filter-words-empty-quoted', 'cz-gzip-magic', 'cz-filter-var-double',
+            'cz-filter-var-unquoted', 'cz-filter-var-single', 'cz-filter-var-default',
+            'cz-filter-var-missing', 'cz-filter-var-emptyquoted', 'cz-filter-var-escaped',
+            'cz-filter-var-brace-concat', 'cz-filter-var-quote-concat',
+            'cz-filter-var-c-escapes', 'cz-filter-unclosed',
+        }
+        self.assertEqual(self.module.REQUIRED['compression_test'], expected)
+        for omitted in expected:
+            with self.subTest(omitted=omitted):
+                output = ''.join('PASS '+name+'\n' for name in sorted(expected-{omitted}))
+                self.record.update(stdout_inline=output, stdout_sha256=hashlib.sha256(output.encode()).hexdigest())
+                with self.assertRaises(ValueError):
+                    self.module.accept_checked(json.dumps(self.record).encode(), 0, '0.2.42', expected)
+
     def test_success_requires_the_dynamic_record(self):
         self.assertEqual(self.check(),self.record['stdout_inline'].encode())
 
