@@ -1,0 +1,40 @@
+{
+  "files": [
+    {
+      "mode": "0644",
+      "path": "hoard-oracle.toml",
+      "sha256": "1ba5e0eb4a3fa2ce97bcecaeb063ae1ef7506a69797d5a4bb2b6f4235d6e0465"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/fetch-oracle",
+      "sha256": "98bf94de5c28c2395a18824a77f775072f3fa1e5a3f77b00da0a9f36f0ed7386"
+    },
+    {
+      "mode": "0644",
+      "path": "tools/compression-env",
+      "sha256": "d46bc523b8b899c27e16a7c61a42cf4da834d12ae946ed89c52fdcbe92f1bcd9"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/compression-oracle",
+      "sha256": "b0af9dd054b1d79ef06e48525d3fc506ca50fc57b640c6c5e39025f7c162dc2c"
+    },
+    {
+      "mode": "0755",
+      "path": "tools/compression-runtime",
+      "sha256": "126168a1735edf01acf5ea54eaae5ebd0f3f9e689b110f876cf5dc542fd87313"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/filter_read_concat.py",
+      "sha256": "3f08fb73185e411ad2e8a117da10ddf13b033c647074595f4fb0e36cdf20ee97"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_filter_read_concat.py",
+      "sha256": "c5f3244f0bd319f7e733a9e5369a4d91be2a26740087587122c802e718b3d751"
+    }
+  ],
+  "version": 1
+}
