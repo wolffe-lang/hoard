@@ -39,6 +39,24 @@ tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
 options, and `--atime-preserve=system`, are refused by name.
 
+Gzip uses an outside program: `-z`, `--gzip`, `--gunzip` and `--ungzip` work
+for creation and reading, and `-I`/`--use-compress-program` selects a filter.
+Creation runs `/bin/sh -c PROG`; reading splits the measured quote, escape and
+environment-variable syntax into arguments and appends `-d`, without running
+a shell. A seekable gzip file is detected by its signature; a compressed pipe
+needs an explicit filter option. Updating, concatenating or using multiple
+volumes with compression is refused. Dedicated bzip2, xz, lzma and zstd flags,
+and suffix-based selection, are not implemented yet.
+
+The separate 96-row gzip/filter corpus has 92 passing reference comparisons,
+three published short-write-count exceptions and one active upstream failure.
+The passing comparisons include the safe-equivalent filter words documented
+in divergence 4; they are not all comparisons of identical original command
+text. The failure is the exact reason for a non-directory filter executable
+([wolf-lang#1283](https://github.com/wolffe-lang/wolf-lang/issues/1283)); it
+remains red, not skipped. The count-only exception is
+[documented separately](docs/DIVERGENCES.md#7-the-short-write-count-when-a-creation-filter-exits-without-reading).
+
 The command corpus (`tools/oracle`) runs **2733 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats
 under four creation, four listing and five extraction forms, plus the option
@@ -68,8 +86,9 @@ of four texts or, for a cut header or an archive that stops after an
 extension record, with an end marker or without, nothing about the loss
 (`tests/truncated_archive.py`, 1038 cases).
 
-Member data is never held whole: creating and extracting a 4 GiB member
-through a pipe peaks near 2.3 MiB resident (`tools/memory`, gated at 32 MiB).
+Member data is never held whole. The uncompressed 4 GiB create/extract pipe
+row peaks near 2.3 MiB resident (`tools/memory`, gated at 32 MiB). Compressed
+large-stream memory has not yet been measured; no equivalent claim is made.
 
 ## Building
 
@@ -95,9 +114,18 @@ complete plain archive; listings, diagnostics, statuses and extracted trees
 are checked as well. The signed gzip 1.13 build comes first on PATH; the
 other filters come from the dated package snapshot. Every executable digest,
 including `/bin/sh` and the probe interpreter, is checked before a row runs.
-These probes do not count as hoard agreements: hoard compression is not yet
-implemented. `--record PATH` captures observations for review and never
-updates the committed observations during a normal check.
+These 90 observations remain oracle-only and do not add to hoard's agreement
+count. `--record PATH` captures them for review and never updates the committed
+observations during a normal check.
+
+`tools/compression-runtime --bin PATH --label native` checks the 96 separate
+runtime rows, retaining raw observations and reporting `EXCEPTION` apart from
+exact comparisons. `tests/filter_read_concat.py` keeps the original GNU
+concatenation outcomes pinned while checking hoard against safe equivalents.
+`tests/partial_progress.py --tier native` (also `release` and `static`) checks
+real progress and diagnostics against a nonblocking pipe with measured page
+size, capacity and occupancy. Unsupported hosts report named skips; Linux must
+execute these rows. A constant short-write count fails those tests.
 
 ## Sources
 
