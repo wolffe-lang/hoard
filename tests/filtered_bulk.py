@@ -55,9 +55,7 @@ def main():
         expected = runtime.run(ROOT/'.oracle/tar', argv, source, env)
         expected['archive'] = archive.read_bytes()
         archive.unlink()
-        trace_path = output/'calls.trace'
-        if trace_path.exists():
-            raise ValueError('use a fresh evidence directory')
+        trace_path = work/'calls.trace'
         traced = dict(env, LD_PRELOAD=str(library), HOARD_TRACE_LOG=str(trace_path))
         actual = runtime.run(candidate, argv, source, traced)
         actual['archive'] = archive.read_bytes()
@@ -67,7 +65,9 @@ def main():
         runtime.require_equal('positive gzip bytes/status/streams', actual, expected)
         if expected['status'] != 0 or expected['stdout'] or expected['stderr']:
             raise ValueError('positive gzip precondition failed')
-        lines = trace_path.read_text().splitlines()
+        trace_bytes = trace_path.read_bytes()
+        (output/'calls.trace').write_bytes(trace_bytes)
+        lines = trace_bytes.decode().splitlines()
         pipe = next(line for line in lines if 'op=pipe2 ' in line or 'op=pipe ' in line)
         pid = re.search(r' pid=(\d+) ', pipe).group(1)
         fd = re.search(r' write=(\d+) ', pipe).group(1)
