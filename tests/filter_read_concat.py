@@ -52,6 +52,7 @@ def main():
     parser.add_argument('--record', type=pathlib.Path)
     parser.add_argument('--control', action='store_true')
     parser.add_argument('--bin', type=pathlib.Path, default=ROOT / 'target/release/hoard')
+    parser.add_argument('--label', choices=('native', 'release', 'static'), default='release')
     args = parser.parse_args()
     if platform.system() != 'Linux':
         raise ValueError('GNU observations require the pinned Linux image')
@@ -63,7 +64,13 @@ def main():
         raise ValueError('package closure differs from pin')
     env = environment.compression_environment(ROOT)
     programs = environment.verify_program_identities(ROOT, env, pins)
-    output = ROOT / 'target/tests/filter-read-concat'
+    if not args.record and not args.control:
+        candidate = args.bin.resolve()
+        first = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if first != hashlib.sha256(candidate.read_bytes()).hexdigest():
+            raise ValueError('candidate changed during identification')
+        programs['candidate'] = dict(path=str(candidate), sha256=first)
+    output = ROOT / 'target/tests/filter-read-concat' / args.label
     output.mkdir(parents=True, exist_ok=True)
     samples = {}
     observed = {}
