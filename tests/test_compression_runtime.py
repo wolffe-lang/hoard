@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predictions: 86 runtime rows, plain equality first, no stream/status/tree exceptions.
+"""Predictions: 96 runtime rows, plain equality first, no stream/status/tree exceptions.
 
 The non-directory exec reason stays an active failing predicate until its
 producer contract is fixed. A known reason mismatch never becomes a skip/pass.
@@ -21,8 +21,8 @@ class CompressionRuntime(unittest.TestCase):
 
     def test_all_rows_named(self):
         names = self.module().case_names()
-        self.assertEqual(len(names), 86)
-        self.assertEqual(len(set(names)), 86)
+        self.assertEqual(len(names), 96)
+        self.assertEqual(len(set(names)), 96)
         self.assertIn('cz-runtime-plain-pax', names)
         self.assertIn('cz-runtime-read-notdir', names)
         self.assertIn('cz-runtime-read-child-nonzero', names)
