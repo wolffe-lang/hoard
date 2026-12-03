@@ -2,11 +2,26 @@
 
 ## Unreleased — 0.1.0
 
+- Stream gzip and `-I` filters through outside programs with bounded buffers.
+  Creation uses `/bin/sh -c PROG`; reading splits arguments and appends `-d`
+  without a shell. Add gzip aliases, file-signature detection, compressed-pipe
+  and compressed-operation refusals, child-status handling and native/static
+  coverage. The separate 96-row corpus has 92 passing comparisons, three
+  published count-only exceptions and one active non-directory exec-reason
+  failure in wolf-lang#1283, not a skipped or passing row.
+
+- Publish the scheduling-dependent short-write count exception for three
+  failed-create fixtures; every other byte remains exact. Retain raw GNU
+  observations and independently check real counts, completed records and
+  diagnostics from measured pipe state. Extend the concatenated-word
+  divergence to read-side filters without reproducing the oracle's abort or
+  empty argument (`docs/DIVERGENCES.md`, entries 4 and 7).
+
 - Prepare the compression oracle: snapshot zstd, gzip 1.13 first on its
   PATH, executable digest checks and 90 pinned GNU-only observations across
   gzip, bzip2, xz, lzma and zstd. Creation is compared after decompression;
-  listing, status, diagnostics and extracted trees are checked too. Hoard's
-  compression options remain unimplemented.
+  listing, status, diagnostics and extracted trees are checked too. These
+  GNU-only observations remain separate from hoard's runtime comparisons.
 
 - Report a member lost after a GNU long-name record or pax extended header
   also when the archive ends there with zero blocks, a lone zero block,
