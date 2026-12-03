@@ -2,10 +2,18 @@
 //! External-filter primitives. The placeholder keeps the first word/magic
 //! rows executable and red before the implementation, without changing CLI.
 
-pub fn words(_text: str) -> List[str] ! {unclosed, utf8} {
+/// A command has an unclosed quote, or a decoded word is not UTF-8.
+pub error WordErrors = {unclosed, utf8}
+
+/// Read-side filter words, without shell expansion. `unclosed` names an
+/// unmatched quote; `utf8` names a decoded word this text interface cannot
+/// represent. Never traps.
+pub fn words(_text: str) -> List[str] ! WordErrors {
     return unclosed
 }
 
+/// Whether bytes begin with the two gzip signature bytes. Short input and
+/// other signatures are false. Pure, total, and never traps.
 pub fn gzip_prefix(_bytes: List[byte]) -> bool {
     false
 }
