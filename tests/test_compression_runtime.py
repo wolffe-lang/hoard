@@ -28,6 +28,17 @@ class CompressionRuntime(unittest.TestCase):
         self.assertIn('cz-runtime-read-child-nonzero', names)
         self.assertIn('cz-runtime-create-empty-filter', names)
 
+    def test_only_documented_concatenation_uses_safe_reference(self):
+        module = self.module()
+        changed = {case.name: case.reference_flags for case in module.cases() if case.reference_flags is not None}
+        self.assertEqual(changed, {
+            'cz-runtime-read-words-env-concat': ['-I', "probe-filter 'prefixture valuepost'"],
+            'cz-runtime-read-words-env-doubleconcat': ['-I', "probe-filter 'fixture valuex'"],
+        })
+        notdir = next(case for case in module.cases() if case.name == 'cz-runtime-read-notdir')
+        self.assertTrue(notdir.known)
+        self.assertIsNone(notdir.reference_flags)
+
     def test_each_result_dimension_is_checked(self):
         module = self.module()
         expected = dict(status=0, stdout=b'\0archive', stderr=b'', archive=b'\0bytes', tree={'f': {'mode': 420}})
