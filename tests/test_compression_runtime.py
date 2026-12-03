@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predictions: 96 runtime rows, plain equality first, no stream/status/tree exceptions.
+"""96 runtime rows: plain equality first; one published count-token exception.
 
 The non-directory exec reason stays an active failing predicate until its
 producer contract is fixed. A known reason mismatch never becomes a skip/pass.
