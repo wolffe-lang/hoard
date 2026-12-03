@@ -47,6 +47,11 @@
     },
     {
       "mode": "0644",
+      "path": "ci/bulk-acceptance-transfer.json",
+      "sha256": "2340e49b01e282b65ea05f87068f680596dd322f183eee11ba7a4957ae36bb89"
+    },
+    {
+      "mode": "0644",
       "path": "ci/compression-runtime-transfer.json",
       "sha256": "ea0c9e69cd0064334e6b528a797d7554bfba2cd69c014f12e0f171d173534ca1"
     },
@@ -78,12 +83,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "400575a4a7881537f0788f1eb286336ec290a0b4cfec24d20883504a546d3c20"
+      "sha256": "f380a611258c6224897b21b7f878f2ec1fbdce1b81a955e5d1e36526d215b06e"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "cd78a95d2b62f0a3d6e689813f7ebf2260c050b511bdc885b5bdbe2446570ac6"
+      "sha256": "941cab2a293b55d4cf00df91b028e1c4f22e77fe2fe78b1e301ce2f0b499cd39"
     },
     {
       "mode": "0755",
@@ -128,7 +133,7 @@
     {
       "mode": "0644",
       "path": "docs/DIVERGENCES.md",
-      "sha256": "daa018ac3c059e7177da39c4c4ec1ad5f4eaaef09a13122b56cbace0d98f3042"
+      "sha256": "765ab96f8b3e849a55dd485c3763c76678f38baba184339990c0f18ae49787b0"
     },
     {
       "mode": "0644",
@@ -143,7 +148,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "e0d2f9a50f5b28f28aead134d2dafe4d048b2e84256d5740b24f9496957b76c2"
+      "sha256": "5980a03fc2e4c51a13665356debcb2bbb9c25f894e5120ea6ac9a09537ae8cc8"
     },
     {
       "mode": "0644",
@@ -201,6 +206,11 @@
       "sha256": "0d6748a361004706b279d6917d214ac9493205fdc7ffc88bd98b2803014df052"
     },
     {
+      "mode": "0644",
+      "path": "src/partial_progress_probe.lu",
+      "sha256": "676f0b89cf62bacaa2917b6e132e77c3fea922d9705a624f7ce81177a27eadd8"
+    },
+    {
       "mode": "0755",
       "path": "tests/atime_preserve.py",
       "sha256": "2eb7350c828852a7115441c3885894b98d44b8fa29f02d38745f3cda46105d4e"
@@ -237,6 +247,11 @@
     },
     {
       "mode": "0644",
+      "path": "tests/failed-create-oracle.json",
+      "sha256": "6eadf27756f5a4cfcf6853ce9b44046e26b295b8f1ecc5c3944d36b62092c6e4"
+    },
+    {
+      "mode": "0644",
       "path": "tests/filter-read-concat-oracle.json",
       "sha256": "b43222ea12f9d4b42f3ff0bf5a3be474a5c5997d812ec9a104d5914391f3d7ea"
     },
@@ -248,7 +263,7 @@
     {
       "mode": "0644",
       "path": "tests/filter_short_write.py",
-      "sha256": "2f6afaa21b98d88ed2485d051cb0b8ec44a552cd11c56e862f4c42f5edf1f327"
+      "sha256": "cd3bc16ac1d5aea649a6f0912fc1adcd84831142dd461205d621d34b06bd3466"
     },
     {
       "mode": "0644",
@@ -279,6 +294,16 @@
       "mode": "0644",
       "path": "tests/header_oracle.py",
       "sha256": "bdb10944d96d1b07eceb62003123cd2eeab2a45ebd83b52f2a7ff2dde569c290"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/partial_progress.py",
+      "sha256": "2ee0ba84e36bc3bbefd15492ba205960d67466c5f7075e68548f79fc03e83b47"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/partial_progress_state.c",
+      "sha256": "d0c73894ea89a7e71726c66aaa3336c5932e036aeedf58dded49bb5117f72950"
     },
     {
       "mode": "0644",
@@ -323,7 +348,7 @@
     {
       "mode": "0644",
       "path": "tests/test_compression_runtime.py",
-      "sha256": "42842d0aab38dc03839a6199c526fbeaedfe680d14d813e14c972fba86cb3d9e"
+      "sha256": "0195c16fcdfcd9ce94157c587d0d0c9ae960d5eb2a03244dfdfbe6de3aa1d631"
     },
     {
       "mode": "0644",
@@ -339,6 +364,11 @@
       "mode": "0644",
       "path": "tests/test_oracle_identity.py",
       "sha256": "5a350070354be165ad988ef97b78427ac6fb00c6de6860b160a83ab9a579c004"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/test_partial_progress.py",
+      "sha256": "c90997536c3c09cdde800d8d0870f147bb170dd506df2b1ce98f868701dec307"
     },
     {
       "mode": "0644",
@@ -398,7 +428,7 @@
     {
       "mode": "0755",
       "path": "tools/compression-runtime",
-      "sha256": "5a24ea028fe77d04657856739b9de5d9a834fcb493338a157da6097acb8f2ae8"
+      "sha256": "791cd7d8126351cb496bbd2ab0121f35c4c7f468ae04fbe87f13c25d1f016365"
     },
     {
       "mode": "0755",
@@ -413,7 +443,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "547e9b24b11e3b07fd8bad70d7c4fd0c42754aa62f745dfc4dddb16eb4f35346"
+      "sha256": "eb5cca095c5423f8a7c4510ec944ff401c4e8e944fba08db3ec29118bae3a455"
     },
     {
       "mode": "0755",
