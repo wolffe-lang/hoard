@@ -102,6 +102,9 @@ def main():
                           (name, repeat, side, count, result['status']), flush=True)
                 rows.append(pair)
                 (output / 'samples.json').write_text(json.dumps(samples, sort_keys=True, indent=2) + '\n')
+    if hashlib.sha256(candidate.read_bytes()).hexdigest() != digest:
+        raise ValueError('candidate changed during the take')
+    environment.verify_program_identities(ROOT, env, pins)
     histogram = {name: {side: dict(collections.Counter(str(pair[side]['write_count']) for pair in rows))
                         for side in ('oracle', 'candidate')} for name, rows in samples.items()}
     if set(samples) != set(NAMES) or any(len(rows) != REPEATS for rows in samples.values()):
