@@ -1,0 +1,62 @@
+//! member: false
+//! Drive production filtered IO, progress accounting and diagnostic formatting
+//! against an inherited pipe whose capacity/occupancy the C fixture established.
+
+use archive
+use opts
+use header
+use std.env
+use std.fs
+use std.fmt
+use std.process
+
+fn main() {
+    let args = env.args()
+    if args.len != 5 { process.exit(64); return }
+    let drained = fmt.parse_int(args[0]) else |_| { process.exit(64); return }
+    let record = fmt.parse_int(args[1]) else |_| { process.exit(64); return }
+    let capacity = fmt.parse_int(args[2]) else |_| { process.exit(64); return }
+    let page = fmt.parse_int(args[3]) else |_| { process.exit(64); return }
+    let label = args[4]
+    if drained < 0 || record <= 0 || capacity < drained || page <= 0 {
+        process.exit(64)
+        return
+    }
+    var output = fs.adopt(3) else |_| { process.exit(1); return }
+    var input = fs.adopt(4) else |_| { process.exit(1); return }
+    let bytes = header.zeros(3 * record)
+    var tail: List[byte] = []
+    let progress = archive.write_filter_records(mut output, bytes, mut tail, record)
+    var ok = progress.failed && progress.complete == drained - drained % record && progress.remainder == drained % record
+    var observed = 0
+    var scratch: List[byte] = []
+    while observed < capacity {
+        let want = if capacity - observed < page then capacity - observed else page
+        let n = fs.read_into(mut input, mut scratch, want) else |_| { 0 }
+        if n == 0 { break }
+        for b in scratch {
+            let expected = if observed < capacity - drained then 85 as byte else 0 as byte
+            if b != expected { ok = false }
+            observed += 1
+        }
+    }
+    if observed != capacity { ok = false }
+    fs.close(take output) else |_| { ok = false }
+    fs.close(take input) else |_| { ok = false }
+    if !ok {
+        print("FAIL cz-filter-progress-{label}")
+        process.exit(1)
+        return
+    }
+    let o = opts.parse("tar", ["-czf", "progress", "owned"])
+    var run = archive.start("tar", o)
+    archive.report_short_write(mut run, progress.remainder, record)
+    archive.finish_filter(mut run)
+    if !run.fatal || !run.filter_reported {
+        print("FAIL cz-filter-progress-{label}")
+        process.exit(1)
+        return
+    }
+    print("PASS cz-filter-progress-{label}")
+    process.exit(2)
+}
