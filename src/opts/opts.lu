@@ -1877,6 +1877,14 @@ fn split_words(text: List[byte]) -> List[List[byte]] ! {unclosed} {
     out
 }
 
+/// Tokenize a filter command's quote/escape syntax without executing a shell.
+/// Variable expansion is the filter layer's responsibility. `unclosed` means
+/// an unmatched quote; otherwise every byte word is returned, including empty
+/// quoted words. Never traps.
+pub fn filter_split(text: List[byte]) -> List[List[byte]] ! {unclosed} {
+    split_words(text)?
+}
+
 // TAR_OPTIONS is read before the command line, with its own error lines.
 fn parse_tar_options(mut o: Options) {
     let text = env.get("TAR_OPTIONS") else |_| { return }
