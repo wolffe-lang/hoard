@@ -1194,7 +1194,7 @@ fn open_output(mut r: Run) -> fs.File ! {failed} {
         filter_start_error(mut r)
         return failed
     }
-    r.filter.file
+    fs.File { fd: r.filter.file.fd }
 }
 
 // Positional options after the last operand of a create had no effect;
@@ -1658,7 +1658,7 @@ fn open_input(mut r: Run) -> Reader ! {failed} {
             filter_status(mut r, status)
             if r.fatal { return failed }
         }
-        return Reader { file: r.filter.file, seekable: false, blocks: 0, prefix: prefix, prefix_at: 0 }
+        return Reader { file: fs.File { fd: r.filter.file.fd }, seekable: false, blocks: 0, prefix: prefix, prefix_at: 0 }
     }
     Reader { file: source, seekable: !standard, blocks: 0, prefix: prefix, prefix_at: 0 }
 }
