@@ -537,29 +537,38 @@ fn writer(file: fs.File, record: int, filtered: bool) -> Writer {
     }
 }
 
+// One bounded slab, acknowledging only bytes the host actually accepts.
+// A partial write reuses tail storage; no fresh per-record copy accumulates.
+fn pipe_bytes(mut file: fs.File, bytes: List[byte], mut tail: List[byte]) -> int {
+    var offset = 0
+    while offset < bytes.len {
+        var count = 0
+        if offset == 0 {
+            count = fs.write_some(mut file, bytes) else |_| { 0 }
+        } else {
+            (mut tail).reset()
+            for at in offset..bytes.len { (mut tail).push(bytes[at]) }
+            count = fs.write_some(mut file, tail) else |_| { 0 }
+        }
+        if count == 0 { return offset }
+        offset += count
+    }
+    offset
+}
+
 fn emit(mut w: Writer) {
     if w.filtered {
-        var offset = 0
-        while offset < w.record && !w.failed {
-            var count = 0
-            if offset == 0 {
-                count = fs.write_some(mut w.file, w.rec) else |_| { 0 }
-            } else {
-                (mut w.tail).reset()
-                for at in offset..w.record { (mut w.tail).push(w.rec[at]) }
-                count = fs.write_some(mut w.file, w.tail) else |_| { 0 }
-            }
-            if count == 0 {
-                w.failed = true
-                w.short_write = offset
-            } else {
-                offset += count
-            }
+        let count = pipe_bytes(mut w.file, w.rec, mut w.tail)
+        if count < w.record {
+            w.failed = true
+            w.short_write = count
+        } else {
+            w.total += w.record
         }
     } else {
         fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
+        w.total += w.record
     }
-    w.total += w.record
     w.fill = 0
 }
 
@@ -624,9 +633,20 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
             0
         }
         if n > 0 {
-            if !w.filtered && w.fill == 0 && n % w.record == 0 {
-                fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
-                w.total += r.scratch.len
+            if w.fill == 0 && n % w.record == 0 {
+                if w.filtered {
+                    let count = pipe_bytes(mut w.file, r.scratch, mut w.tail)
+                    // Complete records precede the failing record; its actual
+                    // remainder, not the whole slab count, is the diagnostic.
+                    w.total += count - count % w.record
+                    if count < n {
+                        w.failed = true
+                        w.short_write = count % w.record
+                    }
+                } else {
+                    fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
+                    w.total += r.scratch.len
+                }
             } else {
                 put(mut w, r.scratch)
             }
