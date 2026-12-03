@@ -4,8 +4,10 @@
 The non-directory exec reason stays an active failing predicate until its
 producer contract is fixed. A known reason mismatch never becomes a skip/pass.
 """
+import hashlib
 import importlib.util
 from importlib.machinery import SourceFileLoader
+import json
 import pathlib
 import unittest
 
@@ -38,6 +40,18 @@ class CompressionRuntime(unittest.TestCase):
         notdir = next(case for case in module.cases() if case.name == 'cz-runtime-read-notdir')
         self.assertTrue(notdir.known)
         self.assertIsNone(notdir.reference_flags)
+
+    def test_raw_failed_create_oracle_is_preserved(self):
+        raw = (ROOT/'tests/failed-create-oracle.json').read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), '6eadf27756f5a4cfcf6853ce9b44046e26b295b8f1ecc5c3944d36b62092c6e4')
+        pin = json.loads(raw)
+        self.assertEqual(pin['repeats'], 20)
+        self.assertEqual(set(pin['observations']), {'native', 'release', 'static'})
+        for cases in pin['observations'].values():
+            self.assertEqual(set(cases), set(self.module().COUNT_EXCEPTIONS))
+            for rows in cases.values():
+                self.assertEqual(len(rows), 20)
+                self.assertTrue(all(row['status'] == 2 and row['write_count'] == 4096 for row in rows))
 
     def test_failed_create_count_only_exception(self):
         module = self.module()
