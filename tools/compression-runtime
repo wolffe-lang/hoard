@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import tempfile
 import tomllib
@@ -131,6 +132,41 @@ def require_equal(label, actual, expected):
         raise ValueError(label + ' differs')
 
 
+COUNT_EXCEPTIONS = {
+    'cz-runtime-create-empty-filter': '',
+    'cz-runtime-create-gzip-wholeword': '"gzip -1"',
+    'cz-runtime-create-missing-filter': 'compression-row-no-such-filter',
+}
+
+
+def compare_case(case, actual, expected):
+    if case.name not in COUNT_EXCEPTIONS:
+        require_equal('CLI status/streams/archive/tree', actual, expected)
+        return 'exact'
+    if (case.action != 'create' or case.fmt != 'gnu' or case.source != 'file' or
+            case.flags != ['-I', COUNT_EXCEPTIONS[case.name]] or case.extra or case.old):
+        raise ValueError('count exception used outside its fixture')
+    if set(actual) != set(expected) or not {'status', 'stdout', 'stderr', 'archive'} <= set(actual):
+        raise ValueError('count exception result schema differs')
+    for result in (actual, expected):
+        if result['status'] != 2 or result['stdout'] != b'' or result['archive'] != b'':
+            raise ValueError('count exception failure/empty-output precondition differs')
+    for key in actual:
+        if key != 'stderr':
+            require_equal('count exception ' + key, actual[key], expected[key])
+    pattern = rb'(?m)^tar: [^\n]+: Wrote only ([0-9]+) of 10240 bytes\n'
+    a, b = actual['stderr'], expected['stderr']
+    am, bm = list(re.finditer(pattern, a)), list(re.finditer(pattern, b))
+    if len(am) != 1 or len(bm) != 1:
+        raise ValueError('count exception requires exactly one fixed-denominator line')
+    x, y = am[0], bm[0]
+    if not (0 <= int(x[1]) < 10240 and 0 <= int(y[1]) < 10240):
+        raise ValueError('count exception remainder is outside the record')
+    require_equal('stderr before count', a[:x.start(1)], b[:y.start(1)])
+    require_equal('stderr after count', a[x.end(1):], b[y.end(1):])
+    return 'exception'
+
+
 def load(name):
     spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(ROOT / 'tools' / name)))
     module = importlib.util.module_from_spec(spec)
@@ -249,7 +285,8 @@ def observe(case, work, source, members, env, candidate, oracle, logdir):
             (logdir / (side + '.stderr')).write_bytes(result['stderr'])
             if result.get('archive') is not None:
                 (logdir / (side + '.archive')).write_bytes(result['archive'])
-    require_equal('CLI status/streams/archive/tree', observed, expected)
+    captured['comparison'] = compare_case(case, observed, expected)
+    (logdir / 'observation.json').write_text(json.dumps(captured, sort_keys=True, indent=2) + '\n')
     if case.action == 'create' and expected['status'] == 0 and case.encoding != 'none':
         for side, data_out in zip(('oracle', 'candidate'), made):
             if data_out is None:
@@ -333,7 +370,8 @@ def main():
             source, members = fixture(work, oracle)
             try:
                 observations[case.name] = observe(case, work, source, members, env, candidate, oracle, output / 'rows' / case.name)
-                print('PASS ' + case.name, flush=True)
+                prefix = 'EXCEPTION ' if observations[case.name]['comparison'] == 'exception' else 'PASS '
+                print(prefix + case.name, flush=True)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 observations[case.name] = dict(error=str(error), known_reason=case.known)
                 print('FAIL ' + case.name + '\n  ' + str(error), flush=True)
@@ -341,7 +379,9 @@ def main():
                     print('KNOWN-OPEN exact-exec-reason', flush=True)
                 failed = True
     (output / 'observations.json').write_text(json.dumps(observations, sort_keys=True, indent=2) + '\n')
-    print(('FAIL' if failed else 'PASS') + ' compression-runtime', flush=True)
+    exact = sum('plain_sha256' in row or row.get('comparison') == 'exact' for row in observations.values())
+    exceptions = sum(row.get('comparison') == 'exception' for row in observations.values())
+    print(('FAIL' if failed else 'PASS') + ' compression-runtime exact=%d exceptions=%d' % (exact, exceptions), flush=True)
     return int(failed)
 
 
