@@ -624,7 +624,7 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
     while left > 0 && !ended && !(w.filtered && w.failed) {
         var want = w.record - w.fill
         if w.fill == 0 && left >= w.record {
-            want = left - left % w.record
+            want = if w.filtered then w.record else left - left % w.record
             if want > whole { want = whole }
         }
         if want > left { want = left }
