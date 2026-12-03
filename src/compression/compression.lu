@@ -13,6 +13,12 @@ pub error WordErrors = {unclosed, utf8}
 
 fn space(c: int) -> bool { c == 32 || c == 9 || c == 10 }
 
+fn slice(text: List[byte], first: int, end: int) -> List[byte] {
+    var out: List[byte] = []
+    for at in first..end { (mut out).push(text[at]) }
+    out
+}
+
 fn name_head(c: int) -> bool {
     c == 95 || c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
