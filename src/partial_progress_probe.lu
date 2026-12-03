@@ -27,7 +27,9 @@ fn main() {
     let bytes = header.zeros(3 * record)
     var tail: List[byte] = []
     let progress = archive.write_filter_records(mut output, bytes, mut tail, record)
-    var ok = progress.failed && progress.complete == drained - drained % record && progress.remainder == drained % record
+    var ok = progress.failed &&
+        progress.complete == drained - drained % record &&
+        progress.remainder == drained % record
     var observed = 0
     var scratch: List[byte] = []
     while observed < capacity {

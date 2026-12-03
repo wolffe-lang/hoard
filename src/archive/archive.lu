@@ -576,12 +576,21 @@ pub struct FilterProgress {
 /// Write an aligned slab through the production bounded pipe path. A positive
 /// record size and whole-record slab are required; invalid shapes fail without
 /// IO. Retains only reusable tail storage and never fabricates progress.
-pub fn write_filter_records(mut file: fs.File, bytes: List[byte], mut tail: List[byte], record: int) -> FilterProgress {
+pub fn write_filter_records(
+    mut file: fs.File,
+    bytes: List[byte],
+    mut tail: List[byte],
+    record: int,
+) -> FilterProgress {
     if record <= 0 || bytes.len % record != 0 {
         return FilterProgress { complete: 0, remainder: 0, failed: true }
     }
     let count = pipe_bytes(mut file, bytes, mut tail)
-    FilterProgress { complete: count - count % record, remainder: count % record, failed: count < bytes.len }
+    FilterProgress {
+        complete: count - count % record,
+        remainder: count % record,
+        failed: count < bytes.len,
+    }
 }
 
 fn emit(mut w: Writer) {
