@@ -92,6 +92,20 @@ def cases():
                          flags=['-I', 'compression-row-no-such-filter'], encoding='none'))
         program = 'gzip; exit 7' if action == 'create' else "/bin/sh -c 'gzip -d; exit 7'"
         rows.append(Case(label + '-child-nonzero', action, flags=['-I', program]))
+    read_words = (
+        ('env-unquoted', 'probe-filter $HOARD_FILTER_ARG'),
+        ('env-single', "probe-filter '$HOARD_FILTER_ARG'"),
+        ('env-concat', 'probe-filter pre${HOARD_FILTER_ARG}post'),
+        ('env-default', 'probe-filter ${HOARD_FILTER_MISSING:-fallback}'),
+        ('env-missing', 'probe-filter $HOARD_FILTER_MISSING'),
+        ('env-emptyquoted', 'probe-filter "$HOARD_FILTER_MISSING"'),
+        ('env-escaped', 'probe-filter "\\$HOARD_FILTER_ARG"'),
+        ('env-doubleconcat', 'probe-filter "$HOARD_FILTER_ARG"x'),
+        ('backslash-c', r'probe-filter \n \x41 \101'),
+        ('quote-unclosed', 'probe-filter "'),
+    )
+    for name, program in read_words:
+        rows.append(Case('read-words-' + name, 'list', flags=['-I', program], encoding='plain', data='plain'))
     rows.append(Case('read-notdir', 'list', flags=['-I', 'notdir/child'], known=True))
     for reverse in (False, True):
         flags = ['-I', 'probe-filter', '-z'] if reverse else ['-z', '-I', 'probe-filter']
