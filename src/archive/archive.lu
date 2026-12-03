@@ -254,7 +254,11 @@ fn filter_start_error(mut r: Run) {
         eprint("{r.prog} (child): Error is not recoverable: exiting now")
         err_line(r, "Child returned status 2")
     } else if r.filter.phase == compression.EXEC_FAIL {
-        let reason = if r.filter.empty_command then "No such file or directory" else os_error_text(r.filter.errnum)
+        let reason = if r.filter.empty_command {
+            "No such file or directory"
+        } else {
+            os_error_text(r.filter.errnum)
+        }
         let program = if r.filter.write_side then "/bin/sh" else r.filter_program
         eprint("{r.prog} (child): {program}: Cannot exec: {reason}")
         eprint("{r.prog} (child): Error is not recoverable: exiting now")
@@ -1293,7 +1297,11 @@ pub fn create(mut r: Run) {
     }
     if r.fatal { return }
     if w.filtered && w.failed {
-        name_err(r, r.o.archive, "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes")
+        name_err(
+            r,
+            r.o.archive,
+            "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes",
+        )
         r.fatal = true
         r.filter_tail_needed = true
         return
@@ -1302,7 +1310,11 @@ pub fn create(mut r: Run) {
     missing_links(r)
     finish(mut w)
     if w.filtered && w.failed {
-        name_err(r, r.o.archive, "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes")
+        name_err(
+            r,
+            r.o.archive,
+            "Wrote only {fmt.to_str(w.short_write)} of {fmt.to_str(w.record)} bytes",
+        )
         r.fatal = true
         r.filter_tail_needed = true
         return
@@ -1658,7 +1670,13 @@ fn open_input(mut r: Run) -> Reader ! {failed} {
             filter_status(mut r, status)
             if r.fatal { return failed }
         }
-        return Reader { file: fs.File { fd: r.filter.file.fd }, seekable: false, blocks: 0, prefix: prefix, prefix_at: 0 }
+        return Reader {
+            file: fs.File { fd: r.filter.file.fd },
+            seekable: false,
+            blocks: 0,
+            prefix: prefix,
+            prefix_at: 0,
+        }
     }
     Reader { file: source, seekable: !standard, blocks: 0, prefix: prefix, prefix_at: 0 }
 }

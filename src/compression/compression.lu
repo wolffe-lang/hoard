@@ -28,12 +28,16 @@ pub fn gzip_prefix(bytes: List[byte]) -> bool {
 
 /// The pipe could not be created.
 pub const PIPE_FAIL: int = 1
+
 /// The external program could not be started.
 pub const EXEC_FAIL: int = 2
+
 /// The read-side command could not be split.
 pub const WORD_FAIL: int = 3
+
 /// The child could not be reaped.
 pub const WAIT_FAIL: int = 4
+
 /// The writer's SIGPIPE disposition could not be established.
 pub const SIGNAL_FAIL: int = 5
 
@@ -58,9 +62,16 @@ pub struct Filter {
 /// An inactive filter; no descriptor is owned and no child exists. Total.
 pub fn inactive() -> Filter {
     Filter {
-        file: fs.stdin(), child_slot: 0 - 1, own_file: false, write_side: false,
-        phase: 0, errnum: 0, empty_command: false, restore_pipe: false,
-        waited: true, status: 0,
+        file: fs.stdin(),
+        child_slot: 0 - 1,
+        own_file: false,
+        write_side: false,
+        phase: 0,
+        errnum: 0,
+        empty_command: false,
+        restore_pipe: false,
+        waited: true,
+        status: 0,
     }
 }
 
@@ -94,7 +105,7 @@ pub fn output(program: str, destination: fs.File) -> Filter {
         close_copy(pipe.write)
         return f
     }
-    f.restore_pipe = (old & signal.broken_pipe()) == 0
+    f.restore_pipe = old & signal.broken_pipe() == 0
     signal.ignore(signal.broken_pipe()) else |_| {
         f.phase = SIGNAL_FAIL
         f.errnum = os_error()

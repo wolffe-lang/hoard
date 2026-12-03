@@ -23,13 +23,17 @@ fn main() {
     if !row("cz-filter-words-single", "'gzip' -q", ["gzip", "-q"]) { ok = false }
     if !row("cz-filter-words-double", "\"gzip -q\"", ["gzip -q"]) { ok = false }
     if !row("cz-filter-words-backslash", "gzip\\ -q", ["gzip -q"]) { ok = false }
-    if !row("cz-filter-words-metachar", "gzip -q # x ; y", ["gzip", "-q", "#", "x", ";", "y"]) { ok = false }
+    if !row("cz-filter-words-metachar", "gzip -q # x ; y", ["gzip", "-q", "#", "x", ";", "y"]) {
+        ok = false
+    }
     if !row("cz-filter-words-empty", "", []) { ok = false }
     if !row("cz-filter-words-empty-quoted", "'' \"\"", ["", ""]) { ok = false }
     let valid: List[byte] = [31 as byte, 139 as byte, 8 as byte]
     let short: List[byte] = [31 as byte]
     let plain: List[byte] = [102 as byte, 0 as byte]
-    let magic = compression.gzip_prefix(valid) && !compression.gzip_prefix(short) && !compression.gzip_prefix(plain)
+    let magic = compression.gzip_prefix(valid) &&
+        !compression.gzip_prefix(short) &&
+        !compression.gzip_prefix(plain)
     if magic { print("PASS cz-gzip-magic") } else { print("FAIL cz-gzip-magic"); ok = false }
     if !ok { process.exit(1) }
 }
