@@ -24,6 +24,17 @@ class PartialProgress(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.module().validate(mode, 2, *self.observation(mode,record,drained,reported))
 
+    def test_runtime_page_size_is_used(self):
+        stdout = b'STATE page=16384 capacity=262144 filled=262144 drained=32768 queued=229376 record=20480 request=61440\nPASS cz-filter-progress-complete-partial\n'
+        stderr = b'tar: progress: Wrote only 12288 of 20480 bytes\ntar: Error is not recoverable: exiting now\n'
+        result = self.module().validate('complete-partial',2,stdout,stderr)
+        self.assertEqual(result['complete'],20480)
+        self.assertEqual(result['remainder'],12288)
+
+    def test_skip_is_not_a_completed_row(self):
+        with self.assertRaises(ValueError):
+            self.module().validate('partial',77,b'SKIP cz-filter-progress-partial: no fixed pipe state\n',b'')
+
     def test_hardcoded_zero_or_page_is_rejected(self):
         for value in (0,4096):
             for mode, record in [('partial',10240), ('complete-partial',5120)]:
