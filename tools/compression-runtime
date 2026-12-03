@@ -29,7 +29,7 @@ sys.stdout.buffer.flush()
 
 class Case:
     def __init__(self, name, action, fmt='gnu', flags=None, source='file', data='gzip', encoding='gzip',
-                 extra=None, old=False, operation='', known=False):
+                 extra=None, old=False, operation='', known=False, reference_flags=None):
         self.name = 'cz-runtime-' + name
         self.action = action
         self.fmt = fmt
@@ -41,6 +41,7 @@ class Case:
         self.old = old
         self.operation = operation
         self.known = known
+        self.reference_flags = reference_flags
 
 
 def cases():
@@ -105,7 +106,15 @@ def cases():
         ('quote-unclosed', 'probe-filter "'),
     )
     for name, program in read_words:
-        rows.append(Case('read-words-' + name, 'list', flags=['-I', program], encoding='plain', data='plain'))
+        # Entry 4 pins the original GNU outcomes separately, then compares
+        # correct concatenation with an equivalent complete quoted argument.
+        equivalent = {
+            'env-concat': "probe-filter 'prefixture valuepost'",
+            'env-doubleconcat': "probe-filter 'fixture valuex'",
+        }.get(name)
+        reference = ['-I', equivalent] if equivalent is not None else None
+        rows.append(Case('read-words-' + name, 'list', flags=['-I', program], encoding='plain',
+                         data='plain', reference_flags=reference))
     rows.append(Case('read-notdir', 'list', flags=['-I', 'notdir/child'], known=True))
     for reverse in (False, True):
         flags = ['-I', 'probe-filter', '-z'] if reverse else ['-z', '-I', 'probe-filter']
@@ -224,13 +233,14 @@ def observe(case, work, source, members, env, candidate, oracle, logdir):
             archive.write_bytes(data)
             destination = str(archive) if case.source == 'file' else '-'
             operation = '-tf' if case.action == 'list' else '-xf'
-            argv = [*case.flags, *case.extra, operation, destination]
+            flags = case.reference_flags if side == 'oracle' and case.reference_flags is not None else case.flags
+            argv = [*flags, *case.extra, operation, destination]
             result = run(binary, argv, cwd, env, None if case.source == 'file' else data)
             if case.action == 'extract':
                 result['tree'] = oracle.inventory(cwd)
         both.append(result)
     expected, observed = both
-    captured = dict(oracle=summary(expected), candidate=summary(observed))
+    captured = dict(oracle=summary(expected), candidate=summary(observed), reference_flags=case.reference_flags)
     logdir.mkdir(parents=True, exist_ok=True)
     (logdir / 'observation.json').write_text(json.dumps(captured, sort_keys=True, indent=2) + '\n')
     if observed != expected:
@@ -259,7 +269,7 @@ def observe(case, work, source, members, env, candidate, oracle, logdir):
                 raise ValueError('reverse GNU consumer failed')
         require_equal('reverse GNU extracted trees', oracle.inventory(work / 'candidate-reverse-consumer'),
                       oracle.inventory(work / 'oracle-reverse-consumer'))
-    return dict(oracle=summary(expected), candidate=summary(observed))
+    return captured
 
 
 def main():
