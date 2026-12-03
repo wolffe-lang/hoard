@@ -14,6 +14,17 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 REQUIRED={'header_test':{'header-numeric-roundtrip','header-i64-minimum','header-i64-maximum','header-checksum','header-full-width-and-overflow','header-gnu-long-name','header-pax-long-name','header-pax-size-override'},'names_test':{'names-quote','names-strip-unsafe','names-mode-text','names-dates'}}
 
 
+REQUIRED['compression_test'] = {
+    'cz-filter-words-basic', 'cz-filter-words-single', 'cz-filter-words-double',
+    'cz-filter-words-backslash', 'cz-filter-words-metachar', 'cz-filter-words-empty',
+    'cz-filter-words-empty-quoted', 'cz-gzip-magic', 'cz-filter-var-double',
+    'cz-filter-var-unquoted', 'cz-filter-var-single', 'cz-filter-var-default',
+    'cz-filter-var-missing', 'cz-filter-var-emptyquoted', 'cz-filter-var-escaped',
+    'cz-filter-var-brace-concat', 'cz-filter-var-quote-concat',
+    'cz-filter-var-c-escapes', 'cz-filter-unclosed',
+}
+
+
 def accept_checked(raw,tool_status,version,required):
     if tool_status!=0:raise ValueError('checked runner failed to emit an observation')
     record=json.loads(raw)
