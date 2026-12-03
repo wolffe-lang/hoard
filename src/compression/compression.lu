@@ -285,7 +285,7 @@ pub fn reap(mut f: Filter) -> int {
     }
     f.child_slot = 0 - 1
     f.waited = true
-    f.status
+    0
 }
 
 /// Finish one connection. A normal read drains the remaining bounded pipe
