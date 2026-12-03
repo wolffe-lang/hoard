@@ -156,10 +156,16 @@ def fixture(work, oracle):
     return source, ['f', 'hard', 'dir', 'sym', directory.name]
 
 
-def plain_pair(fmt, work, source, members, env, candidate, extra):
+def plain_pair(fmt, work, source, members, env, candidate, extra, logdir=None):
     argv = [*recipe(fmt, extra), '-cf', '-', *members]
     expected = run(ROOT / '.oracle/tar', argv, source, env)
     observed = run(candidate, argv, source, env)
+    if logdir is not None:
+        logdir.mkdir(parents=True, exist_ok=True)
+        for side, result in [('oracle', expected), ('candidate', observed)]:
+            (logdir / (side + '.plain')).write_bytes(result['stdout'])
+            (logdir / (side + '.stderr')).write_bytes(result['stderr'])
+        (logdir / 'observation.json').write_text(json.dumps(dict(oracle=summary(expected), candidate=summary(observed)), sort_keys=True, indent=2) + '\n')
     require_equal('plain archive/streams', observed, expected)
     if expected['status'] != 0 or expected['stderr']:
         raise ValueError('plain archive precondition failed')
@@ -168,7 +174,7 @@ def plain_pair(fmt, work, source, members, env, candidate, extra):
 
 def observe(case, work, source, members, env, candidate, oracle, logdir):
     block = ['-b', '1'] if case.extra == ['-b', '1'] else []
-    plain = plain_pair(case.fmt, work, source, members, env, candidate, block)
+    plain = plain_pair(case.fmt, work, source, members, env, candidate, block, logdir / 'plain')
     encoded = subprocess.run(['gzip'], input=plain, capture_output=True, env=env, check=True)
     if encoded.stderr:
         raise ValueError('gzip input generation wrote diagnostics')
@@ -288,7 +294,7 @@ def main():
             work.mkdir()
             source, members = fixture(work, oracle)
             try:
-                data = plain_pair(fmt, work, source, members, env, candidate, [])
+                data = plain_pair(fmt, work, source, members, env, candidate, [], output / 'rows' / name)
                 observations[name] = dict(plain_sha256=sha(data))
                 print('PASS ' + name, flush=True)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
