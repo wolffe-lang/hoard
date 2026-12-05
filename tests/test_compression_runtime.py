@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """96 runtime rows: plain equality first; one published count-token exception.
 
-The non-directory exec reason stays an active failing predicate until its
-producer contract is fixed. A known reason mismatch never becomes a skip/pass.
+The non-directory exec reason is an exact comparison, not a known mismatch.
 """
 import hashlib
 import importlib.util
@@ -38,7 +37,7 @@ class CompressionRuntime(unittest.TestCase):
             'cz-runtime-read-words-env-doubleconcat': ['-I', "probe-filter 'fixture valuex'"],
         })
         notdir = next(case for case in module.cases() if case.name == 'cz-runtime-read-notdir')
-        self.assertTrue(notdir.known)
+        self.assertFalse(notdir.known)
         self.assertIsNone(notdir.reference_flags)
 
     def test_raw_failed_create_oracle_is_preserved(self):

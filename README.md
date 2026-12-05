@@ -48,14 +48,11 @@ needs an explicit filter option. Updating, concatenating or using multiple
 volumes with compression is refused. Dedicated bzip2, xz, lzma and zstd flags,
 and suffix-based selection, are not implemented yet.
 
-The separate 96-row gzip/filter corpus has 92 passing reference comparisons,
-three published short-write-count exceptions and one active upstream failure.
-The passing comparisons include the safe-equivalent filter words documented
-in divergence 4; they are not all comparisons of identical original command
-text. The failure is the exact reason for a non-directory filter executable
-([wolf-lang#1283](https://github.com/wolffe-lang/wolf-lang/issues/1283)); it
-remains red, not skipped. The count-only exception is
-[documented separately](docs/DIVERGENCES.md#7-the-short-write-count-when-a-creation-filter-exits-without-reading).
+The separate 96-row gzip/filter corpus has 93 passing reference comparisons
+and three published short-write-count exceptions. The passing comparisons
+include the safe-equivalent filter words documented in divergence 4; they are
+not all comparisons of identical original command text. The count-only
+exception is [documented separately](docs/DIVERGENCES.md#7-the-short-write-count-when-a-creation-filter-exits-without-reading).
 
 The command corpus (`tools/oracle`) runs **2733 cases** against the pinned
 build and all agree: nine generated fixture trees in each of the three formats

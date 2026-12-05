@@ -6,9 +6,8 @@
   Creation uses `/bin/sh -c PROG`; reading splits arguments and appends `-d`
   without a shell. Add gzip aliases, file-signature detection, compressed-pipe
   and compressed-operation refusals, child-status handling and native/static
-  coverage. The separate 96-row corpus has 92 passing comparisons, three
-  published count-only exceptions and one active non-directory exec-reason
-  failure in wolf-lang#1283, not a skipped or passing row.
+  coverage. The separate 96-row corpus has 93 passing comparisons and three
+  published count-only exceptions.
 
 - Publish the scheduling-dependent short-write count exception for three
   failed-create fixtures; every other byte remains exact. Retain raw GNU

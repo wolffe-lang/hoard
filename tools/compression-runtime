@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Differential gzip/filter runtime rows. Known upstream reasons remain red."""
+"""Differential gzip/filter runtime rows."""
 import argparse
 import hashlib
 import importlib.util
@@ -116,7 +116,7 @@ def cases():
         reference = ['-I', equivalent] if equivalent is not None else None
         rows.append(Case('read-words-' + name, 'list', flags=['-I', program], encoding='plain',
                          data='plain', reference_flags=reference))
-    rows.append(Case('read-notdir', 'list', flags=['-I', 'notdir/child'], known=True))
+    rows.append(Case('read-notdir', 'list', flags=['-I', 'notdir/child']))
     for reverse in (False, True):
         flags = ['-I', 'probe-filter', '-z'] if reverse else ['-z', '-I', 'probe-filter']
         rows.append(Case('conflicting-filter-' + str(int(reverse)), 'refuse', flags=flags, operation='-c'))
