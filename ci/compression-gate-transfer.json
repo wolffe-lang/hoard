@@ -303,7 +303,7 @@
     {
       "mode": "0644",
       "path": "wolf-toolchain.toml",
-      "sha256": "0fdbbdba19271aea19b31a5069e52bdd5fd79e0af04d71beefc5b68f524264ad"
+      "sha256": "63d5e4839844b6338d356522b821b76da91830fc39fb73ac95a3b667b1542822"
     }
   ],
   "version": 1
