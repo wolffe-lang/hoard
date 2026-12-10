@@ -98,7 +98,7 @@
     {
       "mode": "0755",
       "path": "ci/oracle-inputs-test.py",
-      "sha256": "5375f0c87a932c7730b0a301df4c449a32a9cdf0b7adaa406865cf2d166a61fe"
+      "sha256": "d3eb9355a7c77cc5510d03f00888dc54e0218a5ac8b9f99f26ab27d6cbb8717b"
     },
     {
       "mode": "0644",
