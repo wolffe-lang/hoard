@@ -51,7 +51,7 @@ TOOLS = {
     'oracle-identity-test': 'python3',
     'checked-record-test': 'python3',
     'ci-plan-test': 'python3',
-    'apt-retry-test': 'python3,sh',
+    'oracle-inputs-test': 'python3',
     'oracle-image-test': 'python3,sh',
     'toolchain-pin': 'python3,wolf',
     'format': 'wolf',
