@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The oracle image comes from the cache when it can, is built and saved
-when it cannot, and a package-mirror failure during the build is reported
-as a fetch failure (status 75), never as a gate verdict."""
+"""The oracle image comes from the cache when it can, and is built with no
+network and saved when it cannot. Its inputs are fetched before the build
+(ci/oracle-inputs, exit 75 on a fetch failure), so a failed build fetched
+nothing and is never called a fetch failure."""
 import os
 import pathlib
 import subprocess
@@ -54,18 +55,18 @@ class OracleImage(unittest.TestCase):
         self.assertIn('load', calls)
         self.assertNotIn('build', calls)
 
-    def test_missing_cache_builds_and_saves(self):
+    def test_missing_cache_builds_offline_and_saves(self):
         p, calls = self.run_image()
         self.assertEqual(p.returncode, 0)
         self.assertEqual([c for c in calls if c in ('build', 'save')], ['build', 'save'])
         self.assertTrue((self.cache / 'oracle-image.tar').is_file())
+        build = next(l for l in self.log.read_text().splitlines() if l.startswith('build '))
+        self.assertIn('--network=none', build, 'the build has no network')
 
-    def test_mirror_failure_is_a_fetch_failure(self):
+    def test_a_build_is_never_called_a_fetch_failure(self):
         p, calls = self.run_image('fetch')
-        self.assertEqual(p.returncode, 75)
-        self.assertIn('FETCH-FAILURE oracle image', p.stdout)
-        self.assertIn('::error title=Package mirror fetch failure::', p.stdout)
-        self.assertIn('not a gate verdict', p.stdout)
+        self.assertEqual(p.returncode, 1)
+        self.assertNotIn('FETCH-FAILURE oracle image', p.stdout)
         self.assertNotIn('save', calls)
         self.assertFalse((self.cache / 'oracle-image.tar').exists())
 
