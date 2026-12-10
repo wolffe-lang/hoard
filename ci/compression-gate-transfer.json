@@ -3,12 +3,12 @@
     {
       "mode": "0644",
       "path": ".github/workflows/ci.yml",
-      "sha256": "3f55f649128c421af12f67e0b4b14cb0396313e15994aeb2b8abac4f630152c8"
+      "sha256": "d92bc135a3add4e62a753015a3a73fe010eb96f0d54f37f3bf929f28f78658a0"
     },
     {
       "mode": "0644",
       "path": ".gitignore",
-      "sha256": "fa1670a2f38984af937884c8462327fdfac0a43dc2842ea3ec3da93a95fa9317"
+      "sha256": "791c8943f8ac154e9a2613a3c4b0a35f927f9339237648df9b1c9342c35e4887"
     },
     {
       "mode": "0644",
@@ -28,22 +28,7 @@
     {
       "mode": "0644",
       "path": "README.md",
-      "sha256": "5b6defd13513aad73cac6f5daa4c4ac42d308056db768e5b2066762cf99e1bce"
-    },
-    {
-      "mode": "0755",
-      "path": "ci/apt-retry",
-      "sha256": "fd366d3bb3e53b9f26da6d8b991902d21e0ed45e0ad2baa7b6a9d7a47cd46c76"
-    },
-    {
-      "mode": "0644",
-      "path": "ci/apt-retry-test.py",
-      "sha256": "ece8b1f46845653908723438273a5ef5ed8f4ac24bf000380aee5adba5b4e691"
-    },
-    {
-      "mode": "0644",
-      "path": "ci/bootstrap/ca-certificates_20260816ubuntu0.24.04.2_all.deb",
-      "sha256": "f9fbacd417b515450b831032cc39d18059e9874e67525679a43c16071dabf9a0"
+      "sha256": "513e507bf066e61748ac0a84fa61a7630f453e8b6124b80b998970c1325f2154"
     },
     {
       "mode": "0644",
@@ -88,7 +73,7 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "f380a611258c6224897b21b7f878f2ec1fbdce1b81a955e5d1e36526d215b06e"
+      "sha256": "ae538ed37f6c8791e48fb6aa55878dfe203121c77ba94350834080cdbdd760ea"
     },
     {
       "mode": "0644",
@@ -98,17 +83,32 @@
     {
       "mode": "0755",
       "path": "ci/oracle-image",
-      "sha256": "751ef6b03f35c5bb8b55275ab260dd5507706d3aa02094626032371d4ec3b6bc"
+      "sha256": "ea5aedadb4be396f67b1c05072b20bc84d6433348023b88aaac8b3a58c44e864"
     },
     {
       "mode": "0644",
       "path": "ci/oracle-image-test.py",
-      "sha256": "ac69993095dfc8e1bb02b11cd259bfd42391a6eb75097257a459f237b81aa7ca"
+      "sha256": "ba226ff8e46f12dac5ba0e87b657256d99183ad864d4e2dfed399b78404962ab"
+    },
+    {
+      "mode": "0755",
+      "path": "ci/oracle-inputs",
+      "sha256": "5874afaf099b9fc9255a8678a585d8fbc4701b49d6ad9a63bf24e8155cff2b68"
+    },
+    {
+      "mode": "0755",
+      "path": "ci/oracle-inputs-test.py",
+      "sha256": "e2ab70d409f20ba5e230b95160f6aaeb2fdf7560cf769679fceede8396d39907"
+    },
+    {
+      "mode": "0644",
+      "path": "ci/oracle-inputs.lock",
+      "sha256": "bf5bc91f1c2369fbb11b39f3e4040ec6f219e43c3f997154d2e6180e4718444e"
     },
     {
       "mode": "0644",
       "path": "ci/oracle.Containerfile",
-      "sha256": "3020b83b459cdfc237c2a352d53512fd9d8c9870316b8c85e18167e2c6527241"
+      "sha256": "59bcbb621530ab1842158b38fb46cf6030ced15b3d78a591d889a9f614003654"
     },
     {
       "mode": "0644",
@@ -448,7 +448,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "eb5cca095c5423f8a7c4510ec944ff401c4e8e944fba08db3ec29118bae3a455"
+      "sha256": "b741d7905d5024f1eb8a3224e20d31281db0d260eda23756ab857404d83bfe12"
     },
     {
       "mode": "0755",
