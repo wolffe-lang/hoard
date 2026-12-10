@@ -93,12 +93,12 @@
     {
       "mode": "0755",
       "path": "ci/oracle-inputs",
-      "sha256": "5874afaf099b9fc9255a8678a585d8fbc4701b49d6ad9a63bf24e8155cff2b68"
+      "sha256": "055cdad11a269f2f04020ed8bec19173d5a1af9d38c1c707daec548af395fffc"
     },
     {
       "mode": "0755",
       "path": "ci/oracle-inputs-test.py",
-      "sha256": "e2ab70d409f20ba5e230b95160f6aaeb2fdf7560cf769679fceede8396d39907"
+      "sha256": "5375f0c87a932c7730b0a301df4c449a32a9cdf0b7adaa406865cf2d166a61fe"
     },
     {
       "mode": "0644",
