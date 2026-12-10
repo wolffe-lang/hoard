@@ -41,9 +41,13 @@ class CompressionEnvironment(unittest.TestCase):
         return module
 
     def test_snapshot_zstd(self):
+        # The image installs exactly its locked inputs (ci/oracle-inputs.lock, each .deb by the size and SHA512
+        # Ubuntu's signed index gives for the snapshot's version), and zstd is one of them.
         recipe = (ROOT / 'ci/oracle.Containerfile').read_text().replace('\\\n', ' ')
         install = recipe.split('install -y --no-install-recommends', 1)[1].split('&&', 1)[0]
-        self.assertIn('zstd', shlex.split(install))
+        self.assertEqual(shlex.split(install), ['/pins/debs/*.deb'])
+        lock = (ROOT / 'ci/oracle-inputs.lock').read_text().split()
+        self.assertTrue(any(word.startswith('zstd_') and word.endswith('.deb') for word in lock))
 
     def test_path_pinned_gzip(self):
         env = self.module().compression_environment(self.root, str(self.bin))
