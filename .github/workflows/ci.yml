@@ -32,6 +32,8 @@ jobs:
           persist-credentials: false
       - name: Test tier selection and verdicts
         run: python3 -I ci/tiers-test.py
+      - name: Test the oracle inputs' fetch and the offline image
+        run: python3 -I ci/oracle-inputs-test.py
       - name: Select real execution legs
         id: plan
         env:
@@ -40,7 +42,7 @@ jobs:
   linux:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -53,16 +55,38 @@ jobs:
             .oracle/tar
             .oracle/gzip
             .oracle/identity.json
-          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
-      # The image is cached by its recipe; a restored image is still checked
-      # against hoard-oracle.toml by tools/fetch-oracle below.
+          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/oracle-inputs.lock', 'tools/fetch-oracle') }}
+      # The image is cached by its recipe and its inputs; a restored image is
+      # still checked against hoard-oracle.toml by tools/fetch-oracle below.
       - name: Restore the oracle image
         id: image-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/oracle-image
-          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/bootstrap/*', 'ci/apt-retry') }}
-      - name: Restore or build the dated package snapshot image (package fetch)
+          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/oracle-inputs.lock', 'ci/oracle-image') }}
+      # Only a build needs the inputs: every .deb the image installs, by the
+      # lock's digest, from this cache or else the archive's pool, Launchpad's
+      # librarian or the snapshot archive, within the step's bound (exit 75 when
+      # no source gives a file). A completed set is kept even if the build fails.
+      - name: Restore the oracle inputs
+        id: inputs-cache
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ci/inputs
+          key: hoard-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
+      - name: Fetch the oracle inputs by digest (package fetch)
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 35
+        run: python3 -I ci/oracle-inputs fetch --lock ci/oracle-inputs.lock --set oracle --out ci/inputs
+      - name: Save the oracle inputs for later runs
+        if: ${{ !cancelled() && steps.image-cache.outputs.cache-hit != 'true' && steps.inputs-cache.outputs.cache-hit != 'true' && hashFiles('ci/inputs/sources.txt') != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ci/inputs
+          key: hoard-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
+      - name: Restore or build the oracle image (no network)
+        timeout-minutes: 15
         run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image"
       - name: Save the oracle image for later runs
         if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
@@ -128,7 +152,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.root == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -141,7 +165,7 @@ jobs:
             .oracle/tar
             .oracle/gzip
             .oracle/identity.json
-          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/bootstrap/*', 'tools/fetch-oracle') }}
+          key: hoard-linux-${{ hashFiles('wolf-toolchain.toml', 'hoard-oracle.toml', 'ci/oracle.Containerfile', 'ci/oracle-inputs.lock', 'tools/fetch-oracle') }}
       # The scratch tree lives in the runner's own temporary directory, made
       # by the runner before any container runs: the containerised build
       # below leaves the checkout's target/ owned by root.
@@ -150,15 +174,37 @@ jobs:
           rm -rf "$RUNNER_TEMP/root-devices"
           mkdir "$RUNNER_TEMP/root-devices"
           test -w "$RUNNER_TEMP/root-devices" && test -z "$(ls -A "$RUNNER_TEMP/root-devices")"
-      # The image is cached by its recipe; a restored image is still checked
-      # against hoard-oracle.toml by tools/fetch-oracle below.
+      # The image is cached by its recipe and its inputs; a restored image is
+      # still checked against hoard-oracle.toml by tools/fetch-oracle below.
       - name: Restore the oracle image
         id: image-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/oracle-image
-          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/bootstrap/*', 'ci/apt-retry') }}
-      - name: Restore or build the dated package snapshot image (package fetch)
+          key: hoard-oracle-image-${{ hashFiles('ci/oracle.Containerfile', 'ci/oracle-inputs.lock', 'ci/oracle-image') }}
+      # Only a build needs the inputs: every .deb the image installs, by the
+      # lock's digest, from this cache or else the archive's pool, Launchpad's
+      # librarian or the snapshot archive, within the step's bound (exit 75 when
+      # no source gives a file). A completed set is kept even if the build fails.
+      - name: Restore the oracle inputs
+        id: inputs-cache
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ci/inputs
+          key: hoard-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
+      - name: Fetch the oracle inputs by digest (package fetch)
+        if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 35
+        run: python3 -I ci/oracle-inputs fetch --lock ci/oracle-inputs.lock --set oracle --out ci/inputs
+      - name: Save the oracle inputs for later runs
+        if: ${{ !cancelled() && steps.image-cache.outputs.cache-hit != 'true' && steps.inputs-cache.outputs.cache-hit != 'true' && hashFiles('ci/inputs/sources.txt') != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ci/inputs
+          key: hoard-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
+      - name: Restore or build the oracle image (no network)
+        timeout-minutes: 15
         run: python3 -I ci/oracle-image --cache "$RUNNER_TEMP/oracle-image"
       - name: Save the oracle image for later runs
         if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
