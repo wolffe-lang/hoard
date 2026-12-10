@@ -195,7 +195,6 @@ jobs:
           key: hoard-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
       - name: Fetch the oracle inputs by digest (package fetch)
         if: ${{ steps.image-cache.outputs.cache-hit != 'true' }}
-        timeout-minutes: 35
         run: python3 -I ci/oracle-inputs fetch --lock ci/oracle-inputs.lock --set oracle --out ci/inputs
       - name: Save the oracle inputs for later runs
         if: ${{ !cancelled() && steps.image-cache.outputs.cache-hit != 'true' && steps.inputs-cache.outputs.cache-hit != 'true' && hashFiles('ci/inputs/sources.txt') != '' }}
