@@ -879,7 +879,6 @@ fn defer_effect(mut o: Options) -> bool {
 // used; a missing one ends the run. A string the grammar refuses is warned
 // about and read as the earliest time, as the pinned build does.
 fn date_value(mut o: Options, value: str) -> (int, int, bool, bool) {
-    if defer_effect(mut o) { return (0, 0, false, true) }
     if value.starts_with("/") || value.starts_with(".") {
         let info = fs.stat(value) else |_| {
             let code = os_error()
