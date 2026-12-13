@@ -104,6 +104,10 @@ dated package snapshot):
 `tools/oracle --only NAME` runs one case; `tools/check-test` runs the unit
 rows on the native, checked and reference engines.
 
+The [initial ustar and pax contract](docs/CONTRACT.md) defines the smaller
+standalone slice run by `tests/contract-rows`. It includes failing rows for
+extraction controls and early refusal; it does not change the CI corpus.
+
 CI builds that image with no network: every package it installs is a file of
 `ci/oracle-inputs.lock`, named by its size and SHA512 from Ubuntu's signed
 package indexes. `ci/oracle-inputs` fetches the files first and takes each
