@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+"""Measure the two Linux release arms; see docs/LINUX-MEASUREMENTS.md."""
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import stat
+import statistics
+import subprocess
+import sys
+import time
+
+MIB = 1 << 20
+EPOCH = 1_700_000_000
+MODES = (0o640, 0o644)
+PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
+SIDES = ('gnu', 'hoard')
+FLOOR = (100_000, 100_000_000)  # microseconds CPU, nanoseconds elapsed
+TARGET = (150_000, 150_000_000)
+
+
+class InvalidSample(Exception):
+    pass
+
+
+def say(line):
+    print(line, flush=True)
+
+
+def sha(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def metadata(path):
+    st = path.lstat()
+    return (stat.S_IFMT(st.st_mode), stat.S_IMODE(st.st_mode), st.st_mtime_ns,
+            st.st_size if stat.S_ISREG(st.st_mode) else 0)
+
+
+def tree_identity(root):
+    # Include the explicit tree root but not the extraction destination itself.
+    entries = {}
+    for path in sorted(root.rglob('*')):
+        info = metadata(path)
+        if info[0] not in (stat.S_IFREG, stat.S_IFDIR):
+            raise InvalidSample(f'unexpected type at {path.relative_to(root)}')
+        entries[str(path.relative_to(root))] = (*info, sha(path) if path.is_file() else None)
+    return entries
+
+
+def fix(path, mode):
+    path.chmod(mode)
+    os.utime(path, (EPOCH, EPOCH))
+
+
+def create_fixture(base, fmt, fixture):
+    tree = base / 'tree'
+    tree.mkdir(parents=True)
+    pattern = bytes(range(256)) * 16
+    if fixture == 'large':
+        name = 'file-' + ('n' * 100 if fmt == 'pax' else 'large')
+        path = tree / name
+        with path.open('wb') as out:
+            chunk = pattern * 256
+            for _ in range(128):
+                out.write(chunk)
+        fix(path, MODES[0])
+    else:
+        for directory in range(128):
+            part = tree / f'd{directory:03d}'
+            part.mkdir()
+            for entry in range(80):
+                index = directory * 80 + entry
+                name = 'file-' + 'n' * 100 if fmt == 'pax' and entry == 79 else f'f{entry:03d}'
+                path = part / name
+                offset = index % 256
+                path.write_bytes(pattern[offset:] + pattern[:offset])
+                fix(path, MODES[index % 2])
+            fix(part, 0o755)
+    fix(tree, 0o755)
+
+
+def speed_flags(fmt):
+    return [f'--format={fmt}', '--sort=name', '--owner=0', '--group=0', '--numeric-owner',
+            *([PAX] if fmt == 'pax' else [])]
+
+
+def sample_file(path):
+    status, user, system, elapsed, rss = map(int, path.read_text().split())
+    if min(status, user, system, rss) < 0 or elapsed <= 0 or status > 255:
+        raise InvalidSample('malformed wait4 sample')
+    return dict(status=status, user_us=user, sys_us=system, elapsed_ns=elapsed, peak_kib=rss)
+
+
+def cpu(data):
+    return data['user_us'] + data['sys_us']
+
+
+def batch_for(samples):
+    med = (statistics.median(cpu(s) for s in samples),
+           statistics.median(s['elapsed_ns'] for s in samples))
+    width = 1
+    while width < 512 and any(a * width < b for a, b in zip(med, TARGET)):
+        width *= 2
+    return width
+
+
+def speed_verdict(ref_cpu, ref_wall, got_cpu, got_wall):
+    if ref_cpu < FLOOR[0] or ref_wall < FLOOR[1]:
+        return ('NOT-MEASURED',) * 2
+    return tuple('PASS' if m <= 2 * r else 'FAIL'
+                 for r, m in ((ref_cpu, got_cpu), (ref_wall, got_wall)))
+
+
+def stream_verdict(ref, got):
+    return ('PASS' if got < 32 * 1024 else 'FAIL',
+            'PASS' if got <= max(8 * 1024, 2 * ref) else 'FAIL')
+
+
+def overall(verdicts):
+    return 'NOT-MEASURED' if 'NOT-MEASURED' in verdicts else ('FAIL' if 'FAIL' in verdicts else 'PASS')
+
+
+def pair_order(index):
+    return SIDES if index % 2 == 0 else tuple(reversed(SIDES))
+
+
+class Record:
+    def __init__(self, args):
+        self.a = args
+        self.real = {'gnu': self.a.gnu, 'hoard': self.a.hoard}
+        self.gaps = []
+        self.bad = False
+        self.idx = 0
+        self.root = self.a.work.resolve()
+        self.root.mkdir()
+        for directory in ('home', 'tmp'):
+            (self.root / directory).mkdir()
+        self.env = dict(PATH='/usr/bin:/bin', HOME=str(self.root / 'home'), TMPDIR=str(self.root / 'tmp'),
+                        SHELL='/bin/sh', LC_ALL='C', TZ='UTC')
+
+    def entry(self, **values):
+        with self.a.raw.open('a', encoding='utf-8') as out:
+            print(json.dumps(values, sort_keys=True), file=out)
+
+    def argv(self, binary, argv0, args, output):
+        return [str(self.a.parent), str(output), str(binary), argv0, *map(str, args)]
+
+    def measure(self, side, args, cwd, stdout, context, env=None):
+        metric, err = (self.root / name for name in ('sample.tsv', 'stderr'))
+        metric.unlink(missing_ok=True)
+        command = self.argv(self.real[side], 'tar', args, metric)
+        with stdout.open('wb') as output, err.open('wb') as errors:
+            done = subprocess.run(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
+                                  env=env or self.env, timeout=90)
+        raw = sample_file(metric)
+        with err.open('rb') as errors:
+            prefix = errors.read(256)
+        self.entry(**context, side=side, args=[str(i) for i in args], cwd=str(cwd),
+                   launcher_status=done.returncode, stderr_prefix=prefix.hex(), **raw)
+        if raw['status'] or done.returncode or prefix:
+            raise InvalidSample(f'{side} command status={done.returncode}; stderr={prefix!r}')
+        return raw
+
+    def floor(self):
+        floors = []
+        metric = self.root / 'floor.tsv'
+        for _ in range(3):
+            subprocess.run(self.argv('/bin/true', 'true', (), metric), check=True,
+                           env=self.env, cwd=self.root, timeout=15)
+            data = sample_file(metric)
+            if data['status']:
+                raise InvalidSample('measurement parent floor did not exit successfully')
+            self.entry(event='floor', **data)
+            floors.append(data['peak_kib'])
+        say(f'PARENT-FLOOR arm={self.a.arm} kib={max(floors)} samples={",".join(map(str, floors))}')
+
+    def gaps_result(self):
+        if not self.gaps:
+            say(f'LARGEST-GAP arm={self.a.arm} none')
+            return
+        gap, row, metric, observed, limit = max(self.gaps)
+        say(f'LARGEST-GAP arm={self.a.arm} row={row} metric={metric} limit_multiple={gap:.6f} '
+            f'observed={observed} limit={limit}')
+
+    def speed_fixture(self, base, fmt, fixture):
+        src = base / 'src'
+        create_fixture(src, fmt, fixture)
+        expected = tree_identity(src)
+        count = sum(info[0] == stat.S_IFREG for info in expected.values())
+        payload = sum(info[3] for info in expected.values())
+        archive, listing = base / 'reference.tar', base / 'listing.txt'
+        setup = dict(event='fixture', format=fmt, fixture=fixture)
+        self.measure('gnu', ['-cf', archive, *speed_flags(fmt), 'tree'], src, base / 'create.stdout', setup)
+        if (base / 'create.stdout').stat().st_size:
+            raise InvalidSample('GNU fixture create emitted stdout')
+        self.measure('gnu', ['-tf', archive], src, listing, setup)
+        if not listing.stat().st_size:
+            raise InvalidSample('GNU fixture produced an empty list')
+        ref_hash, list_hash = sha(archive), sha(listing)
+        self.entry(**setup, file_count=count, payload_bytes=payload, archive_sha256=ref_hash,
+                   list_sha256=list_hash, archive_bytes=archive.stat().st_size,
+                   tree_sha256=hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest())
+        return src, archive, ref_hash, list_hash, expected
+
+    def speed_one(self, info, fmt, fixture, op, side, **context):
+        src, archive, ref_hash, list_hash, expected = info
+        base = src.parent
+        trial = base / 'trial'
+        trial.mkdir()
+        stdout = trial / 'stdout'
+        out = trial / 'created.tar'
+        dest = trial / 'dest'
+        status = dict(format=fmt, fixture=fixture, op=op, side=side, **context)
+        try:
+            if op == 'create':
+                args = ['-cf', out, *speed_flags(fmt), 'tree']
+                cwd = src
+            elif op == 'list':
+                args, cwd = ['-tf', archive], src
+            else:
+                dest.mkdir()
+                args, cwd = ['-xf', archive, '--no-same-owner'], dest
+            measure_context = dict(status)
+            del measure_context['side']
+            raw = self.measure(side, args, cwd, stdout, measure_context)
+            if op == 'create':
+                checked = sha(out) == ref_hash and not stdout.stat().st_size
+            elif op == 'list':
+                checked = sha(stdout) == list_hash
+            else:
+                got = tree_identity(dest)
+                checked = got == expected and not stdout.stat().st_size
+                if not checked:
+                    diff = [p for p in sorted(expected.keys() | got.keys()) if expected.get(p) != got.get(p)]
+                    self.entry(**status, check=False, differing_paths=diff[:12], differing_count=len(diff))
+            self.entry(**status, check=bool(checked))
+            if not checked:
+                raise InvalidSample(f'{side} {op} output differs')
+            return raw
+        finally:
+            shutil.rmtree(trial)
+
+    def speed_row(self, info, fmt, fixture, op):
+        run = lambda side, **kw: self.speed_one(info, fmt, fixture, op, side, **kw)
+        for side in pair_order(self.idx):
+            run(side, event='warm')
+        width = batch_for([run('gnu', event='calibrate', ordinal=n) for n in range(5)])
+        while True:
+            batches = {side: [] for side in SIDES}
+            for group in range(5):
+                bucket = {side: [] for side in SIDES}
+                for ordinal in range(width):
+                    for side in pair_order(self.idx):
+                        bucket[side].append(run(side, event='speed', width=width, group=group, ordinal=ordinal,
+                                                pair=self.idx))
+                    self.idx += 1
+                for side, data in bucket.items():
+                    batches[side].append((sum(map(cpu, data)), sum(d['elapsed_ns'] for d in data),
+                                          max(d['peak_kib'] for d in data)))
+            agg = {side: (statistics.median(x[0] for x in data), statistics.median(x[1] for x in data),
+                          max(x[2] for x in data)) for side, data in batches.items()}
+            ref, got = agg['gnu'], agg['hoard']
+            gates = speed_verdict(*ref[:2], *got[:2])
+            if gates[0] != 'NOT-MEASURED' or width == 512:
+                break
+            width *= 2
+        row = f'{fixture}/{fmt}/{op}'
+        for label, r, m, gate in zip(('cpu', 'elapsed'), ref, got, gates):
+            if gate == 'FAIL':
+                self.gaps.append((m / (2 * r), row, label, m, 2 * r))
+        self.bad |= overall(gates) != 'PASS'
+        cr = f'{got[0] / ref[0]:.6f}' if ref[0] else 'n/a'
+        say(f'SPEED fixture={fixture} format={fmt} op={op} result={overall(gates)} batch={width} '
+            f'gnu_cpu_us={ref[0]} hoard_cpu_us={got[0]} cpu_ratio={cr} cpu={gates[0]} '
+            f'gnu_elapsed_ns={ref[1]} hoard_elapsed_ns={got[1]} elapsed_ratio={got[1] / ref[1]:.6f} elapsed={gates[1]} '
+            f'gnu_peak_kib={ref[2]} hoard_peak_kib={got[2]}')
+
+    def speed(self):
+        for fixture in ('large', 'small-files'):
+            for fmt in ('ustar', 'pax'):
+                base = self.root / f'{fixture}-{fmt}'
+                try:
+                    try:
+                        info = self.speed_fixture(base, fmt, fixture)
+                        error = None
+                    except (InvalidSample, OSError, ValueError, subprocess.SubprocessError) as exc:
+                        error = str(exc)
+                    for op in ('create', 'list', 'extract'):
+                        try:
+                            if error is not None:
+                                raise InvalidSample(error)
+                            self.speed_row(info, fmt, fixture, op)
+                        except (InvalidSample, OSError, ValueError, subprocess.SubprocessError) as exc:
+                            self.entry(event='invalid', fixture=fixture, format=fmt, op=op, error=str(exc))
+                            say(f'SPEED fixture={fixture} format={fmt} op={op} result=NOT-MEASURED '
+                                'cpu=NOT-MEASURED elapsed=NOT-MEASURED reason=invalid-sample')
+                            self.bad = True
+                finally:
+                    shutil.rmtree(base)
+
+    def stream_pair(self, side, base, payload, size, pair):
+        src, dest = base / 'src', base / 'out'
+        dest.mkdir()
+        phases = ('create', 'extract')
+        paths = {phase: (base / f'{phase}.tsv', base / f'{phase}.err') for phase in phases}
+        args = {'create': ['-cf', '-', *speed_flags('ustar'), 'big'],
+                'extract': ['-xf', '-', '--no-same-owner']}
+        proc = {}
+        key = dict(event='stream', side=side, size_bytes=size, pair=pair)
+        stdout_file = base / 'extract.stdout'
+        try:
+            with ExitStack() as stack:
+                for phase in phases:
+                    metric, err = paths[phase]
+                    metric.unlink(missing_ok=True)
+                    proc[phase] = subprocess.Popen(self.argv(self.real[side], 'tar', args[phase], metric),
+                        env=self.env, cwd=src if phase == 'create' else dest,
+                        stdin=subprocess.DEVNULL if phase == 'create' else subprocess.PIPE,
+                        stdout=subprocess.PIPE if phase == 'create' else stack.enter_context(stdout_file.open('wb')),
+                        stderr=stack.enter_context(err.open('wb')))
+                    pipe = proc[phase].stdout if phase == 'create' else proc[phase].stdin
+                    stack.enter_context(pipe)
+                producer, consumer = proc['create'], proc['extract']
+                start = time.monotonic()
+                deadline = start + 180
+                stream_hash, stream_bytes = pump(producer.stdout, consumer.stdin, deadline)
+                consumer.stdin.close()
+                statuses = {phase: proc[phase].wait(timeout=max(1, deadline - time.monotonic())) for phase in phases}
+            results = {}
+            for phase in phases:
+                metric, err = paths[phase]
+                raw = sample_file(metric)
+                with err.open('rb') as errors:
+                    prefix = errors.read(256)
+                self.entry(**key, phase=phase, args=args[phase], launcher_status=statuses[phase],
+                           stderr_prefix=prefix.hex(), **raw)
+                if statuses[phase] or raw['status'] or prefix:
+                    raise InvalidSample(f'{side} {phase}: status={statuses[phase]}, stderr={prefix!r}')
+                results[phase] = raw['peak_kib']
+            actual = dest / 'big'
+            checked = (set(dest.iterdir()) == {actual} and metadata(actual) == metadata(src / 'big')
+                       and sha(actual) == payload and stdout_file.stat().st_size == 0)
+            self.entry(**key, check=checked, archive_bytes=stream_bytes, archive_sha256=stream_hash,
+                       payload_sha256=payload)
+            if not checked:
+                raise InvalidSample(f'{side} extracted stream differs')
+            return (stream_hash, stream_bytes), results
+        finally:
+            for child in proc.values():
+                if child.poll() is None:
+                    child.kill()  # Only this sample's launcher PID, never a group.
+                child.wait()
+            shutil.rmtree(dest)
+
+    def streaming(self):
+        for size in (64 * MIB, 4 * 1024 * MIB):
+            base = self.root / str(size)
+            src = base / 'src'
+            src.mkdir(parents=True)
+            path = src / 'big'
+            try:
+                with path.open('wb') as output:
+                    output.truncate(size)
+                fix(path, 0o640)
+                expected = sha(path)
+                peaks = {side: {phase: [] for phase in ('create', 'extract')} for side in SIDES}
+                reference = None
+                for pair in range(3):
+                    for side in pair_order(self.idx):
+                        identity, data = self.stream_pair(side, base, expected, size, pair)
+                        if reference is None:
+                            reference = identity
+                        if reference != identity:
+                            raise InvalidSample('stream hashes or lengths differ between takes')
+                        for phase, rss in data.items():
+                            peaks[side][phase].append(rss)
+                    self.idx += 1
+                for phase in ('create', 'extract'):
+                    ref, got = (max(peaks[side][phase]) for side in SIDES)
+                    gates = stream_verdict(ref, got)
+                    limit = max(8192, 2 * ref)
+                    for label, cap, gate in zip(('rss-absolute', 'rss-relative'), (32768, limit), gates):
+                        if gate == 'FAIL':
+                            self.gaps.append((got / cap, f'{size}/{phase}', label, got, cap))
+                    self.bad |= overall(gates) != 'PASS'
+                    say(f'STREAM size={size} phase={phase} result={overall(gates)} '
+                        f'gnu_peak_kib={ref} hoard_peak_kib={got} relative_limit_kib={limit} '
+                        f'absolute={gates[0]} relative={gates[1]}')
+            except (InvalidSample, OSError, ValueError, subprocess.SubprocessError) as exc:
+                self.entry(event='invalid', size_bytes=size, error=str(exc))
+                for phase in ('create', 'extract'):
+                    say(f'STREAM size={size} phase={phase} result=NOT-MEASURED '
+                        'absolute=NOT-MEASURED relative=NOT-MEASURED reason=invalid-sample')
+                self.bad = True
+            finally:
+                shutil.rmtree(base)
+
+
+def pump(source, dest, deadline):
+    read, write = source.fileno(), dest.fileno()
+    os.set_blocking(read, False)
+    os.set_blocking(write, False)
+    digest = hashlib.sha256()
+    size = 0
+    while True:
+        if not select.select([read], [], [], max(0, deadline - time.monotonic()))[0]:
+            raise InvalidSample('stream producer timed out')
+        if time.monotonic() >= deadline:
+            raise InvalidSample('stream time limit exceeded')
+        chunk = os.read(read, MIB)
+        if not chunk:
+            break
+        size += len(chunk)
+        digest.update(chunk)
+        pending = memoryview(chunk)
+        while pending:
+            if not select.select([], [write], [], max(0, deadline - time.monotonic()))[1]:
+                raise InvalidSample('stream consumer timed out')
+            pending = pending[os.write(write, pending):]
+    return digest.hexdigest(), size
+
+
+def self_test():
+    assert speed_verdict(100_000, 100_000_000, 200_000, 200_000_000) == ('PASS', 'PASS')
+    assert speed_verdict(100_000, 100_000_000, 200_001, 200_000_001) == ('FAIL', 'FAIL')
+    assert speed_verdict(99_999, 100_000_000, 1, 1) == ('NOT-MEASURED',) * 2
+    assert speed_verdict(100_000, 99_999_999, 1, 1) == ('NOT-MEASURED',) * 2
+    assert stream_verdict(4096, 8192) == ('PASS', 'PASS')
+    assert stream_verdict(4096, 8193) == ('PASS', 'FAIL')
+    assert stream_verdict(16384, 32768) == ('FAIL', 'PASS')
+    assert stream_verdict(17000, 34001) == ('FAIL', 'FAIL')
+    assert batch_for([dict(user_us=30000, sys_us=20000, elapsed_ns=80_000_000)]) == 4
+    assert batch_for([dict(user_us=0, sys_us=0, elapsed_ns=0)]) == 512
+    assert pair_order(0) == ('gnu', 'hoard') and pair_order(1) == ('hoard', 'gnu')
+    say('PASS linux measurement math')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('arm', choices=('speed', 'streaming', 'floor', 'self-test'))
+    for path in ('parent', 'hoard', 'gnu', 'raw', 'work'):
+        parser.add_argument(f'--{path}', type=lambda p: Path(p).resolve())
+    args = parser.parse_args()
+    if args.arm == 'self-test':
+        self_test()
+        return 0
+    for path in ('parent', 'hoard', 'gnu', 'raw', 'work'):
+        if getattr(args, path) is None:
+            parser.error(f'--{path} is required')
+    os.umask(0o022)
+    record = Record(args)
+    say(f'MEASURE arm={args.arm} cpus={",".join(map(str, sorted(os.sched_getaffinity(0))))}')
+    record.floor()
+    if args.arm != 'floor':
+        getattr(record, args.arm)()
+        record.gaps_result()
+    return int(record.bad)
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (InvalidSample, OSError, ValueError, subprocess.SubprocessError) as error:
+        say(f'REFUSED measurement: {error}')
+        raise SystemExit(75)
