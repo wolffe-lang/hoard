@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Build the signed GNU tar release for a macOS correctness take, not Linux CI."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def build(dest):
+    if (platform.system(), platform.machine()) != ('Darwin', 'arm64'):
+        raise ValueError('field build is for macOS arm64; Linux uses tools/fetch-oracle')
+    pins = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())
+    pin = pins['tar']
+    os.umask(0o022)
+    dest.mkdir(mode=0o700)
+    for name in ('downloads', 'unseen', 'build', 'home', 'tmp'):
+        (dest / name).mkdir(mode=0o700)
+    env = dict(PATH=os.environ['PATH'], HOME=str(dest / 'home'), SHELL='/bin/sh',
+               LC_ALL='C', TZ='UTC', TMPDIR=str(dest / 'tmp'), COPYFILE_DISABLE='1')
+
+    def run(argv, **kwargs):
+        return subprocess.run(argv, check=True, cwd=dest / 'build', env=env, **kwargs)
+
+    def fetch(url, filename):
+        path = dest / 'downloads' / filename
+        run(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+             '--retry', '2', '--connect-timeout', '15', '--max-time', '90',
+             '-o', path, url])
+        return path
+
+    filename = pin['url'].rsplit('/', 1)[-1]
+    source = fetch(pin['url'], filename)
+    signature = fetch(pin['url'] + '.sig', filename + '.sig')
+    keyring = fetch(pins['keyring']['url'], 'gnu-keyring.gpg')
+    if digest(source) != pin['sha256'] or digest(source) != pin['sha256']:
+        raise ValueError('source SHA-256 mismatch')
+    signed = run(['gpgv', '--homedir', dest / 'home', '--keyring', keyring,
+                  '--status-fd', '1', signature, source], capture_output=True)
+    valid = {line.split()[2].decode('ascii') for line in signed.stdout.splitlines()
+             if line.startswith(b'[GNUPG:] VALIDSIG ')}
+    if pin['signing_fingerprint'] not in valid:
+        raise ValueError('signature signer fingerprint mismatch')
+    (dest / 'signature.status').write_bytes(signed.stdout)
+    print(f"VERIFIED source sha256={pin['sha256']} signer={pin['signing_fingerprint']}", flush=True)
+
+    run(['/usr/bin/tar', '-xf', source, '-C', dest / 'unseen'])
+    configure = ['--disable-nls']
+    for name, argv in (
+        ('configure', [dest / 'unseen' / f"tar-{pin['version']}" / 'configure', *configure]),
+        ('make', ['/usr/bin/make', '-j2']),
+    ):
+        print(f'START {name}', flush=True)
+        with (dest / f'{name}.opaque.log').open('wb') as log:
+            result = subprocess.run(argv, cwd=dest / 'build', env=env,
+                                    stdout=log, stderr=subprocess.STDOUT)
+        print(f'END {name} exit={result.returncode}', flush=True)
+        result.check_returncode()
+    binary = dest / 'tar'
+    (dest / 'build/src/tar').rename(binary)
+    version = run([binary, '--version'], capture_output=True).stdout.partition(b'\n')[0].decode()
+    if version != pin['version_line']:
+        raise ValueError('oracle version mismatch')
+    receipt = dict(system=platform.system(), machine=platform.machine(), configure=configure,
+                   source_sha256=digest(source), signer=pin['signing_fingerprint'],
+                   signature_sha256=digest(signature), keyring_sha256=digest(keyring),
+                   binary_sha256=digest(binary), version_line=version)
+    (dest / 'identity.json').write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+    print(f"VERIFIED field-oracle binary sha256={receipt['binary_sha256']}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('dest', type=Path, help='new private directory on the build host')
+    args = parser.parse_args()
+    try:
+        build(args.dest.resolve())
+    except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f'REFUSED field-oracle: {error}', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
