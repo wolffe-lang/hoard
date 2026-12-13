@@ -34,6 +34,8 @@ names on `-t` and `-x` with `--wildcards`, `--anchored`,
 `--wildcards-match-slash` and `--ignore-case` and their negations, all
 positional as in GNU tar, and the name lists: `-T` with its lines kept as
 written, the options a list may hold, `--null` and `--verbatim-files-from`.
+Extraction supports `--strip-components=N`, `-O`/`--to-stdout`, and
+`-k`/`--keep-old-files`.
 A remote archive name (`HOST:FILE`) is refused as GNU
 tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
@@ -105,8 +107,8 @@ dated package snapshot):
 rows on the native, checked and reference engines.
 
 The [initial ustar and pax contract](docs/CONTRACT.md) defines the smaller
-standalone slice run by `tests/contract-rows`. It includes failing rows for
-extraction controls and early refusal; it does not change the CI corpus.
+standalone slice run by `tests/contract-rows`. It covers extraction controls
+and early refusal separately from the CI corpus.
 
 CI builds that image with no network: every package it installs is a file of
 `ci/oracle-inputs.lock`, named by its size and SHA512 from Ubuntu's signed

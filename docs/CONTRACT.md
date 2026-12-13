@@ -123,8 +123,8 @@ use the existing corpus for privileged metadata and device behavior.
 
 The runner prints each disagreement by name and exits 1 for candidate
 mismatches, 2 for an invalid setup or oracle failure, and 0 only when every
-selected comparison or refusal check holds. Initially this is a standalone
-red suite, not part of the existing passing CI gate. Keep pass counts,
+selected comparison or refusal check holds. This standalone suite runs
+separately from the existing CI gate. Keep pass counts,
 refusals and failures separate and retain the evidence for each red row.
 
 ## Memory and speed bars
