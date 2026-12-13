@@ -108,7 +108,9 @@ rows on the native, checked and reference engines.
 
 The [initial ustar and pax contract](docs/CONTRACT.md) defines the smaller
 standalone slice run by `tests/contract-rows`. It covers extraction controls
-and early refusal separately from the CI corpus.
+and early refusal separately from the CI corpus. The
+[Linux measurement protocol](docs/LINUX-MEASUREMENTS.md) specifies the
+native and release parity runs and the release speed and memory comparisons.
 
 CI builds that image with no network: every package it installs is a file of
 `ci/oracle-inputs.lock`, named by its size and SHA512 from Ubuntu's signed
