@@ -1048,7 +1048,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         if n < 0 {
             usage_error(mut o, "{value}: Invalid number of elements")
         } else {
-            o.strip_components = n
+            o.strip_components = 0
         }
         return
     }
