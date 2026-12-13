@@ -127,6 +127,7 @@ pub struct Options {
     absolute: bool,
     strip_components: int,
     to_stdout: bool,
+    keep_old: bool,
     same_perms: int,
     same_owner: int,
     action: str,
@@ -301,6 +302,7 @@ fn defaults(prog: str) -> Options {
         absolute: false,
         strip_components: 0,
         to_stdout: false,
+        keep_old: false,
         same_perms: 0 - 1,
         same_owner: 0 - 1,
         action: "",
@@ -1026,6 +1028,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     }
     if name == "absolute-names" { o.absolute = true; return }
     if name == "to-stdout" { o.to_stdout = true; return }
+    if name == "keep-old-files" { o.keep_old = true; return }
     if name == "strip-components" {
         let n = unsigned_count(value)
         if n < 0 {

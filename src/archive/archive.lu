@@ -2131,7 +2131,7 @@ fn open_new(mut r: Run, path: str, name: List[byte]) -> fs.File ! {failed} {
             let code = os_error()
             if code == 17 && !tried_clear {
                 tried_clear = true
-                if clear_place(path) { continue }
+                if !r.o.keep_old && clear_place(path) { continue }
                 fail(mut r, name, "Cannot open", code)
                 return failed
             }
@@ -2215,6 +2215,12 @@ fn unsafe_target(target: List[byte]) -> bool {
     target.len > 0 && target[0] == 47 as byte || names.has_dotdot(target)
 }
 
+fn same_inode(path: str, target: str) -> bool {
+    let a = fs.lstat(path) else |_| { return false }
+    let b = fs.lstat(target) else |_| { return false }
+    a.ino == b.ino && a.dev == b.dev
+}
+
 fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -> bool {
     let path = path_text(name)
     let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
@@ -2223,9 +2229,13 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
         var made = false
         fs.create_dir_mode(path, 0o700) else |_| {
             let code = os_error()
+            // A directory already there (or blocked by an existing entry)
+            // is left alone, including its mode and timestamps.
+            if code == 17 && r.o.keep_old { return true }
             if code == 2 && make_parents(mut r, name) {
                 fs.create_dir_mode(path, 0o700) else |_| {
-                    fail(mut r, name, "Cannot mkdir", os_error())
+                    let retry = os_error()
+                    if retry != 17 || !r.o.keep_old { fail(mut r, name, "Cannot mkdir", retry) }
                     return true
                 }
                 made = true
@@ -2289,9 +2299,10 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
         loop {
             fs.link(path_text(target), path) else |_| {
                 let code = os_error()
+                if code == 17 && r.o.keep_old && same_inode(path, path_text(target)) { return true }
                 if code == 17 && !tried {
                     tried = true
-                    if clear_place(path) { continue }
+                    if !r.o.keep_old && clear_place(path) { continue }
                 }
                 if code == 2 && !tried {
                     tried = true
@@ -2310,7 +2321,7 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
                 let code = os_error()
                 if code == 17 && !tried {
                     tried = true
-                    if clear_place(path) { continue }
+                    if !r.o.keep_old && clear_place(path) { continue }
                 }
                 if code == 2 && !tried {
                     tried = true
@@ -2361,7 +2372,7 @@ fn make_symlink(
             let code = os_error()
             if code == 17 && !tried {
                 tried = true
-                if clear_place(path) { continue }
+                if !r.o.keep_old && clear_place(path) { continue }
             }
             if code == 2 && !tried_parents {
                 tried_parents = true
