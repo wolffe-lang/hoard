@@ -2190,6 +2190,27 @@ fn put_blocks(mut out: fs.File, blocks: List[byte], unwritten: int) -> int {
     0
 }
 
+// Strip whole leading components, never leaving a leading slash from a
+// run of separators. An empty result is not an extraction path.
+fn strip_components(name: List[byte], n: int) -> List[byte] {
+    var count = n
+    var at = 0
+    while at < name.len && name[at] == 47 as byte { at += 1 }
+    while at < name.len && count > 0 {
+        while at < name.len && name[at] != 47 as byte { at += 1 }
+        while at < name.len && name[at] == 47 as byte { at += 1 }
+        count -= 1
+    }
+    names.part(name, at, name.len)
+}
+
+fn hard_target(mut r: Run, linkname: List[byte]) -> List[byte] {
+    if r.o.absolute { return copy linkname }
+    let s = names.strip_unsafe(linkname)
+    report_prefix(mut r, s.prefix, true)
+    s.name
+}
+
 fn unsafe_target(target: List[byte]) -> bool {
     target.len > 0 && target[0] == 47 as byte || names.has_dotdot(target)
 }
@@ -2263,11 +2284,7 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
     }
     if h.kind == 49 {
         var target = copy h.linkname
-        if !r.o.absolute {
-            let s = names.strip_unsafe(target)
-            report_prefix(mut r, s.prefix, true)
-            target = s.name
-        }
+        if r.o.strip_components == 0 { target = hard_target(mut r, h.linkname) }
         var tried = false
         loop {
             fs.link(path_text(target), path) else |_| {
@@ -2421,7 +2438,7 @@ pub fn extract(mut r: Run) {
         if r.done { break }
         let next = next_member(mut r, mut rd)
         if next.end { break }
-        let h = next.h
+        var h = next.h
         let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
         if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
@@ -2444,6 +2461,14 @@ pub fn extract(mut r: Run) {
             }
             name = s.name
         }
+        if !refused && r.o.strip_components > 0 {
+            name = strip_components(name, r.o.strip_components)
+            refused = name.len == 0
+            if !refused && h.kind == 49 {
+                let target = hard_target(mut r, h.linkname)
+                h.linkname = strip_components(target, r.o.strip_components)
+            }
+        }
         if refused {
             if data > 0 && !skip_data(mut r, mut rd, data) {
                 cut_short(mut r)
@@ -2451,7 +2476,8 @@ pub fn extract(mut r: Run) {
             }
             continue
         }
-        announce(mut r, h, h.name, rd.blocks)
+        let shown = if r.o.strip_components > 0 && r.o.show_stored then copy name else copy h.name
+        announce(mut r, h, shown, rd.blocks)
         name = trimmed(name)
         apply_nonancestors(mut r, name)
         if name.len == 0 {

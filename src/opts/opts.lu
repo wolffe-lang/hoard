@@ -125,6 +125,7 @@ pub struct Options {
     pax_note_s: List[int],
     pax_note_ns: List[int],
     absolute: bool,
+    strip_components: int,
     same_perms: int,
     same_owner: int,
     action: str,
@@ -297,6 +298,7 @@ fn defaults(prog: str) -> Options {
         pax_note_s: [],
         pax_note_ns: [],
         absolute: false,
+        strip_components: 0,
         same_perms: 0 - 1,
         same_owner: 0 - 1,
         action: "",
@@ -752,10 +754,10 @@ fn times(d: List[byte], m: int) -> List[byte] {
     strip_zeros(out)
 }
 
-// `--occurrence=N`: blanks, an optional '+', then decimal digits up to the
-// 64-bit unsigned limit (counts past the largest int are never reached);
-// -1 for anything else.
-fn occurrence_value(s: str) -> int {
+// A count: blanks, an optional '+', then decimal digits up to the 64-bit
+// unsigned limit. Saturate at the largest int (larger counts are never
+// reached); return -1 for anything else.
+fn unsigned_count(s: str) -> int {
     let b = s.bytes()
     var i = 0
     while i < b.len && is_space(b[i] as int) { i += 1 }
@@ -1021,6 +1023,15 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "absolute-names" { o.absolute = true; return }
+    if name == "strip-components" {
+        let n = unsigned_count(value)
+        if n < 0 {
+            usage_error(mut o, "{value}: Invalid number of elements")
+        } else {
+            o.strip_components = n
+        }
+        return
+    }
     if name == "preserve-permissions" || name == "same-permissions" { o.same_perms = 1; return }
     if name == "no-same-permissions" { o.same_perms = 0; return }
     if name == "same-owner" { o.same_owner = 1; return }
@@ -1167,7 +1178,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
             o.occurrence = 1
             return
         }
-        let n = occurrence_value(value)
+        let n = unsigned_count(value)
         if n < 0 {
             fatal(mut o, "{names.quote(value.bytes())}: Invalid number")
             return
