@@ -51,7 +51,7 @@ def rows():
             Case(f'create-{fmt}-pipe', fmt, 'create', ('-cvf', '-', '-b', '3', *flags, 'tree')),
             Case(f'extract-{fmt}-strip', fmt, 'extract', (*ext, '--strip-components=1')),
             Case(f'extract-{fmt}-stdout', fmt, 'extract', (*ext, '-O', '--', selected)),
-            Case(f'extract-{fmt}-keep-old', fmt, 'extract', (*ext, '-k'), 2, existing=True),
+            Case(f'extract-{fmt}-keep-old', fmt, 'extract', (*ext, '-k', 'tree/payload'), 2, existing=True),
         ])
     out.extend([
         Case('list-ustar-verbose', 'ustar', 'list', ('tvf', '../a.tar')),
@@ -141,7 +141,9 @@ def fixture(cwd, fmt):
     fixed_file(tree / 'payload', PAYLOAD, 0o640)
     fixed_file(nested / 'note', b'line one\nline two\n', 0o751)
     os.link(tree / 'payload', tree / 'x-hardlink')
-    (tree / 'y-symlink').symlink_to('payload')
+    symlink = tree / 'y-symlink'
+    symlink.symlink_to('payload')
+    os.utime(symlink, (T, T), follow_symlinks=False)
     if fmt == 'pax':
         fixed_file(tree / LONG, b'pax long name\n', 0o600)
     for directory in (nested, tree):
