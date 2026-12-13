@@ -141,6 +141,9 @@ pub struct Options {
     archives: int,
     refusal: str,
     in_options: bool,
+    // Discover command-line refusals without reading option inputs.
+    preflight: bool,
+    deferred: bool,
     /// `--quoting-style`, `--quote-chars`, `--no-quote-chars`.
     quoting: names.Quoting,
     utc: bool,
@@ -313,6 +316,8 @@ fn defaults(prog: str) -> Options {
         archives: 0,
         refusal: "",
         in_options: false,
+        preflight: false,
+        deferred: false,
         quoting: names.default_quoting(),
         utc: false,
         full_time: false,
@@ -861,11 +866,20 @@ fn hang_seconds(s: str) -> int {
     low
 }
 
+// Only a supported request may inspect date samples or read option inputs.
+// When nothing was deferred, the first parse already has the real options.
+fn defer_effect(mut o: Options) -> bool {
+    if !o.preflight { return false }
+    o.deferred = true
+    true
+}
+
 // A date for `--mtime` or `--newer`: (seconds, nanoseconds, noted, ok).
 // A value starting with `/` or `.` names a file whose modification time is
 // used; a missing one ends the run. A string the grammar refuses is warned
 // about and read as the earliest time, as the pinned build does.
 fn date_value(mut o: Options, value: str) -> (int, int, bool, bool) {
+    if defer_effect(mut o) { return (0, 0, false, true) }
     if value.starts_with("/") || value.starts_with(".") {
         let info = fs.stat(value) else |_| {
             let code = os_error()
@@ -1202,7 +1216,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
     if name == "HANG" {
         // Sleeps while the options are read, an hour by default.
         let secs = if has_value then hang_seconds(value) else 3600
-        if secs > 0 { time.sleep(time.seconds(secs)) }
+        if secs > 0 && !defer_effect(mut o) { time.sleep(time.seconds(secs)) }
         return
     }
     not_yet(mut o, spelling)
@@ -1401,6 +1415,7 @@ fn add_tag(mut o: Options, name: str, mode: int, caches: bool) {
 
 // -X: one pattern a line, trailing white space dropped, blank lines skipped.
 fn exclude_file(mut o: Options, value: str) {
+    if defer_effect(mut o) { return }
     var body: List[byte] = []
     if value == "-" {
         var f = fs.stdin()
@@ -1518,6 +1533,10 @@ fn braced(w: str) -> List[byte] {
 // is a name as written, not trimmed; one starting with `-` is an option
 // unless --verbatim-files-from, and only the positional options are taken.
 fn read_list(mut o: Options, value: str) {
+    if defer_effect(mut o) {
+        (mut o.lists_read).push(value)
+        return
+    }
     var again = false
     for done in o.lists_read { if done == value { again = true } }
     if again {
@@ -1949,10 +1968,9 @@ fn parse_tar_options(mut o: Options) {
     }
 }
 
-/// Parse argv (without argv[0]). On a refusal the diagnostic is already
-/// written and `status` holds the exit status.
-pub fn parse(prog: str, args: List[str]) -> Options {
+fn parse_options(prog: str, args: List[str], preflight: bool) -> Options {
     var o = defaults(prog)
+    o.preflight = preflight
     parse_tar_options(mut o)
     if o.status >= 0 || o.action.len > 0 { return o }
     var words: List[str] = []
@@ -1964,7 +1982,8 @@ pub fn parse(prog: str, args: List[str]) -> Options {
     }
     let _ = parse_words(mut o, words)
     if o.status >= 0 || o.action.len > 0 { return o }
-    if o.occurrence > 0 {
+    // A deferred -T list may supply the operands required by --occurrence.
+    if o.occurrence > 0 && !(preflight && o.lists_read.len > 0) {
         var listed = 0
         for it in o.items { if is_name(it) { listed += 1 } }
         if listed == 0 {
@@ -2017,6 +2036,17 @@ pub fn parse(prog: str, args: List[str]) -> Options {
         o.status = 2
     }
     o
+}
+
+/// Parse argv (without argv[0]). On a refusal the diagnostic is already
+/// written and `status` holds the exit status.
+pub fn parse(prog: str, args: List[str]) -> Options {
+    let checked = parse_options(prog, args, true)
+    if checked.status < 0 && checked.action.len == 0 && checked.deferred {
+        // Replay in order: -T and -X can affect only the operands after them.
+        return parse_options(prog, args, false)
+    }
+    checked
 }
 
 /// The canonical decimal text of a count, for messages.
