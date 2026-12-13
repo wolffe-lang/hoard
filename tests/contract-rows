@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Compare the initial uncompressed tar contract with the signed GNU release."""
+import argparse
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import stat
+import subprocess
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+T = 1700000000
+LONG = 'long-' + 'n' * 101
+PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
+PAYLOAD = b'\0' + bytes(range(256)) * 2
+OLD = b'pre-existing file\n'
+SENTINEL = b'archive must not be opened for writing\n'
+REFUSAL = b'tar: --sparse: not supported by this version\n'
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    format: str
+    op: str
+    argv: tuple[str, ...]
+    oracle_status: int = 0
+    archive_stdin: bool = False
+    existing: bool = False
+
+
+def create_flags(fmt):
+    common = (f'--format={fmt}', '--sort=name', '--owner=0', '--group=0', '--numeric-owner')
+    return common + ((PAX,) if fmt == 'pax' else ())
+
+
+def rows():
+    out = []
+    for fmt in ('ustar', 'pax'):
+        flags = create_flags(fmt)
+        selected = 'tree/payload' if fmt == 'ustar' else f'tree/{LONG}'
+        ext = ('-xf', '../a.tar', '--no-same-owner')
+        out.extend([
+            Case(f'create-{fmt}-file', fmt, 'create',
+                 ('-cf', '../a.tar', *flags, '-C', 'tree', '--', 'payload', 'nested/note')
+                 if fmt == 'ustar' else ('-cf', '../a.tar', *flags, 'tree')),
+            Case(f'create-{fmt}-pipe', fmt, 'create', ('-cvf', '-', '-b', '3', *flags, 'tree')),
+            Case(f'extract-{fmt}-strip', fmt, 'extract', (*ext, '--strip-components=1')),
+            Case(f'extract-{fmt}-stdout', fmt, 'extract', (*ext, '-O', '--', selected)),
+            Case(f'extract-{fmt}-keep-old', fmt, 'extract', (*ext, '-k'), 2, existing=True),
+        ])
+    out.extend([
+        Case('list-ustar-verbose', 'ustar', 'list', ('tvf', '../a.tar')),
+        Case('list-ustar-select', 'ustar', 'list', ('-tf', '../a.tar', '--', 'tree/nested/note')),
+        Case('list-pax-pipe', 'pax', 'list', ('-tf', '-', '-b', '3'), archive_stdin=True),
+        Case('list-pax-missing', 'pax', 'list', ('-tf', '../a.tar', '--', 'missing'), 2),
+        Case('extract-ustar-links', 'ustar', 'extract',
+             ('-xpf', '../a.tar', '--no-same-owner', '-C', '../out')),
+        Case('extract-pax-pipe', 'pax', 'extract', ('-xf', '-', '--no-same-owner'), archive_stdin=True),
+        Case('refuse-sparse-early', 'pax', 'refuse',
+             ('-cf', '../a.tar', *create_flags('pax'), '--sparse', 'tree')),
+        Case('refuse-sparse-before-mtime-file', 'pax', 'refuse',
+             ('-cf', '../a.tar', *create_flags('pax'), '--sparse', '--mtime=./missing-date', 'tree'), 2),
+    ])
+    return out
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_sha(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def json_file(path, value):
+    path.write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
+
+
+def sandbox(base):
+    base.mkdir()
+    for name in ('home', 'tmp', 'cwd', 'out'):
+        (base / name).mkdir(mode=0o700)
+    return base
+
+
+def invoke(binary, argv, base, data=b''):
+    env = dict(PATH='/usr/bin:/bin', HOME=str(base / 'home'), TMPDIR=str(base / 'tmp'),
+               SHELL='/bin/sh', LC_ALL='C', TZ='UTC')
+    return subprocess.run(['tar', *argv], executable=binary, cwd=base / 'cwd', env=env,
+                          input=data, capture_output=True, timeout=15)
+
+
+def oracle(field, work):
+    pins = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())
+    pin = pins['tar']
+    host = (platform.system(), platform.machine())
+    if field is None:
+        if host != ('Linux', 'x86_64'):
+            raise ValueError('use --field-oracle for the macOS build')
+        binary = ROOT / '.oracle/tar'
+        expected = pin['binary_sha256']
+        authority = 'pinned-linux'
+    else:
+        if host != ('Darwin', 'arm64'):
+            raise ValueError('--field-oracle applies only to macOS arm64')
+        receipt = json.loads((field / 'identity.json').read_text())
+        expected_fields = dict(system=host[0], machine=host[1], configure=['--disable-nls'],
+                               source_sha256=pin['sha256'], signer=pin['signing_fingerprint'],
+                               version_line=pin['version_line'])
+        if any(receipt.get(key) != value for key, value in expected_fields.items()):
+            raise ValueError('field oracle receipt does not match the release or host')
+        binary = field / 'tar'
+        expected = receipt['binary_sha256']
+        authority = 'signed-macos-field'
+    actual = file_sha(binary)
+    if expected != actual:
+        raise ValueError('oracle binary SHA-256 mismatch')
+    probe = invoke(binary, ('--version',), sandbox(work / 'identity'))
+    if probe.returncode or probe.stdout.partition(b'\n')[0].decode() != pin['version_line']:
+        raise ValueError('oracle version mismatch')
+    print(f"VERIFIED oracle={authority} version={pin['version_line']!r} sha256={actual}", flush=True)
+    return binary
+
+
+def fixed_file(path, data, mode):
+    path.write_bytes(data)
+    path.chmod(mode)
+    os.utime(path, (T, T))
+
+
+def fixture(cwd, fmt):
+    tree = cwd / 'tree'
+    nested = tree / 'nested'
+    nested.mkdir(parents=True)
+    fixed_file(tree / 'payload', PAYLOAD, 0o640)
+    fixed_file(nested / 'note', b'line one\nline two\n', 0o751)
+    os.link(tree / 'payload', tree / 'x-hardlink')
+    (tree / 'y-symlink').symlink_to('payload')
+    if fmt == 'pax':
+        fixed_file(tree / LONG, b'pax long name\n', 0o600)
+    for directory in (nested, tree):
+        directory.chmod(0o755)
+        os.utime(directory, (T, T))
+
+
+def snapshot(directory):
+    entries, inodes = {}, {}
+
+    def walk(parent):
+        for p in sorted(parent.iterdir()):
+            name = p.relative_to(directory).as_posix()
+            info = p.lstat()
+            entry = dict(uid=info.st_uid, gid=info.st_gid)
+            entries[name] = entry
+            if stat.S_ISLNK(info.st_mode):
+                entry.update(type='symlink', target=os.readlink(p))
+                continue
+            entry.update(mode=stat.S_IMODE(info.st_mode), mtime_ns=info.st_mtime_ns)
+            if stat.S_ISDIR(info.st_mode):
+                entry.update(type='directory')
+                walk(p)
+            elif stat.S_ISREG(info.st_mode):
+                entry.update(type='file', size=info.st_size, sha256=file_sha(p))
+                inodes.setdefault((info.st_dev, info.st_ino), []).append(name)
+            else:
+                entry.update(type=stat.S_IFMT(info.st_mode))
+
+    walk(directory)
+    return dict(entries=entries, links=sorted(sorted(names) for names in inodes.values() if len(names) > 1))
+
+
+def trees(base):
+    return {d: snapshot(base / d) for d in ('cwd', 'out')}
+
+
+def source_archive(binary, case, root):
+    base = sandbox(root / 'source')
+    fixture(base / 'cwd', case.format)
+    flags = ('-cf', '-', '-b', '3', *create_flags(case.format), 'tree')
+    result = invoke(binary, flags, base)
+    (base / 'stderr').write_bytes(result.stderr)
+    if result.returncode or result.stderr or not result.stdout:
+        raise ValueError(f'GNU fixture build exit={result.returncode}: {result.stderr!r}')
+    (base / 'archive').write_bytes(result.stdout)
+    return result.stdout
+
+
+def observe(binary, label, case, root, source):
+    base = sandbox(root / label)
+    cwd = base / 'cwd'
+    archive = base / 'a.tar'
+    if case.op in ('create', 'refuse'):
+        fixture(cwd, case.format)
+    if case.op == 'refuse':
+        archive.write_bytes(SENTINEL)
+    if source is not None and not case.archive_stdin:
+        archive.write_bytes(source)
+    if case.existing:
+        (cwd / 'tree').mkdir(mode=0o755)
+        fixed_file(cwd / 'tree/payload', OLD, 0o611)
+        os.utime(cwd / 'tree', (T, T))
+    before = trees(base) if case.op == 'refuse' else None
+    timed_out = False
+    try:
+        p = invoke(binary, case.argv, base, source if case.archive_stdin else b'')
+        status, stdout, stderr = p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired as error:
+        status, stdout, stderr = None, error.stdout or b'', error.stderr or b''
+        timed_out = True
+    (base / 'stdout').write_bytes(stdout)
+    (base / 'stderr').write_bytes(stderr)
+    created = archive.read_bytes() if archive.is_file() else None
+    after = trees(base)
+    unchanged = before == after if before is not None else None
+    json_file(base / 'result.json', dict(argv=case.argv, status=status, timeout=timed_out,
+                                        tree=after, tree_unchanged=unchanged,
+                                        archive_sha256=sha(created) if created is not None else None))
+    return dict(status=status, stdout=stdout, stderr=stderr, archive=created, tree=after,
+                tree_unchanged=unchanged)
+
+
+def comparisons(case, ref, got):
+    if case.op == 'refuse':
+        checks = dict(status=2, stdout=b'', stderr=REFUSAL, archive=SENTINEL, tree_unchanged=True)
+    else:
+        checks = {key: ref[key] for key in ('status', 'stdout', 'stderr', 'archive', 'tree')}
+    return [key for key, expected in checks.items() if expected != got[key]]
+
+
+def check_oracle(case, ref):
+    if ref['status'] != case.oracle_status:
+        raise ValueError(f"GNU exit={ref['status']}, expected {case.oracle_status}: {ref['stderr']!r}")
+    if case.op == 'create' and not ref['archive'] and not ref['stdout']:
+        raise ValueError('GNU create produced no archive')
+    if case.op == 'refuse' and (ref['archive'] is None or
+                               (ref['archive'] == SENTINEL) != (case.oracle_status != 0)):
+        raise ValueError('GNU control did not leave the expected archive state')
+
+
+def suite(args, selected):
+    if args.bin is None or args.work is None:
+        raise ValueError('--bin and --work are required to run rows')
+    work = args.work.resolve()
+    os.umask(0o022)
+    work.mkdir(mode=0o700)
+    candidate = args.bin.resolve(strict=True)
+    if not candidate.is_file() or not os.access(candidate, os.X_OK):
+        raise ValueError('candidate is not an executable file')
+    ref_bin = oracle(args.field_oracle.resolve() if args.field_oracle else None, work)
+    print(f'CANDIDATE sha256={file_sha(candidate)}', flush=True)
+    passes, refusals, failures = 0, 0, []
+    for case in selected:
+        root = work / case.name
+        root.mkdir()
+        try:
+            source = source_archive(ref_bin, case, root) if case.op in ('list', 'extract') else None
+            ref = observe(ref_bin, 'gnu', case, root, source)
+            check_oracle(case, ref)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise ValueError(f'{case.name}: oracle/setup failure: {error}') from error
+        got = observe(candidate, 'hoard', case, root, source)
+        diff = comparisons(case, ref, got)
+        if diff:
+            failures.append(case.name)
+            print(f"FAIL {case.name}: {','.join(diff)} (GNU exit={ref['status']}, candidate exit={got['status']})",
+                  flush=True)
+        elif case.op == 'refuse':
+            refusals += 1
+            print(f'REFUSAL {case.name}', flush=True)
+        else:
+            passes += 1
+            print(f'PASS {case.name}', flush=True)
+    print(f'ROWS total={len(selected)} agree={passes} refusals={refusals} fail={len(failures)}', flush=True)
+    json_file(work / 'summary.json', dict(total=len(selected), agree=passes, refusals=refusals, fail=failures))
+    return 1 if failures else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--list', action='store_true')
+    parser.add_argument('--only', action='append', metavar='NAME', help='select a row; repeat to select several')
+    parser.add_argument('--parity-only', action='store_true', help='omit the hoard-specific refusal rows')
+    parser.add_argument('--field-oracle', type=Path, metavar='DEST')
+    parser.add_argument('--bin', type=Path, help='candidate executable')
+    parser.add_argument('--work', type=Path, help='new directory for raw observations')
+    args = parser.parse_args()
+    try:
+        cases = rows()
+        names = {c.name.casefold() for c in cases}
+        if len(names) != len(cases):
+            raise ValueError('row names collide on a case-insensitive filesystem')
+        if args.parity_only:
+            cases = [c for c in cases if c.op != 'refuse']
+        if args.only:
+            if set(args.only) - {c.name for c in cases}:
+                raise ValueError('unknown row in --only selection')
+            cases = [c for c in cases if c.name in args.only]
+        if args.list:
+            for case in cases:
+                print(case.name)
+            return 0
+        return suite(args, cases)
+    except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f'REFUSED contract-rows: {error}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
