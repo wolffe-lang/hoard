@@ -27,8 +27,10 @@ def build(dest):
     dest.mkdir(mode=0o700)
     for name in ('downloads', 'unseen', 'build', 'home', 'tmp'):
         (dest / name).mkdir(mode=0o700)
+    # The Darwin SDK provides iconv in libiconv, not in libc.
+    libs = '-liconv'
     env = dict(PATH=os.environ['PATH'], HOME=str(dest / 'home'), SHELL='/bin/sh',
-               LC_ALL='C', TZ='UTC', TMPDIR=str(dest / 'tmp'), COPYFILE_DISABLE='1')
+               LC_ALL='C', TZ='UTC', TMPDIR=str(dest / 'tmp'), COPYFILE_DISABLE='1', LIBS=libs)
 
     def run(argv, **kwargs):
         return subprocess.run(argv, check=True, cwd=dest / 'build', env=env, **kwargs)
@@ -72,7 +74,7 @@ def build(dest):
     version = run([binary, '--version'], capture_output=True).stdout.partition(b'\n')[0].decode()
     if version != pin['version_line']:
         raise ValueError('oracle version mismatch')
-    receipt = dict(system=platform.system(), machine=platform.machine(), configure=configure,
+    receipt = dict(system=platform.system(), machine=platform.machine(), configure=configure, libs=libs,
                    source_sha256=digest(source), signer=pin['signing_fingerprint'],
                    signature_sha256=digest(signature), keyring_sha256=digest(keyring),
                    binary_sha256=digest(binary), version_line=version)
