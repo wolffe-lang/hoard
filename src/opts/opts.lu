@@ -1041,7 +1041,7 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "absolute-names" { o.absolute = true; return }
-    if name == "to-stdout" { o.to_stdout = true; return }
+    if name == "to-stdout" { o.to_stdout = false; return }
     if name == "keep-old-files" { o.keep_old = true; return }
     if name == "strip-components" {
         let n = unsigned_count(value)
