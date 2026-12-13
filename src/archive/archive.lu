@@ -141,7 +141,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         failed: o.soft_fail,
         fatal: false,
         text: [],
-        names_to_err: false,
+        names_to_err: o.to_stdout,
         reported: [],
         reported_links: [],
         width: 19,
@@ -2478,6 +2478,16 @@ pub fn extract(mut r: Run) {
         }
         let shown = if r.o.strip_components > 0 && r.o.show_stored then copy name else copy h.name
         announce(mut r, h, shown, rd.blocks)
+        if r.o.to_stdout {
+            if data > 0 {
+                var out = fs.stdout()
+                if !write_data(mut r, mut rd, mut out, data) {
+                    cut_short(mut r)
+                    break
+                }
+            }
+            continue
+        }
         name = trimmed(name)
         apply_nonancestors(mut r, name)
         if name.len == 0 {
