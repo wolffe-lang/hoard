@@ -67,6 +67,35 @@ def main():
             expected = [(name, 0o640, MTIME, 0, 0, data[name]) for name in names]
             return (reads, size, writes, pids, got == expected, archive.stat().st_size)
 
+        def odd_spans(fmt):
+            # Odd source lengths leave scalar tails, and the nondefault
+            # record splits both a small member and a multi-record member.
+            sizes = (513, 1, 1023, 4097)
+            names = [f'odd-{i}' for i in range(len(sizes))]
+            expected = [(name, bytes((j + 17 * i) % 256 for j in range(size)))
+                        for i, (name, size) in enumerate(zip(names, sizes))]
+            for name, value in expected:
+                path = work / name
+                path.write_bytes(value)
+                os.utime(path, (MTIME, MTIME))
+            archive.unlink(missing_ok=True)
+            options = ['--pax-option=delete=atime,delete=ctime'] if fmt == 'pax' else []
+            result = subprocess.run(['tar', '-cf', archive.name, '--blocking-factor=3', f'--format={fmt}',
+                                     *options, '--numeric-owner', '--owner=0', '--group=0', *names],
+                                    executable=binary, cwd=work, env=env, capture_output=True, timeout=30)
+            if (result.returncode, result.stdout, result.stderr) != (0, b'', b''):
+                raise ValueError(f'{fmt} odd span create failed: {result}')
+            position = 0
+            header_offsets = []
+            for size in sizes:
+                header_offsets.append(position)
+                position += 512 + (size + 511) // 512 * 512
+            expected_size = (position + 1024 + 1535) // 1536 * 1536
+            with tarfile.open(archive, mode='r:') as image:
+                members = [(m.name, image.extractfile(m).read(), m.offset_data - 512) for m in image]
+            wanted = [(name, contents, at) for (name, contents), at in zip(expected, header_offsets)]
+            return members == wanted and archive.stat().st_size == expected_size
+
         checks = []
         for fmt in ('ustar', 'pax'):
             single = create(fmt, 1)
@@ -78,7 +107,8 @@ def main():
                            row(name + '-pid', many[3] - single[3], 0),
                            row(name + '-control', single[:3], (1, DATA_SIZE, 1)),
                            row(name + '-records', (many[2], many[5]), (2, 2 * RECORD)),
-                           row(name + '-contents', (single[4], many[4], many[1]), (True, True, 4 * DATA_SIZE))))
+                           row(name + '-contents', (single[4], many[4], many[1]), (True, True, 4 * DATA_SIZE)),
+                           row(name + '-odd-span', odd_spans(fmt), True)))
         return int(not all(checks))
 
 
