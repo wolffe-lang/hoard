@@ -613,10 +613,17 @@ fn emit(mut w: Writer) {
 // The inner loop touches only the current record span. Test the flush and
 // filtered-failure edges once per span, and publish the cursor after copying.
 fn fill_span(mut rec: List[byte], start: int, b: List[byte], from: int, count: int) {
-    var at = start
-    for i in from..from + count {
-        rec[at] = b[i]
-        at += 1
+    assert(start >= 0 && from >= 0 && count >= 0, "negative archive span")
+    assert(start + count <= rec.len && from + count <= b.len, "archive span exceeds buffer")
+    // Both cursor sums fit in int for every turn by the checked extents.
+    // Use one plain affine induction, with no checked addition in the loop.
+    let dest = start as wrapping[int]
+    let src = from as wrapping[int]
+    let end = count as wrapping[int]
+    var i: wrapping[int] = 0
+    while i < end {
+        rec[(dest + i) as int] = b[(src + i) as int]
+        i += 1
     }
 }
 
