@@ -1,8 +1,9 @@
 # Linux contract measurements
 
 This protocol extends the [initial contract](CONTRACT.md#memory-and-speed-bars).
-It sets the fixtures, gates and record format before taking measurements. It
-is not a result. It does not change the tar, compiler or CI pins.
+The fixtures, gates and record format were set before taking measurements.
+The recorded run below uses those limits without changing the tar, compiler
+or CI pins.
 
 ## Builds and parity
 
@@ -115,3 +116,87 @@ phase dispatch and the line checks without running the Linux build. In
 particular, deliberately fail a verdict check for each omitted required
 line; a green marker by itself is insufficient. A bar failure is a result
 at the published limit, not a reason to move the limit.
+
+## Recorded Linux result
+
+On 2026-12-14, the tested head `16659fe8000bc18ec2320dab431f83fcf7d3847c`
+ran on Linux x86-64 (kernel 7.2.4, one CPU on an Intel Core i7-12700KF) against
+pinned GNU tar 1.35. Native and release each returned 16 exact agreements
+and two named refusals, with no differences in the measured parity rows.
+Streaming memory passed all four checks. **Speed failed 11 of 12 rows;
+only large pax extraction passed.** The overall record exited 1. The
+limits are unchanged.
+
+### Speed
+
+Each CPU or elapsed value is the median total for one batch of the stated
+size. Each pair of values is GNU first, hoard second. In every failing row,
+both CPU and elapsed exceeded the 2.0× limit. Speed RSS is included for
+context, not tested against the separate streaming-memory limits.
+
+| Fixture | Format | Operation | Batch | CPU (µs), GNU / hoard | Elapsed (ns), GNU / hoard | CPU ratio | Elapsed ratio | Peak RSS (KiB), GNU / hoard | Verdict |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| large | ustar | create | 4 | 178759 / 413241 | 180347471 / 415509973 | 2.311721× | 2.303941× | 2520 / 3200 | FAIL |
+| large | ustar | list | 512 | 221960 / 41395862 | 272225006 / 41621119231 | 186.501451× | 152.892344× | 2432 / 2872 | FAIL |
+| large | ustar | extract | 4 | 196886 / 406465 | 198569940 / 408910593 | 2.064469× | 2.059277× | 2360 / 3032 | FAIL |
+| large | pax | create | 4 | 186092 / 415035 | 187710245 / 417385104 | 2.230268× | 2.223561× | 2576 / 3348 | FAIL |
+| large | pax | list | 512 | 230752 / 42090397 | 280522038 / 42321934623 | 182.405340× | 150.868484× | 2548 / 2872 | FAIL |
+| large | pax | extract | 4 | 208385 / 415445 | 210293614 / 417805349 | 1.993642× | 1.986771× | 2588 / 3032 | PASS |
+| small-files | ustar | create | 4 | 157624 / 502937 | 159032046 / 505614855 | 3.190739× | 3.179327× | 2360 / 67512 | FAIL |
+| small-files | ustar | list | 16 | 213346 / 765104 | 216902173 / 770901547 | 3.586212× | 3.554144× | 2376 / 16632 | FAIL |
+| small-files | ustar | extract | 4 | 295461 / 654234 | 300739851 / 661068721 | 2.214282× | 2.198141× | 2520 / 46068 | FAIL |
+| small-files | pax | create | 4 | 163253 / 531069 | 164760404 / 534603507 | 3.253043× | 3.244733× | 2596 / 77432 | FAIL |
+| small-files | pax | list | 16 | 215651 / 778364 | 219567037 / 783594080 | 3.609369× | 3.568815× | 2528 / 17432 | FAIL |
+| small-files | pax | extract | 4 | 295487 / 656738 | 299659145 / 663059506 | 2.222561× | 2.212712× | 2548 / 46872 | FAIL |
+
+The largest gap was large ustar listing: 41.395862 s of CPU for hoard and
+0.221960 s for GNU per 512 invocations, or **186.501451× GNU and 93.250725×
+the allowed CPU time**. The elapsed ratio was 152.892344× GNU. Large pax
+listing was 182.405340× GNU on CPU and 150.868484× elapsed.
+
+In [the archive reader](../src/archive/archive.lu), `list` prints the member
+name from its header and then calls `skip_data` for a regular payload.
+`open_input` marks the named, uncompressed archive as seekable, but
+`skip_data` does not consult that field: it reads the entire padded payload
+into a scratch buffer in chunks and discards it. Hoard does not decode the
+128 MiB of file data, but it reads all of it on every listing. GNU tar's
+sub-millisecond CPU time per call is consistent with skipping that work on a
+seekable file; the take did not trace its syscalls. Full extraction is
+unlike listing: both tools must read and write the selected payload. Hoard
+uses `write_data` for that copy, and the measured CPU cost was about 2× GNU.
+
+### Streaming memory
+
+The same archive stream and payload checks passed on both tools at both
+sizes. The parent floor was 1132 KiB for streaming (1260 KiB for speed).
+The relative cap was 8192 KiB in each streaming row; every row also passed
+the strict 32768 KiB cap.
+
+| Payload | Operation | GNU peak RSS (KiB) | hoard peak RSS (KiB) | Relative cap (KiB) | Verdict |
+| --- | --- | ---: | ---: | ---: | --- |
+| 64 MiB | create | 2356 | 3188 | 8192 | PASS |
+| 64 MiB | extract | 2516 | 3016 | 8192 | PASS |
+| 4 GiB | create | 2476 | 3188 | 8192 | PASS |
+| 4 GiB | extract | 2356 | 3024 | 8192 | PASS |
+
+### Evidence identities
+
+The dry exited 0. The run's four arms exited `contract-native=0`,
+`contract-release=0`, `speed=1`, and `streaming=0`. The derived Linux image
+was `sha256:2f738820347c467f3a93fb13bc972e28acb277360366fdb0a11b831e6070ed09`.
+
+| Binary | SHA-256 |
+| --- | --- |
+| `target/native/hoard` | `22504c49963759db9dda6fd2a3e2187d4831ddacee9f006ef94ce60c6fb717df` |
+| `target/release/hoard` | `ddaafd1741ca0a3f0c0b8f3be601ec7e2204fd516fb1518207b3a3b4a59adb4d` |
+| `target/measurement-parent` | `73c5ff4495547a9c60ee4b9db268b2688c8e5277df3b261c3b3298ec05873604` |
+| `.oracle/tar` | `04e9c2e4d03d48b56e853e482d6420d50a70d933dc0d7750d36b66d18fb93ca2` |
+
+| Record file | SHA-256 |
+| --- | --- |
+| `dry.log` | `fbddc379a85e1185b39df9431769eb05eeadcdc38386d2ed90931b9108532620` |
+| `run.log` | `66749aae03564b941f31a0b6b15ecff72a0e9bdf23ff388dcf3ae772b130f52d` |
+| `contract-native.log` | `61d9518d51cebbeb1b299c4e6a12c30b4f268fb4e8d54e8cbd54403d1c56f0c7` |
+| `contract-release.log` | `1962cd5bfa419e61a8ca7db08bc75daaf5bc4736aa9f46b88dfbbdf4d994d5dd` |
+| `speed.jsonl` | `8a32b73ef69f8172516a31aed66d71c3607401869fca8a581e2e762c2ca3dd58` |
+| `streaming.jsonl` | `2237dbe4a1d61cbb1d3de26cd52efab552bd5dd964e4bfb1c3c7d3c98f62ca57` |
