@@ -470,7 +470,8 @@ def streaming_driver_self_test():
 
     with tempfile.TemporaryDirectory(prefix='hoard-stream-driver-') as work:
         root = Path(work)
-        args = argparse.Namespace(work=root / 'record', raw=root / 'raw.jsonl', gnu=None, hoard=None)
+        args = argparse.Namespace(arm='streaming', work=root / 'record', raw=root / 'raw.jsonl',
+                                  gnu=None, hoard=None)
         witness = Witness(args)
         output = io.StringIO()
         with redirect_stdout(output):
