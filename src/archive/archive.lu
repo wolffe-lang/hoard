@@ -824,7 +824,9 @@ fn write_header(
     } else {
         (List[byte](), List[byte]())
     }
-    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, w.pax) else |e| {
+    var spec = copy w.pax
+    spec.pid = env.pid()
+    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, spec) else |e| {
         match e {
             path => {
                 name_err(r, path, "file name is too long (cannot be split); not dumped")
