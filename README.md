@@ -23,8 +23,8 @@ by name), with `TAR_OPTIONS` and
 styles, local time with `--utc` and `--full-time`, `-R`, `--totals`,
 `--index-file`, `--show-omitted-dirs`, `--show-stored-names` and `--warning`,
 and the read controls: `-i`, `--record-size`, `--occurrence`, `-K`, `-s`,
-`--force-local`, and `-B`, `-n`, `--seek`, `--no-seek` and `--restrict`,
-which change nothing hoard prints, and the create controls: `-h`,
+`--force-local`, `-B`, `-n`/`--seek`, `--no-seek` and `--restrict`,
+and the create controls: `-h`,
 `--hard-dereference`, `-l`, `--recursion`/`--no-recursion`, `--sort`,
 `--ignore-failed-read`, `--atime-preserve`, `--add-file`, `--mode`,
 `--one-file-system` and `--unquote`/`--no-unquote`, with operands unquoted as
@@ -35,7 +35,10 @@ names on `-t` and `-x` with `--wildcards`, `--anchored`,
 positional as in GNU tar, and the name lists: `-T` with its lines kept as
 written, the options a list may hold, `--null` and `--verbatim-files-from`.
 Extraction supports `--strip-components=N`, `-O`/`--to-stdout`, and
-`-k`/`--keep-old-files`.
+`-k`/`--keep-old-files`. Listing or skipping a member on a regular,
+uncompressed archive seeks past its payload if the file contains the whole
+padded member. `--no-seek`, pipes and filtered inputs read those bytes
+instead.
 A remote archive name (`HOST:FILE`) is refused as GNU
 tar refuses a host that does not resolve. Character and block devices are
 archived; creating device nodes on extraction is not yet supported. Other
@@ -104,7 +107,9 @@ dated package snapshot):
     tools/gate                   # every acceptance leaf, one END line each
 
 `tools/oracle --only NAME` runs one case; `tools/check-test` runs the unit
-rows on the native, checked and reference engines.
+rows on the native, checked and reference engines. The command gate counts
+archive payload reads on files and pipes without a timing threshold and
+checks that the chunk readers do not request a second copy.
 
 The [initial ustar and pax contract](docs/CONTRACT.md) defines the smaller
 standalone slice run by `tests/contract-rows`. It covers extraction controls
