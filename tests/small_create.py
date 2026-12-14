@@ -70,7 +70,7 @@ def main():
         def odd_spans(fmt):
             # Odd source lengths leave scalar tails, and the nondefault
             # record splits both a small member and a multi-record member.
-            sizes = (513, 1, 1023, 4097)
+            sizes = (1025, 1, 1023, 4097)
             names = [f'odd-{i}' for i in range(len(sizes))]
             expected = [(name, bytes((j + 17 * i) % 256 for j in range(size)))
                         for i, (name, size) in enumerate(zip(names, sizes))]
