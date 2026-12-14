@@ -73,12 +73,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "a28055617213d6d890bbf9c9766412e522168ef9f3f046d9e31ba43b8ffe739f"
+      "sha256": "f31c43dd98ad3277f6d9192f115d551aef4c803cf012d30b2c528dede0035655"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "6251449c5614bcfd3c6d061978298e107f29c4cec782b917649cc7c2deff20db"
+      "sha256": "ff67a41aae815a3eac1affbf7d34afdee0cf9360212c41e020301f6515ad0a46"
     },
     {
       "mode": "0755",
@@ -148,7 +148,7 @@
     {
       "mode": "0644",
       "path": "docs/LINUX-MEASUREMENTS.md",
-      "sha256": "e8ac37726c012ee8825d30bae281aade74075c0a1c621140c3adaa83b850ab7f"
+      "sha256": "abe56f83cfd6ed9bd73498304ab9c11f4c1bc1c158eb12b9e25733aacb0f420d"
     },
     {
       "mode": "0644",
@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "30a3e487687bb7ceb1d0905f150ccbcea44be6f226c453097aabae7b6d7e3de8"
+      "sha256": "7abeeb177cd517fa452205fe0d4b58245e1bb158dc3a657d5fec9ec01fd236b4"
     },
     {
       "mode": "0644",
@@ -328,7 +328,7 @@
     {
       "mode": "0755",
       "path": "tests/linux-contract-measure",
-      "sha256": "b312ce323b90fe56502247e46b82aa77d51dd64b741e548ff4b28486e614e257"
+      "sha256": "c58e102ad4cd0f176a1c645512cc1540037539fa0c9893ac25c00ade59df3bfe"
     },
     {
       "mode": "0644",
@@ -363,12 +363,17 @@
     {
       "path": "tests/small_create.py",
       "mode": "0644",
-      "sha256": "9c8fb32cbc4e82c040ef30d99716515e0cc288aa99902d6fbec0b1cf73577c3f"
+      "sha256": "977068183cf7e9b89f334e10487ed89542fd0499c853f38cc1a7122a4675bbc1"
     },
     {
       "path": "tests/small_create_count.c",
       "mode": "0644",
       "sha256": "6dd6c57731591d39f69f2c8736abda8e5a9e6b44d277cc9e57cfc40a42a33744"
+    },
+    {
+      "path": "tests/span_copy_arithmetic.py",
+      "mode": "0644",
+      "sha256": "2a36f14efa9baf488432112679d8ff7dee7fc8c037660d477554862cc86f25f2"
     },
     {
       "mode": "0644",
@@ -503,7 +508,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "5931b4c5516580fd5da8bacab3614587ecd0adbebd89142347caf138732b0cf6"
+      "sha256": "483afb0e1be7b0849eaa158786dcbc431dbcfa79db1abade4e2871f1a4d82bf8"
     },
     {
       "mode": "0755",
