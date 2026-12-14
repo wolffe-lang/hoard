@@ -19,6 +19,7 @@ EPOCH = 1_700_000_000
 MODES = (0o640, 0o644)
 PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
 SIDES = ('gnu', 'hoard')
+COMPARISONS = ('trunk', 'base', 'seek')
 FLOOR = (100_000, 100_000_000)  # microseconds CPU, nanoseconds elapsed
 TARGET = (150_000, 150_000_000)
 
@@ -126,14 +127,29 @@ def overall(verdicts):
     return 'NOT-MEASURED' if 'NOT-MEASURED' in verdicts else ('FAIL' if 'FAIL' in verdicts else 'PASS')
 
 
-def pair_order(index):
-    return SIDES if index % 2 == 0 else tuple(reversed(SIDES))
+def side_order(index, sides=SIDES):
+    # Rotate the first program across the interleave, with the two-side
+    # case unchanged. Use the same ordering for all rows and batches.
+    start = index % len(sides)
+    return sides[start:] + sides[:start]
+
+
+def batch_stats(samples):
+    return (sum(map(cpu, samples)), sum(d['elapsed_ns'] for d in samples),
+            max(d['peak_kib'] for d in samples), sum(d['user_us'] for d in samples),
+            sum(d['sys_us'] for d in samples))
+
+
+def aggregate(batches):
+    return tuple(max(col) if index == 2 else statistics.median(col)
+                 for index, col in enumerate(zip(*batches)))
 
 
 class Record:
     def __init__(self, args):
         self.a = args
         self.real = {'gnu': self.a.gnu, 'hoard': self.a.hoard}
+        self.real.update(getattr(args, 'compare', {}))
         self.gaps = []
         self.bad = False
         self.idx = 0
@@ -248,23 +264,22 @@ class Record:
 
     def speed_row(self, info, fmt, fixture, op):
         run = lambda side, **kw: self.speed_one(info, fmt, fixture, op, side, **kw)
-        for side in pair_order(self.idx):
+        sides = tuple(self.real)
+        for side in side_order(self.idx, sides):
             run(side, event='warm')
         width = batch_for([run('gnu', event='calibrate', ordinal=n) for n in range(5)])
         while True:
-            batches = {side: [] for side in SIDES}
+            batches = {side: [] for side in sides}
             for group in range(5):
-                bucket = {side: [] for side in SIDES}
+                bucket = {side: [] for side in sides}
                 for ordinal in range(width):
-                    for side in pair_order(self.idx):
+                    for side in side_order(self.idx, sides):
                         bucket[side].append(run(side, event='speed', width=width, group=group, ordinal=ordinal,
                                                 pair=self.idx))
                     self.idx += 1
                 for side, data in bucket.items():
-                    batches[side].append((sum(map(cpu, data)), sum(d['elapsed_ns'] for d in data),
-                                          max(d['peak_kib'] for d in data)))
-            agg = {side: (statistics.median(x[0] for x in data), statistics.median(x[1] for x in data),
-                          max(x[2] for x in data)) for side, data in batches.items()}
+                    batches[side].append(batch_stats(data))
+            agg = {side: aggregate(data) for side, data in batches.items()}
             ref, got = agg['gnu'], agg['hoard']
             gates = speed_verdict(*ref[:2], *got[:2])
             if gates[0] != 'NOT-MEASURED' or width == 512:
@@ -280,6 +295,18 @@ class Record:
             f'gnu_cpu_us={ref[0]} hoard_cpu_us={got[0]} cpu_ratio={cr} cpu={gates[0]} '
             f'gnu_elapsed_ns={ref[1]} hoard_elapsed_ns={got[1]} elapsed_ratio={got[1] / ref[1]:.6f} elapsed={gates[1]} '
             f'gnu_peak_kib={ref[2]} hoard_peak_kib={got[2]}')
+
+        if len(sides) > len(SIDES):
+            say(f'CPU-SPLIT fixture={fixture} format={fmt} op={op} '
+                f'gnu_user_us={ref[3]} gnu_sys_us={ref[4]} hoard_user_us={got[3]} hoard_sys_us={got[4]}')
+            for side in sides[len(SIDES):]:
+                measured = agg[side]
+                judged = speed_verdict(*ref[:2], *measured[:2])
+                ratio = f'{measured[0] / ref[0]:.6f}' if ref[0] else 'n/a'
+                say(f'COMPARE fixture={fixture} format={fmt} op={op} side={side} '
+                    f'result={overall(judged)} batch={width} cpu_us={measured[0]} elapsed_ns={measured[1]} '
+                    f'user_us={measured[3]} sys_us={measured[4]} peak_kib={measured[2]} cpu_ratio={ratio} '
+                    f'elapsed_ratio={measured[1] / ref[1]:.6f} cpu={judged[0]} elapsed={judged[1]}')
 
     def speed(self):
         for fixture in ('large', 'small-files'):
@@ -437,7 +464,13 @@ def self_test():
     assert stream_verdict(17000, 34001) == ('FAIL', 'FAIL')
     assert batch_for([dict(user_us=30000, sys_us=20000, elapsed_ns=80_000_000)]) == 4
     assert batch_for([dict(user_us=0, sys_us=0, elapsed_ns=0)]) == 512
-    assert pair_order(0) == ('gnu', 'hoard') and pair_order(1) == ('hoard', 'gnu')
+    assert side_order(0) == ('gnu', 'hoard') and side_order(1) == ('hoard', 'gnu')
+    assert side_order(1, SIDES + COMPARISONS) == ('hoard', *COMPARISONS, 'gnu')
+    assert tuple(side_order(i, SIDES + COMPARISONS)[0] for i in range(5)) == SIDES + COMPARISONS
+    data = [dict(user_us=1, sys_us=2, elapsed_ns=3, peak_kib=4),
+            dict(user_us=5, sys_us=6, elapsed_ns=7, peak_kib=1)]
+    assert batch_stats(data) == (14, 10, 4, 6, 8)
+    assert aggregate([(14, 10, 4, 6, 8), (12, 11, 7, 4, 1), (9, 5, 1, 2, 3)]) == (12, 10, 7, 4, 3)
     say('PASS linux measurement math')
 
 
@@ -446,7 +479,15 @@ def main():
     parser.add_argument('arm', choices=('speed', 'streaming', 'floor', 'self-test'))
     for path in ('parent', 'hoard', 'gnu', 'raw', 'work'):
         parser.add_argument(f'--{path}', type=lambda p: Path(p).resolve())
+    parser.add_argument('--compare', action='append', default=[], metavar='SIDE=PATH')
     args = parser.parse_args()
+    comparisons = {}
+    for binding in args.compare:
+        name, sep, path = binding.partition('=')
+        if args.arm != 'speed' or not sep or not path or name not in COMPARISONS or name in comparisons:
+            parser.error(f'invalid speed comparison {binding!r}')
+        comparisons[name] = Path(path).resolve(strict=True)
+    args.compare = {key: comparisons[key] for key in COMPARISONS if key in comparisons}
     if args.arm == 'self-test':
         self_test()
         return 0
