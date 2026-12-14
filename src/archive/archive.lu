@@ -824,17 +824,7 @@ fn write_header(
     } else {
         (List[byte](), List[byte]())
     }
-    // A member starts on a 512-byte boundary, as does every record edge.
-    // Encoding here must not advance the cursor or emit until it succeeds.
-    let bytes = header.member_in_record(
-        mut w.rec,
-        w.fill,
-        h,
-        r.o.format,
-        owners.0,
-        owners.1,
-        w.pax,
-    ) else |e| {
+    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, w.pax) else |e| {
         match e {
             path => {
                 name_err(r, path, "file name is too long (cannot be split); not dumped")
@@ -859,12 +849,7 @@ fn write_header(
     } else {
         announce(mut r, h, shown, block)
     }
-    if bytes.len > 0 {
-        put(mut w, bytes)
-    } else if !(w.filtered && w.failed) {
-        w.fill += 512
-        if w.fill == w.record { emit(mut w) }
-    }
+    put(mut w, bytes)
     true
 }
 
