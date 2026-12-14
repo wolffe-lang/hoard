@@ -649,7 +649,7 @@ fn finish(mut w: Writer) {
 
 /// Copy `size` bytes of `src` into the archive, padding a short file with
 /// zeros; answers the bytes the file actually gave.
-fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
+fn copy_in(mut w: Writer, mut src: fs.File, size: int) -> int {
     var left: int = size
     var got: int = 0
     var ended = false
@@ -664,28 +664,32 @@ fn copy_in(mut r: Run, mut w: Writer, mut src: fs.File, size: int) -> int {
             if want > whole { want = whole }
         }
         if want > left { want = left }
-        let n = fs.read_into(mut src, mut r.scratch, want) else |_| {
-            ended = true
-            0
-        }
-        if n > 0 {
-            if w.fill == 0 && n % w.record == 0 {
-                if w.filtered {
-                    let progress = write_filter_records(mut w.file, r.scratch, mut w.tail, w.record)
-                    w.total += progress.complete
-                    if progress.failed {
-                        w.failed = true
-                        w.short_write = progress.remainder
+        // Use the host's byte list in this iteration. read_into would
+        // copy every byte into a second list before we can write it.
+        region slab {
+            let bytes = fs.read_chunk(mut src, want) else |_| { [] }
+            let n = bytes.len
+            if n == 0 {
+                ended = true
+            } else {
+                if w.fill == 0 && n % w.record == 0 {
+                    if w.filtered {
+                        let progress = write_filter_records(mut w.file, bytes, mut w.tail, w.record)
+                        w.total += progress.complete
+                        if progress.failed {
+                            w.failed = true
+                            w.short_write = progress.remainder
+                        }
+                    } else {
+                        fs.write_chunk(mut w.file, bytes) else |_| { w.failed = true }
+                        w.total += n
                     }
                 } else {
-                    fs.write_chunk(mut w.file, r.scratch) else |_| { w.failed = true }
-                    w.total += r.scratch.len
+                    put(mut w, bytes)
                 }
-            } else {
-                put(mut w, r.scratch)
+                left -= n
+                got += n
             }
-            left -= n
-            got += n
         }
     }
     if w.filtered && w.failed { return got }
@@ -994,7 +998,7 @@ fn dump(
         fs.close(take src) else |_| {}
         return
     }
-    let got = copy_in(mut r, mut w, mut src, info.size)
+    let got = copy_in(mut w, mut src, info.size)
     fs.close(take src) else |_| {}
     if info.size > 0 { restore_atime(r, path, info) }
     if track { remember(mut r, info, member, prefix) }
@@ -1385,9 +1389,13 @@ fn read_block(mut r: Run, mut rd: Reader) -> int {
         rd.prefix_at += 1
     }
     while r.block.len < 512 {
-        let n = fs.read_into(mut rd.file, mut r.scratch, 512 - r.block.len) else |_| { 0 }
-        if n == 0 { return r.block.len }
-        for b in r.scratch { (mut r.block).push(b) }
+        var found = false
+        region fragment {
+            let bytes = fs.read_chunk(mut rd.file, 512 - r.block.len) else |_| { [] }
+            found = bytes.len > 0
+            names.add_bytes(mut r.block, bytes)
+        }
+        if !found { return r.block.len }
     }
     rd.blocks += 1
     512
@@ -1612,8 +1620,7 @@ fn next_member(mut r: Run, mut rd: Reader) -> Next {
             }
             return eof_end(header.regular("?".bytes()))
         }
-        let block = copy r.block
-        let decoded = header.decode(block) else |_| {
+        let decoded = header.decode(r.block) else |_| {
             if !skipping {
                 if first { err_line(r, "This does not look like a tar archive") }
                 err_line(r, "Skipping to next header")
@@ -2192,7 +2199,7 @@ fn open_new(mut r: Run, path: str, name: List[byte]) -> fs.File ! {failed} {
 /// are written, as GNU does: when the archive ends inside the member, the
 /// block it ends in is dropped, even when only its padding is missing.
 /// Answers false at a short read.
-fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
+fn write_data(mut rd: Reader, mut out: fs.File, size: int) -> bool {
     let padded = size + (512 - size % 512) % 512
     var left: int = padded
     var unwritten: int = size
@@ -2200,19 +2207,28 @@ fn write_data(mut r: Run, mut rd: Reader, mut out: fs.File, size: int) -> bool {
     while left > 0 {
         var want = left
         if want > CHUNK { want = CHUNK }
-        let got = fs.read_into(mut rd.file, mut r.scratch, want) else |_| { 0 }
-        if got == 0 { return false }
-        left -= got
-        if held.len == 0 && got % 512 == 0 {
-            unwritten = put_blocks(mut out, r.scratch, unwritten)
-        } else {
-            names.add_bytes(mut held, r.scratch)
-            let whole = held.len - held.len % 512
-            if whole > 0 {
-                unwritten = put_blocks(mut out, names.part(held, 0, whole), unwritten)
-                held = names.part(held, whole, held.len)
+        var found = false
+        region slab {
+            let bytes = fs.read_chunk(mut rd.file, want) else |_| { [] }
+            let got = bytes.len
+            if got > 0 {
+                found = true
+                left -= got
+                if held.len == 0 && got % 512 == 0 {
+                    unwritten = put_blocks(mut out, bytes, unwritten)
+                } else {
+                    names.add_bytes(mut held, bytes)
+                    let whole = held.len - held.len % 512
+                    if whole > 0 {
+                        unwritten = put_blocks(mut out, names.part(held, 0, whole), unwritten)
+                        let tail = names.part(held, whole, held.len)
+                        (mut held).reset()
+                        names.add_bytes(mut held, tail)
+                    }
+                }
             }
         }
+        if !found { return false }
     }
     rd.blocks += padded / 512
     true
@@ -2385,7 +2401,7 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
     var out = open_new(mut r, path, name) else |_| {
         return skip_data(mut r, mut rd, data)
     }
-    let ok = write_data(mut r, mut rd, mut out, data)
+    let ok = write_data(mut rd, mut out, data)
     fs.close(take out) else |_| {}
     if !ok { return false }
     set_owner(mut r, path, name, ids, false)
@@ -2532,7 +2548,7 @@ pub fn extract(mut r: Run) {
         if r.o.to_stdout {
             if data > 0 {
                 var out = fs.stdout()
-                if !write_data(mut r, mut rd, mut out, data) {
+                if !write_data(mut rd, mut out, data) {
                     cut_short(mut r)
                     break
                 }
