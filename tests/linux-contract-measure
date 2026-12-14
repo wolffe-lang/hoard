@@ -401,7 +401,7 @@ class Record:
                 peaks = {side: {phase: [] for phase in ('create', 'extract')} for side in SIDES}
                 reference = None
                 for pair in range(3):
-                    for side in pair_order(self.idx):
+                    for side in side_order(self.idx):
                         identity, data = self.stream_pair(side, base, expected, size, pair)
                         if reference is None:
                             reference = identity
