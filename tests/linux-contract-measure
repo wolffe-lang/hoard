@@ -21,9 +21,10 @@ EPOCH = 1_700_000_000
 MODES = (0o640, 0o644)
 PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
 SIDES = ('gnu', 'hoard')
-COMPARISONS = ('trunk', 'base', 'seek', 'prior')
+COMPARISONS = ('trunk', 'base', 'seek', 'prior', 'aa')
 FLOOR = (100_000, 100_000_000)  # microseconds CPU, nanoseconds elapsed
 TARGET = (150_000, 150_000_000)
+DEFAULT_BATCHES = 5
 
 
 class InvalidSample(Exception):
@@ -272,7 +273,7 @@ class Record:
         width = batch_for([run('gnu', event='calibrate', ordinal=n) for n in range(5)])
         while True:
             batches = {side: [] for side in sides}
-            for group in range(5):
+            for group in range(getattr(self.a, 'batches', DEFAULT_BATCHES)):
                 bucket = {side: [] for side in sides}
                 for ordinal in range(width):
                     for side in side_order(self.idx, sides):
@@ -525,7 +526,10 @@ def main():
     for path in ('parent', 'hoard', 'gnu', 'raw', 'work'):
         parser.add_argument(f'--{path}', type=lambda p: Path(p).resolve())
     parser.add_argument('--compare', action='append', default=[], metavar='SIDE=PATH')
+    parser.add_argument('--batches', type=int, default=DEFAULT_BATCHES, help='matched speed batches per side (5–64)')
     args = parser.parse_args()
+    if not DEFAULT_BATCHES <= args.batches <= 64 or (args.arm != 'speed' and args.batches != DEFAULT_BATCHES):
+        parser.error('--batches is a speed-only option between 5 and 64')
     comparisons = {}
     for binding in args.compare:
         name, sep, path = binding.partition('=')
@@ -533,6 +537,8 @@ def main():
             parser.error(f'invalid speed comparison {binding!r}')
         comparisons[name] = Path(path).resolve(strict=True)
     args.compare = {key: comparisons[key] for key in COMPARISONS if key in comparisons}
+    if 'aa' in args.compare and args.compare.get('base') != args.compare['aa']:
+        parser.error('A/A requires base and aa to name the same executable')
     if args.arm == 'self-test':
         self_test()
         return 0

@@ -148,7 +148,7 @@
     {
       "mode": "0644",
       "path": "docs/LINUX-MEASUREMENTS.md",
-      "sha256": "abe56f83cfd6ed9bd73498304ab9c11f4c1bc1c158eb12b9e25733aacb0f420d"
+      "sha256": "5a8c9458e1153a24707aec2b225b7abc61d5b067602b4dc18539e0dfb6cbf6b9"
     },
     {
       "mode": "0644",
@@ -333,7 +333,7 @@
     {
       "mode": "0755",
       "path": "tests/linux-contract-measure",
-      "sha256": "c58e102ad4cd0f176a1c645512cc1540037539fa0c9893ac25c00ade59df3bfe"
+      "sha256": "762eef1ca6a5cf21e67ecc8954bfddb1eb131d23f7cb07fbfe117654cb42d07a"
     },
     {
       "mode": "0644",

@@ -48,7 +48,10 @@ median is below 0.1 s, repeat with twice the batch size, through 512; if still
 below the timer floor, mark that workload not measured. Record the
 calibration, raw samples and batch size. Report both programs' median
 user+system CPU and median elapsed, and each program's maximum observed RSS
-for context. CPU and elapsed each pass only if hoard is at most 2.0 times GNU.
+for context. CPU and elapsed each pass only if hoard is at most 2.0 times GNU. A repeat can increase
+the number of matched batches with `--batches`. For an A/A control,
+pass the same executable as `--compare base=PATH --compare aa=PATH`;
+the two labels rotate separately and are timed and verified independently.
 
 ## Streaming memory, release only
 
