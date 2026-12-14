@@ -55,15 +55,17 @@ def main():
         fifo = work / 'archive.fifo'
         os.mkfifo(fifo)
 
-        def invoke(path, data=None, stdin=None, trace=False, options=('-tRf',), tail=()):
+        def invoke(path, data=None, stdin=None, trace=False, options=('-tRf',), tail=(),
+                   *, observed_path=None, pass_fds=()):
             child_env = env.copy()
             result = work / 'bytes-read'
             if trace:
                 result.unlink(missing_ok=True)
                 child_env.update({preload: str(library), 'HOARD_COUNT_RESULT': str(result),
-                                  'HOARD_COUNT_INPUT': '' if path == '-' else str(path)})
+                                  'HOARD_COUNT_INPUT': '' if path == '-' else str(observed_path or path)})
             done = subprocess.run(['tar', *options, str(path), *tail], executable=binary, cwd=work,
-                                  env=child_env, input=data, stdin=stdin, capture_output=True, timeout=30)
+                                  env=child_env, input=data, stdin=stdin, pass_fds=pass_fds,
+                                  capture_output=True, timeout=30)
             captured = (done.returncode, done.stdout, done.stderr)
             return (captured, int(result.read_text()) if result.is_file() else None) if trace else captured
 
@@ -77,6 +79,23 @@ def main():
         with redirected.open('rb') as stream:
             stream.seek(len(redirect_prefix))
             redirected_result, redirected_bytes = invoke('-', stdin=stream, trace=True)
+        # /dev/fd/N may open a fresh description or duplicate the current
+        # description. In either case make block zero begin at its real
+        # offset and observe reads from the underlying file's identity.
+        with redirected.open('rb') as stream:
+            stream.seek(len(redirect_prefix))
+            fd_path = Path(f'/dev/fd/{stream.fileno()}')
+            fd = os.open(fd_path, os.O_RDONLY)
+            try:
+                position = os.lseek(fd, 0, os.SEEK_CUR)
+            finally:
+                os.close(fd)
+            if position == 0:
+                redirected.write_bytes(image)
+            elif position != len(redirect_prefix):
+                raise ValueError(f'unexpected descriptor alias position {position}')
+            descriptor_result, descriptor_bytes = invoke(fd_path, trace=True, observed_path=redirected,
+                                                         pass_fds=(stream.fileno(),))
         with subprocess.Popen([sys.executable, '-I', '-c',
                                'import sys; open(sys.argv[1], "wb").write(open(sys.argv[2], "rb").read())',
                                str(fifo), str(archive)], cwd=work, env=env) as writer:
@@ -92,11 +111,13 @@ def main():
         checks = [row('list-seekable-output', named, expected), row('list-pipe-output', pipe, expected),
                   row('list-named-pipe-output', (fifo_status, named_pipe), (0, expected)),
                   row('list-redirected-output', redirected_result, expected),
+                  row('list-fd-path-output', descriptor_result, expected),
                   row('list-seek-option-output', (drain, seek), (expected, expected)),
                   row('list-seekable-payload', None if named_bytes is None else named_bytes - HEADERS, 0),
                   row('list-pipe-payload', None if pipe_bytes is None else pipe_bytes - HEADERS, PADDED),
                   row('list-named-pipe-payload', None if fifo_bytes is None else fifo_bytes - HEADERS, PADDED),
                   row('list-redirected-payload', None if redirected_bytes is None else redirected_bytes - HEADERS, 0),
+                  row('list-fd-path-payload', None if descriptor_bytes is None else descriptor_bytes - HEADERS, 0),
                   row('list-no-seek-payload', None if drain_bytes is None else drain_bytes - HEADERS, PADDED),
                   # Match the default path so restoring that path's drain in
                   # a plant does not create a second red for the same file.
