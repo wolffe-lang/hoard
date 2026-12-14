@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Measure the two Linux release arms; see docs/LINUX-MEASUREMENTS.md."""
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import stat
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 MIB = 1 << 20
@@ -385,8 +387,8 @@ class Record:
                 child.wait()
             shutil.rmtree(dest)
 
-    def streaming(self):
-        for size in (64 * MIB, 4 * 1024 * MIB):
+    def streaming(self, sizes=(64 * MIB, 4 * 1024 * MIB)):
+        for size in sizes:
             base = self.root / str(size)
             src = base / 'src'
             src.mkdir(parents=True)
@@ -453,6 +455,41 @@ def pump(source, dest, deadline):
     return digest.hexdigest(), size
 
 
+def streaming_driver_self_test():
+    # Exercise the real pair/row loop without timers, binaries, or a huge
+    # fixture. Replace only the actual subprocess/pump boundary.
+    calls = []
+    sizes = (64, 4096)
+
+    class Witness(Record):
+        def stream_pair(self, side, base, payload, size, pair):
+            calls.append((size, pair, side))
+            assert payload == hashlib.sha256(bytes(size)).hexdigest()
+            assert metadata(base / 'src' / 'big')[1:] == (0o640, EPOCH * 10**9, size)
+            return ('archive', size), {'create': 3000 + pair, 'extract': 3500 + pair}
+
+    with tempfile.TemporaryDirectory(prefix='hoard-stream-driver-') as work:
+        root = Path(work)
+        args = argparse.Namespace(work=root / 'record', raw=root / 'raw.jsonl', gnu=None, hoard=None)
+        witness = Witness(args)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            witness.streaming(sizes)
+            witness.gaps_result()
+        assert calls == [
+            (64, 0, 'gnu'), (64, 0, 'hoard'), (64, 1, 'hoard'), (64, 1, 'gnu'),
+            (64, 2, 'gnu'), (64, 2, 'hoard'),
+            (4096, 0, 'hoard'), (4096, 0, 'gnu'), (4096, 1, 'gnu'), (4096, 1, 'hoard'),
+            (4096, 2, 'hoard'), (4096, 2, 'gnu'),
+        ]
+        assert not witness.bad and output.getvalue().splitlines() == [
+            f'STREAM size={size} phase={phase} result=PASS gnu_peak_kib={peak} hoard_peak_kib={peak} '
+            'relative_limit_kib=8192 absolute=PASS relative=PASS'
+            for size in sizes for phase, peak in (('create', 3002), ('extract', 3502))
+        ] + ['LARGEST-GAP arm=streaming none']
+    say('PASS linux measurement streaming-driver')
+
+
 def self_test():
     assert speed_verdict(100_000, 100_000_000, 200_000, 200_000_000) == ('PASS', 'PASS')
     assert speed_verdict(100_000, 100_000_000, 200_001, 200_000_001) == ('FAIL', 'FAIL')
@@ -472,6 +509,7 @@ def self_test():
     assert batch_stats(data) == (14, 10, 4, 6, 8)
     assert aggregate([(14, 10, 4, 6, 8), (12, 11, 7, 4, 1), (9, 5, 1, 2, 3)]) == (12, 10, 7, 4, 3)
     say('PASS linux measurement math')
+    streaming_driver_self_test()
 
 
 def main():
