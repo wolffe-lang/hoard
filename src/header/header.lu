@@ -268,6 +268,7 @@ fn block_at(
         number(mut out, start + 329, 8, h.major, format == GNU)?
         number(mut out, start + 337, 8, h.minor, format == GNU)?
     }
+    if reuse && h.kind == 48 { out[start + 500] = 1 as byte }
     // The checksum field is still zero. Count its eight spaces separately.
     // No sum here can exceed 512 * 255 + 256.
     var sum: wrapping[int] = 256
