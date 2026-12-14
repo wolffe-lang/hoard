@@ -73,12 +73,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "f31c43dd98ad3277f6d9192f115d551aef4c803cf012d30b2c528dede0035655"
+      "sha256": "44e30696642a25f7492c10a058b32b279a96b2eba57798fc0676d68abb807b0a"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "ff67a41aae815a3eac1affbf7d34afdee0cf9360212c41e020301f6515ad0a46"
+      "sha256": "66d078dec817ce3f96f97ad1065ce6d1b6fe9df9b5fb9fce7c2b16172fc79d6b"
     },
     {
       "mode": "0755",
@@ -272,6 +272,11 @@
     },
     {
       "mode": "0644",
+      "path": "tests/create_header_block_copy.py",
+      "sha256": "a5396cf2b897a93aa24aaeed389785e207372fb0fa5d718cdf444663de51743d"
+    },
+    {
+      "mode": "0644",
       "path": "tests/direct_chunk_reads.py",
       "sha256": "6607a5d365c32894b01ba535b8df4c990c9eb1af0f5b74641b60fe009c93dcdf"
     },
@@ -361,18 +366,18 @@
       "sha256": "74262b94492ce5333a88d66579112804b758f40081fb049ff2b2f1691d75145d"
     },
     {
-      "path": "tests/small_create.py",
       "mode": "0644",
-      "sha256": "01ee4c1449052871056ff97beb13658f58f0cff8810073fc81d256ff80316013"
+      "path": "tests/small_create.py",
+      "sha256": "b534e60870da2d359587785c4089839f45ea5e6b35f7d96e018e7cc19f2ac56c"
     },
     {
-      "path": "tests/small_create_count.c",
       "mode": "0644",
+      "path": "tests/small_create_count.c",
       "sha256": "6dd6c57731591d39f69f2c8736abda8e5a9e6b44d277cc9e57cfc40a42a33744"
     },
     {
-      "path": "tests/span_copy_arithmetic.py",
       "mode": "0644",
+      "path": "tests/span_copy_arithmetic.py",
       "sha256": "2a36f14efa9baf488432112679d8ff7dee7fc8c037660d477554862cc86f25f2"
     },
     {
@@ -508,7 +513,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "483afb0e1be7b0849eaa158786dcbc431dbcfa79db1abade4e2871f1a4d82bf8"
+      "sha256": "99fed47025c12c88c2b4d30ba6b18311fea709052e82c257c5b7f8be751d780c"
     },
     {
       "mode": "0755",

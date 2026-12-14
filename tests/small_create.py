@@ -62,10 +62,18 @@ def main():
             if (result.returncode, result.stdout, result.stderr) != (0, b'', b''):
                 raise ValueError(f'{fmt}/{count} create failed: {result}')
             reads, size, writes, pids = map(int, receipt.read_text().split())
+            offsets = []
+            got = []
             with tarfile.open(archive, mode='r:') as image:
-                got = [(m.name, m.mode, m.mtime, m.uid, m.gid, image.extractfile(m).read()) for m in image]
+                for m in image:
+                    got.append((m.name, m.mode, m.mtime, m.uid, m.gid, image.extractfile(m).read()))
+                    offsets.append(m.offset_data - 512)
+            # The fourth header lands in a reused record with old
+            # payload bytes. These twelve bytes aren't tarfile fields.
+            raw = archive.read_bytes()
+            clean = all(raw[at + 500:at + 512] == bytes(12) for at in offsets)
             expected = [(name, 0o640, MTIME, 0, 0, data[name]) for name in names]
-            return (reads, size, writes, pids, got == expected, archive.stat().st_size)
+            return (reads, size, writes, pids, got == expected, len(raw), clean)
 
         def odd_spans(fmt):
             # Odd source lengths leave scalar tails, and the nondefault
@@ -108,7 +116,8 @@ def main():
                            row(name + '-control', single[:3], (1, DATA_SIZE, 1)),
                            row(name + '-records', (many[2], many[5]), (2, 2 * RECORD)),
                            row(name + '-contents', (single[4], many[4], many[1]), (True, True, 4 * DATA_SIZE)),
-                           row(name + '-odd-span', odd_spans(fmt), True)))
+                           row(name + '-odd-span', odd_spans(fmt), True),
+                           row(name + '-clean-block', (single[6], many[6]), (True, True))))
         return int(not all(checks))
 
 
