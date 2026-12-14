@@ -171,6 +171,20 @@ fn parsed_number(b: List[byte], start: int, n: int) -> i64 ! {invalid, number_ra
 /// placeholders; member() supplies the overriding records. Errors return no
 /// header: invalid metadata, numeric overflow, or an unrepresentable ustar path/link.
 pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
+    var out = zeros(512)
+    block_at(mut out, 0, h, format, false)?
+    out
+}
+
+// Encode into a reserved 512-byte window. A fresh zero block is already
+// clear; reused archive records also need their padding and empty fields reset.
+fn block_at(
+    mut out: List[byte],
+    start: int,
+    h: Header,
+    format: int,
+    reuse: bool,
+) -> () ! EncodeErrors {
     if format < USTAR ||
         format > GNU ||
         h.name.len == 0 && h.kind != 120 ||
@@ -200,56 +214,70 @@ pub fn block(h: Header, format: int) -> List[byte] ! EncodeErrors {
         name = field(name, split + 1, name.len - split - 1)
     }
     if format == USTAR && h.linkname.len > 100 { return link }
-    var out = zeros(512)
-    put(mut out, 0, 100, name)
-    number(mut out, 100, 8, h.mode as i64, false)?
+    assert(start >= 0 && start <= out.len - 512, "header block exceeds buffer")
+    let first = start as wrapping[int]
+    let end = (start + 512) as wrapping[int]
+    if reuse {
+        var i = first
+        while i < end {
+            out[i as int] = 0 as byte
+            i += 1
+        }
+    }
+    put(mut out, start, 100, name)
+    number(mut out, start + 100, 8, h.mode as i64, false)?
     number(
         mut out,
-        108,
+        start + 108,
         8,
         if format == PAX && h.uid > 2097151 { 0 } else { h.uid },
         format == GNU,
     )?
     number(
         mut out,
-        116,
+        start + 116,
         8,
         if format == PAX && h.gid > 2097151 { 0 } else { h.gid },
         format == GNU,
     )?
     number(
         mut out,
-        124,
+        start + 124,
         12,
         if format == PAX && h.size > 8589934591 { 0 } else { h.size },
         format == GNU,
     )?
     number(
         mut out,
-        136,
+        start + 136,
         12,
         if format == PAX && (h.mtime < 0 || h.mtime > 8589934591) { 0 } else { h.mtime },
         format == GNU,
     )?
-    out[156] = h.kind as byte
-    put(mut out, 157, 100, h.linkname)
+    out[start + 156] = h.kind as byte
+    put(mut out, start + 157, 100, h.linkname)
     if format == GNU {
-        put(mut out, 257, 8, "ustar  \0".bytes())
+        put(mut out, start + 257, 8, "ustar  \0".bytes())
     } else {
-        put(mut out, 257, 8, "ustar\000".bytes())
-        put(mut out, 345, 155, prefix)
+        put(mut out, start + 257, 8, "ustar\000".bytes())
+        put(mut out, start + 345, 155, prefix)
     }
-    put(mut out, 265, 32, h.uname)
-    put(mut out, 297, 32, h.gname)
+    put(mut out, start + 265, 32, h.uname)
+    put(mut out, start + 297, 32, h.gname)
     if h.kind == 51 || h.kind == 52 {
-        number(mut out, 329, 8, h.major, format == GNU)?
-        number(mut out, 337, 8, h.minor, format == GNU)?
+        number(mut out, start + 329, 8, h.major, format == GNU)?
+        number(mut out, start + 337, 8, h.minor, format == GNU)?
     }
-    var sum = 0
-    for i in 0..512 { sum += if i >= 148 && i < 156 { 32 } else { out[i] as int } }
-    number(mut out, 148, 7, sum as i64, false)?
-    out[155] = 32 as byte
-    out
+    // The checksum field is still zero. Count its eight spaces separately.
+    // No sum here can exceed 512 * 255 + 256.
+    var sum: wrapping[int] = 256
+    var at = first
+    while at < end {
+        sum += out[at as int] as int as wrapping[int]
+        at += 1
+    }
+    number(mut out, start + 148, 7, sum as int as i64, false)?
+    out[start + 155] = 32 as byte
 }
 
 /// Decode one full ustar/GNU header and verify its unsigned or historical signed
@@ -514,6 +542,41 @@ pub fn member_pax(
     long_group: List[byte],
     spec: PaxSpec,
 ) -> List[byte] ! EncodeErrors {
+    var out = member_prefix(h, format, long_user, long_group, spec)?
+    if out.len == 0 { return block(h, format)? }
+    append(mut out, block(h, format)?)
+    out
+}
+
+/// Encode an ordinary member into the writer's next 512 bytes and return
+/// an empty list. When extensions are needed, return the whole sequence
+/// instead, untouched by the record boundary. Errors do not commit any
+/// bytes: the caller owns the cursor and must not advance it on failure.
+pub fn member_in_record(
+    mut rec: List[byte],
+    start: int,
+    h: Header,
+    format: int,
+    long_user: List[byte],
+    long_group: List[byte],
+    spec: PaxSpec,
+) -> List[byte] ! EncodeErrors {
+    var out = member_prefix(h, format, long_user, long_group, spec)?
+    if out.len == 0 {
+        block_at(mut rec, start, h, format, true)?
+    } else {
+        append(mut out, block(h, format)?)
+    }
+    out
+}
+
+fn member_prefix(
+    h: Header,
+    format: int,
+    long_user: List[byte],
+    long_group: List[byte],
+    spec: PaxSpec,
+) -> List[byte] ! EncodeErrors {
     if h.name.len > MAX_META ||
         h.linkname.len > MAX_META ||
         h.mtime_ns < 0 ||
@@ -582,10 +645,6 @@ pub fn member_pax(
             extension(mut out, x, PAX, payload)?
         }
     }
-    // The ordinary member is already one complete block; only extension
-    // headers need a concatenated sequence of blocks and payloads.
-    if out.len == 0 { return block(h, format)? }
-    append(mut out, block(h, format)?)
     out
 }
 
