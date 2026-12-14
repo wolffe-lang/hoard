@@ -21,7 +21,7 @@ EPOCH = 1_700_000_000
 MODES = (0o640, 0o644)
 PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
 SIDES = ('gnu', 'hoard')
-COMPARISONS = ('trunk', 'base', 'seek')
+COMPARISONS = ('trunk', 'base', 'seek', 'prior')
 FLOOR = (100_000, 100_000_000)  # microseconds CPU, nanoseconds elapsed
 TARGET = (150_000, 150_000_000)
 
@@ -510,7 +510,7 @@ def self_test():
     assert batch_for([dict(user_us=0, sys_us=0, elapsed_ns=0)]) == 512
     assert side_order(0) == ('gnu', 'hoard') and side_order(1) == ('hoard', 'gnu')
     assert side_order(1, SIDES + COMPARISONS) == ('hoard', *COMPARISONS, 'gnu')
-    assert tuple(side_order(i, SIDES + COMPARISONS)[0] for i in range(5)) == SIDES + COMPARISONS
+    assert tuple(side_order(i, SIDES + COMPARISONS)[0] for i in range(len(SIDES + COMPARISONS))) == SIDES + COMPARISONS
     data = [dict(user_us=1, sys_us=2, elapsed_ns=3, peak_kib=4),
             dict(user_us=5, sys_us=6, elapsed_ns=7, peak_kib=1)]
     assert batch_stats(data) == (14, 10, 4, 6, 8)

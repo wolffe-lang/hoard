@@ -226,9 +226,9 @@ was `sha256:2f738820347c467f3a93fb13bc972e28acb277360366fdb0a11b831e6070ed09`.
 
 ## Comparing small-file creation
 
-Interleave the previous release build, the candidate and GNU on the same
+Interleave the previous release builds, the candidate and GNU on the same
 single CPU for all 12 speed rows and all four streaming-memory rows. The
-previous build is a comparison, not a candidate gate. Use the same archive,
+previous builds are comparisons, not candidate gates. Use the same archive,
 listing, extraction and stream checks for every side. The speed and RSS
 limits, fixtures, timer floors and sample counts remain unchanged.
 
