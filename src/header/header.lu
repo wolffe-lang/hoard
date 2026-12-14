@@ -432,6 +432,22 @@ fn natural(mut payload: List[byte], any: bool, spec: PaxSpec, key: str, value: L
     true
 }
 
+// Avoid formatting a timestamp that the create options already suppress.
+// An override still counts as a natural key and therefore needs a header.
+fn natural_time(
+    mut payload: List[byte],
+    any: bool,
+    spec: PaxSpec,
+    key: str,
+    s: i64,
+    ns: int,
+) -> bool {
+    let k = key.bytes()
+    if deleted(spec, k) { return any }
+    if !overridden(spec, k) { append(mut payload, record(key, timestamp(s, ns))) }
+    true
+}
+
 // The extended header's name from its template: %d the directory of the
 // member (`.` when none), %f its last component, %n 0, %p the process id,
 // %% a percent sign; any other `%c` stays as written.
@@ -547,11 +563,11 @@ pub fn member_pax(
         if h.gid > 2097151 { any = natural(mut payload, any, spec, "gid", decimal(h.gid)) }
         if h.size > 8589934591 { any = natural(mut payload, any, spec, "size", decimal(h.size)) }
         if h.mtime < 0 || h.mtime > 8589934591 || h.mtime_ns != 0 {
-            any = natural(mut payload, any, spec, "mtime", timestamp(h.mtime, h.mtime_ns))
+            any = natural_time(mut payload, any, spec, "mtime", h.mtime, h.mtime_ns)
         }
         if h.times {
-            any = natural(mut payload, any, spec, "atime", timestamp(h.atime, h.atime_ns))
-            any = natural(mut payload, any, spec, "ctime", timestamp(h.ctime, h.ctime_ns))
+            any = natural_time(mut payload, any, spec, "atime", h.atime, h.atime_ns)
+            any = natural_time(mut payload, any, spec, "ctime", h.ctime, h.ctime_ns)
         }
         if any {
             var k = spec.keys.len
@@ -566,6 +582,9 @@ pub fn member_pax(
             extension(mut out, x, PAX, payload)?
         }
     }
+    // The ordinary member is already one complete block; only extension
+    // headers need a concatenated sequence of blocks and payloads.
+    if out.len == 0 { return block(h, format)? }
     append(mut out, block(h, format)?)
     out
 }
