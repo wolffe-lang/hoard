@@ -528,11 +528,12 @@ pub struct Writer {
     filtered: bool,
     short_write: int,
     tail: List[byte],
+    pax: header.PaxSpec,
     /// Bytes written so far, in whole records.
     total: int,
 }
 
-fn writer(file: fs.File, record: int, filtered: bool) -> Writer {
+fn writer(file: fs.File, record: int, filtered: bool, take pax: header.PaxSpec) -> Writer {
     Writer {
         file: file,
         rec: header.zeros(record),
@@ -542,6 +543,7 @@ fn writer(file: fs.File, record: int, filtered: bool) -> Writer {
         filtered: filtered,
         short_write: 0,
         tail: [],
+        pax: pax,
         total: 0,
     }
 }
@@ -608,11 +610,26 @@ fn emit(mut w: Writer) {
     w.fill = 0
 }
 
+// The inner loop touches only the current record span. Test the flush and
+// filtered-failure edges once per span, and publish the cursor after copying.
+fn fill_span(mut rec: List[byte], start: int, b: List[byte], from: int, count: int) {
+    var at = start
+    for i in from..from + count {
+        rec[at] = b[i]
+        at += 1
+    }
+}
+
 fn put(mut w: Writer, b: List[byte]) {
-    for v in b {
+    var from = 0
+    while from < b.len {
         if w.filtered && w.failed { return }
-        w.rec[w.fill] = v
-        w.fill += 1
+        let room = w.record - w.fill
+        let left = b.len - from
+        let count = if left < room then left else room
+        fill_span(mut w.rec, w.fill, b, from, count)
+        w.fill += count
+        from += count
         if w.fill == w.record { emit(mut w) }
     }
 }
@@ -655,11 +672,16 @@ fn copy_in(mut w: Writer, mut src: fs.File, size: int) -> int {
     var ended = false
     // Whole records go straight from the read to the archive; only the
     // unaligned edges pass through the record buffer.
+    // Small, unfiltered input need not stop at an output record boundary.
+    // Keep the existing aligned reads for large members and filter pipes.
+    let small = !w.filtered && size < w.record && size <= CHUNK
     var whole = CHUNK - CHUNK % w.record
     if whole < w.record { whole = w.record }
     while left > 0 && !ended && !(w.filtered && w.failed) {
         var want = w.record - w.fill
-        if w.fill == 0 && left >= w.record {
+        if small {
+            want = left
+        } else if w.fill == 0 && left >= w.record {
             want = left - left % w.record
             if want > whole { want = whole }
         }
@@ -790,8 +812,12 @@ fn write_header(
         r.failed = true
         return false
     }
-    let owners = long_names_owner(mut r)
-    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, pax_spec(r)) else |e| {
+    let owners = if r.o.format == header.GNU && (h.name.len > 100 || h.linkname.len > 100) {
+        long_names_owner(mut r)
+    } else {
+        (List[byte](), List[byte]())
+    }
+    let bytes = header.member_pax(h, r.o.format, owners.0, owners.1, w.pax) else |e| {
         match e {
             path => {
                 name_err(r, path, "file name is too long (cannot be split); not dumped")
@@ -810,8 +836,12 @@ fn write_header(
         return false
     }
     // --show-stored-names lists the name as stored, its prefix removed.
-    let listed = if r.o.show_stored then copy h.name else copy shown
-    announce(mut r, h, listed, (w.total + w.fill) / 512)
+    let block = (w.total + w.fill) / 512
+    if r.o.show_stored {
+        announce(mut r, h, h.name, block)
+    } else {
+        announce(mut r, h, shown, block)
+    }
     put(mut w, bytes)
     true
 }
@@ -835,7 +865,8 @@ fn dump(
 ) {
     if walk_excluded(r, path) { return }
     // -h archives what a symbolic link points to.
-    let found = if r.o.dereference then fs.stat(path_text(path)) else fs.lstat(path_text(path))
+    let fs_path = path_text(path)
+    let found = if r.o.dereference then fs.stat(fs_path) else fs.lstat(fs_path)
     let info = found else |_| {
         let code = os_error()
         if !top && code == 2 {
@@ -882,7 +913,7 @@ fn dump(
             }
             return
         }
-        let listed = fs.entries(path_text(path)) else |_| {
+        let listed = fs.entries(fs_path) else |_| {
             // A directory that cannot be read is left out, header and all.
             read_fail(mut r, path, "Cannot open", os_error())
             return
@@ -953,7 +984,7 @@ fn dump(
     if info.kind == 3 {
         h.kind = 50
         h.size = 0
-        h.linkname = fs.read_link(path_text(path)) else |_| {
+        h.linkname = fs.read_link(fs_path) else |_| {
             fail(mut r, path, "Cannot readlink", os_error())
             return
         }
@@ -989,7 +1020,7 @@ fn dump(
         if track { remember(mut r, info, member, prefix) }
         return
     }
-    var src = fs.open(path_text(path)) else |_| {
+    var src = fs.open(fs_path) else |_| {
         read_fail(mut r, path, "Cannot open", os_error())
         return
     }
@@ -1325,7 +1356,8 @@ pub fn create(mut r: Run) {
     mtime_note(r)
     let out = open_output(mut r) else |_| { return }
     r.null_archive = !r.o.filter_set && is_dev_null(r)
-    var w = writer(out, r.o.blocking * 512, r.o.filter_set)
+    let pax = if r.o.format == header.PAX { pax_spec(r) } else { header.default_pax() }
+    var w = writer(out, r.o.blocking * 512, r.o.filter_set, take pax)
     let items = copy r.o.items
     for it in items {
         if r.fatal { return }
