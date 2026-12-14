@@ -328,7 +328,7 @@
     {
       "mode": "0755",
       "path": "tests/linux-contract-measure",
-      "sha256": "4eb843ad0276369e29650e7e4ab43a8474299e8592936d0da384b830672d0910"
+      "sha256": "c2da0cfa2365460c96a349e382d0dd6818bc2c93ba9074a4289a0bac837c256b"
     },
     {
       "mode": "0644",
