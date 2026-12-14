@@ -117,6 +117,30 @@ particular, deliberately fail a verdict check for each omitted required
 line; a green marker by itself is insufficient. A bar failure is a result
 at the published limit, not a reason to move the limit.
 
+## Comparing read-path changes
+
+Use the same fixtures, verification, warmups, batch floor, resource caps,
+and 2.0× candidate bars for a follow-up. Pass `--compare trunk=PATH`,
+`--compare base=PATH`, and `--compare seek=PATH` to the `speed` arm to
+interleave the branch point, the prior measured version, and a build with
+only the seek change with the candidate and GNU. Each program is pinned to
+the same CPU; rotate which program goes first. Every comparison build must
+pass the same out-of-interval output checks. Report its limits as measured
+without using the baseline's failure as a candidate failure. Keep separate
+median user and system batch sums; the median of their sums need not equal
+the sum of their medians.
+
+The baseline `wait4` samples show that user CPU accounts for almost all of
+the large create/extract gap. For large ustar creation, the median user time
+was 276,502 µs for hoard and 6,937 µs for GNU per four calls; system time
+was 136,739 µs and 172,452 µs, respectively. For extraction the respective
+values were 276,794/7,926 µs user and 131,992/190,492 µs system. Small ustar
+listing was 550,782/70,477 µs user and 215,171/141,816 µs system per 16
+calls. These are process-level measurements, not an attribution to any
+single function. Use separate user CPU samples to find hot symbols in
+create, extract and small-file listing; never preload a profiler for the
+speed or memory verdicts. Keep unassigned samples visible.
+
 ## Recorded Linux result
 
 On 2026-12-14, the tested head `16659fe8000bc18ec2320dab431f83fcf7d3847c`
@@ -154,12 +178,11 @@ The largest gap was large ustar listing: 41.395862 s of CPU for hoard and
 the allowed CPU time**. The elapsed ratio was 152.892344× GNU. Large pax
 listing was 182.405340× GNU on CPU and 150.868484× elapsed.
 
-In [the archive reader](../src/archive/archive.lu), `list` prints the member
-name from its header and then calls `skip_data` for a regular payload.
-`open_input` marks the named, uncompressed archive as seekable, but
-`skip_data` does not consult that field: it reads the entire padded payload
-into a scratch buffer in chunks and discards it. Hoard does not decode the
-128 MiB of file data, but it reads all of it on every listing. GNU tar's
+At the measured head, [the archive reader](../src/archive/archive.lu)
+printed the member name from its header and called `skip_data` for a regular
+payload. The skip path did not consult the reader's seekable flag: it read
+the entire padded payload into a scratch buffer and discarded it. Hoard did
+not decode the 128 MiB of file data, but it read all of it on every listing. GNU tar's
 sub-millisecond CPU time per call is consistent with skipping that work on a
 seekable file; the take did not trace its syscalls. Full extraction is
 unlike listing: both tools must read and write the selected payload. Hoard
