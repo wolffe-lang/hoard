@@ -1758,9 +1758,9 @@ fn open_input(mut r: Run) -> Reader ! {failed} {
     if r.o.seek_members {
         let st = fs.fstat(mut source) else |_| { fs.Stat { kind: 2, size: 0, modified_ms: 0 } }
         if st.kind == 0 {
-            // Named archives were just opened. For stdin, recover the
-            // starting offset after the format probe has read its prefix.
-            let now = if standard { fs.tell(mut source) else 0 - 1 } else { prefix.len }
+            // Even a named archive can duplicate a positioned descriptor.
+            // Recover its starting offset after the format probe.
+            let now = fs.tell(mut source) else 0 - 1
             if now >= prefix.len {
                 seekable = true
                 start = now - prefix.len
