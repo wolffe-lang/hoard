@@ -1371,6 +1371,8 @@ pub fn create(mut r: Run) {
 pub struct Reader {
     file: fs.File,
     seekable: bool,
+    /// Where archive block zero starts (redirected stdin can be positioned).
+    start: int,
     blocks: int,
     prefix: List[byte],
     prefix_at: int,
@@ -1396,10 +1398,33 @@ fn zero_block(b: List[byte]) -> bool {
     true
 }
 
+// Seeking itself can succeed beyond EOF. Check the open file's size, not
+// the path or the success of lseek, before replacing a read with a seek.
+// Keep the drain path for short archives and refused seeks so it can report
+// the same EOF as a pipe. Use block bounds before multiplying by 512.
+fn seek_payload(mut rd: Reader, padded: int) -> bool {
+    if !rd.seekable || padded <= 0 { return false }
+    var moved = false
+    region size_check {
+        let st = fs.fstat(mut rd.file) else |_| { fs.Stat { kind: 2, size: 0, modified_ms: 0 } }
+        if st.kind == 0 && st.size >= rd.start && rd.blocks <= (st.size - rd.start) / 512 {
+            let at = rd.start + rd.blocks * 512
+            if padded <= st.size - at {
+                let next = at + padded
+                moved = (fs.seek(mut rd.file, next) else 0 - 1) == next
+                if !moved { rd.seekable = false }
+            }
+        }
+    }
+    moved
+}
+
 /// Skip `n` data bytes plus their padding; answers false at a short read.
 fn skip_data(mut r: Run, mut rd: Reader, n: int) -> bool {
     var left: int = n + (512 - n % 512) % 512
+    let sought = seek_payload(mut rd, left)
     rd.blocks += left / 512
+    if sought { return true }
     while left > 0 {
         var want = left
         if want > CHUNK { want = CHUNK }
@@ -1715,12 +1740,27 @@ fn open_input(mut r: Run) -> Reader ! {failed} {
         return Reader {
             file: fs.File { fd: r.filter.file.fd },
             seekable: false,
+            start: 0,
             blocks: 0,
             prefix: prefix,
             prefix_at: 0,
         }
     }
-    Reader { file: source, seekable: !standard, blocks: 0, prefix: prefix, prefix_at: 0 }
+    var seekable = false
+    var start = 0
+    if r.o.seek_members {
+        let st = fs.fstat(mut source) else |_| { fs.Stat { kind: 2, size: 0, modified_ms: 0 } }
+        if st.kind == 0 {
+            // Named archives were just opened. For stdin, recover the
+            // starting offset after the format probe has read its prefix.
+            let now = if standard { fs.tell(mut source) else 0 - 1 } else { prefix.len }
+            if now >= prefix.len {
+                seekable = true
+                start = now - prefix.len
+            }
+        }
+    }
+    Reader { file: source, seekable: seekable, start: start, blocks: 0, prefix: prefix, prefix_at: 0 }
 }
 
 fn trimmed(b: List[byte]) -> List[byte] {

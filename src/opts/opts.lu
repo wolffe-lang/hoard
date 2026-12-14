@@ -159,6 +159,8 @@ pub struct Options {
     warnings: int,
     /// `-i`, `--ignore-zeros`: read past zero blocks.
     ignore_zeros: bool,
+    /// Whether a regular uncompressed archive may seek past member data.
+    seek_members: bool,
     /// `--force-local`: a colon in the archive's name is part of a local name.
     force_local: bool,
     /// `--occurrence`: which occurrence of each name to act on; 0 for every one.
@@ -329,6 +331,7 @@ fn defaults(prog: str) -> Options {
         totals: false,
         warnings: default_warnings(),
         ignore_zeros: false,
+        seek_members: true,
         force_local: false,
         occurrence: 0,
         same_order: false,
@@ -1182,9 +1185,9 @@ fn apply(mut o: Options, name: str, value: str, has_value: bool, spelling: str) 
         return
     }
     if name == "ignore-zeros" { o.ignore_zeros = true; return }
-    if name == "read-full-records" || name == "seek" || name == "no-seek" || name == "restrict" {
-        // Reading whole records, seeking past member data and the
-        // restricted mode change nothing hoard's own reader does.
+    if name == "seek" || name == "no-seek" { o.seek_members = name == "seek"; return }
+    if name == "read-full-records" || name == "restrict" {
+        // Whole records and restricted mode change nothing in this reader.
         return
     }
     if name == "same-order" || name == "preserve-order" { o.same_order = true; return }
