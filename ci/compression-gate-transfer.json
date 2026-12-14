@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "5e0d1ac4abacf64cdd8cf6f0d820d74e93caff0d09db9c5d6ecce2ef354a6555"
+      "sha256": "538fc876b2f23094ec0392ad06fd599cfc7251a9140f0b4e6939c46201e33dba"
     },
     {
       "mode": "0644",
@@ -338,7 +338,7 @@
     {
       "mode": "0644",
       "path": "tests/list_payload_reads.py",
-      "sha256": "cfc21d804487c2e9663c11d27501dcf6b04ee49c340c6ae8127d706b00d978cd"
+      "sha256": "4cf56d676327c7c5ee8ec8b6e6bec48a4768a3c599afa06a98148c529f3a8e72"
     },
     {
       "mode": "0644",
