@@ -223,3 +223,21 @@ was `sha256:2f738820347c467f3a93fb13bc972e28acb277360366fdb0a11b831e6070ed09`.
 | `contract-release.log` | `1962cd5bfa419e61a8ca7db08bc75daaf5bc4736aa9f46b88dfbbdf4d994d5dd` |
 | `speed.jsonl` | `8a32b73ef69f8172516a31aed66d71c3607401869fca8a581e2e762c2ca3dd58` |
 | `streaming.jsonl` | `2237dbe4a1d61cbb1d3de26cd52efab552bd5dd964e4bfb1c3c7d3c98f62ca57` |
+
+## Comparing small-file creation
+
+Interleave the previous release build, the candidate and GNU on the same
+single CPU for all 12 speed rows and all four streaming-memory rows. The
+previous build is a comparison, not a candidate gate. Use the same archive,
+listing, extraction and stream checks for every side. The speed and RSS
+limits, fixtures, timer floors and sample counts remain unchanged.
+
+In separate small-file create runs, count the executed Linux syscalls and
+successful read and write bytes for each tool, with three rotating trials of
+each format. Report counts and ranges per invocation and normalize by the
+10,240 regular files. The trace includes directory work and startup, so
+these rates are amortized, not a claim that every file made the same calls.
+The trace is not timed. The untraced speed samples account for total user
+and system CPU; the separate user CPU sampler estimates the share of
+header and buffer work and keeps unmapped samples visible. Neither tracing
+nor sampling is active during a speed or RSS verdict.

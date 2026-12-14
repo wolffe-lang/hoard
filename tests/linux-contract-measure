@@ -388,6 +388,7 @@ class Record:
             shutil.rmtree(dest)
 
     def streaming(self, sizes=(64 * MIB, 4 * 1024 * MIB)):
+        sides = tuple(self.real)
         for size in sizes:
             base = self.root / str(size)
             src = base / 'src'
@@ -398,10 +399,10 @@ class Record:
                     output.truncate(size)
                 fix(path, 0o640)
                 expected = sha(path)
-                peaks = {side: {phase: [] for phase in ('create', 'extract')} for side in SIDES}
+                peaks = {side: {phase: [] for phase in ('create', 'extract')} for side in sides}
                 reference = None
                 for pair in range(3):
-                    for side in side_order(self.idx):
+                    for side in side_order(self.idx, sides):
                         identity, data = self.stream_pair(side, base, expected, size, pair)
                         if reference is None:
                             reference = identity
@@ -421,6 +422,11 @@ class Record:
                     say(f'STREAM size={size} phase={phase} result={overall(gates)} '
                         f'gnu_peak_kib={ref} hoard_peak_kib={got} relative_limit_kib={limit} '
                         f'absolute={gates[0]} relative={gates[1]}')
+                    for side in sides[len(SIDES):]:
+                        rss = max(peaks[side][phase])
+                        comparison = stream_verdict(ref, rss)
+                        say(f'STREAM-COMPARE size={size} phase={phase} side={side} result={overall(comparison)} '
+                            f'peak_kib={rss} absolute={comparison[0]} relative={comparison[1]}')
             except (InvalidSample, OSError, ValueError, subprocess.SubprocessError) as exc:
                 self.entry(event='invalid', size_bytes=size, error=str(exc))
                 for phase in ('create', 'extract'):
@@ -523,7 +529,7 @@ def main():
     comparisons = {}
     for binding in args.compare:
         name, sep, path = binding.partition('=')
-        if args.arm != 'speed' or not sep or not path or name not in COMPARISONS or name in comparisons:
+        if args.arm not in ('speed', 'streaming') or not sep or not path or name not in COMPARISONS or name in comparisons:
             parser.error(f'invalid speed comparison {binding!r}')
         comparisons[name] = Path(path).resolve(strict=True)
     args.compare = {key: comparisons[key] for key in COMPARISONS if key in comparisons}
