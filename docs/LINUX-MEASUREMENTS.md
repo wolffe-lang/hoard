@@ -84,14 +84,17 @@ patterns below, uppercase words are fields, not literal values.
   `PASS create-ustar-file`, `ROWS total=1 agree=1 refusals=0 fail=0`,
   `HOARD-LINUX-DRY-PARENT ok`, `HOARD-LINUX-NO-CONTAINER-LEFT phase=dry`,
   and `HOARD-LINUX-DRY-END exit=0`. The oracle hash must equal the pin.
-- Launch: `HOARD-LINUX-LAUNCHED block=BLOCK pid=PID marker=PATH`. Launch
-  requires the successful dry for the same head, digests, and block.
+- Launch: `HOARD-LINUX-NO-CONTAINER-LEFT phase=launch` for the dispatcher,
+  then `HOARD-LINUX-LAUNCHED block=BLOCK pid=PID marker=PATH`. Launch requires
+  the successful dry for the same head, digests, and block.
 - Run: `HOARD-LINUX-PREFLIGHT phase=run block=BLOCK`, the same image, tool
   and oracle lines, `PASS build-native`, `PASS build-release`,
   `END contract-native exit=N`, `END contract-release exit=N`,
   `END speed exit=N`, `END streaming exit=N`,
   `HOARD-LINUX-NO-CONTAINER-LEFT phase=run`, and `HOARD-LINUX-RUN-END exit=N`.
-  Each contract arm must have its own named outcomes and `ROWS` summary.
+  Each arm's output must match its separate log between `START ARM` and
+  its corresponding `END`. Each contract arm has its own named outcomes
+  and `ROWS` summary.
   Success requires exactly the 16 expected `PASS` lines and two expected
   `REFUSAL` lines per build, with `ROWS total=18 agree=16 refusals=2 fail=0`.
 - Measurements: a `PARENT-FLOOR` line for each measurement arm, 12 `SPEED`
