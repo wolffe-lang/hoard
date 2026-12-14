@@ -73,12 +73,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "d466d85e92077ffbe959a3c408eb23d98671cd558a6449163f45986caefb0a57"
+      "sha256": "a28055617213d6d890bbf9c9766412e522168ef9f3f046d9e31ba43b8ffe739f"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "d53f556e942eed50f24a331b14ab3d0aa644ea35e58b04c55eeb56ebb3ca09b5"
+      "sha256": "6251449c5614bcfd3c6d061978298e107f29c4cec782b917649cc7c2deff20db"
     },
     {
       "mode": "0755",
@@ -148,7 +148,7 @@
     {
       "mode": "0644",
       "path": "docs/LINUX-MEASUREMENTS.md",
-      "sha256": "3cb9feddd0a932fea4d9205661061cae9709c87c2c101aec711250a2f8e29ef7"
+      "sha256": "e8ac37726c012ee8825d30bae281aade74075c0a1c621140c3adaa83b850ab7f"
     },
     {
       "mode": "0644",
@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "538fc876b2f23094ec0392ad06fd599cfc7251a9140f0b4e6939c46201e33dba"
+      "sha256": "30a3e487687bb7ceb1d0905f150ccbcea44be6f226c453097aabae7b6d7e3de8"
     },
     {
       "mode": "0644",
@@ -188,7 +188,7 @@
     {
       "mode": "0644",
       "path": "src/header/header.lu",
-      "sha256": "99818e07083b14b92b2cb1a2a15e5eaee9484b410135f390929bb3952d0c0bbb"
+      "sha256": "69edfd7d12e798f7d5b10e11c68486fe630e05452a98fb313ebe076172b1ccd6"
     },
     {
       "mode": "0644",
@@ -328,7 +328,7 @@
     {
       "mode": "0755",
       "path": "tests/linux-contract-measure",
-      "sha256": "e59cb302b7dafe0d1e846ba6e3fb6e70c5718d4a6beb260db3c742928d684b7a"
+      "sha256": "b312ce323b90fe56502247e46b82aa77d51dd64b741e548ff4b28486e614e257"
     },
     {
       "mode": "0644",
@@ -359,6 +359,16 @@
       "mode": "0644",
       "path": "tests/root_devices.py",
       "sha256": "74262b94492ce5333a88d66579112804b758f40081fb049ff2b2f1691d75145d"
+    },
+    {
+      "path": "tests/small_create.py",
+      "mode": "0644",
+      "sha256": "9c8fb32cbc4e82c040ef30d99716515e0cc288aa99902d6fbec0b1cf73577c3f"
+    },
+    {
+      "path": "tests/small_create_count.c",
+      "mode": "0644",
+      "sha256": "6dd6c57731591d39f69f2c8736abda8e5a9e6b44d277cc9e57cfc40a42a33744"
     },
     {
       "mode": "0644",
@@ -493,7 +503,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "9600940019f36f95ec8dcdda6cc294b40917633b41522a310643a43ca6bc9748"
+      "sha256": "5931b4c5516580fd5da8bacab3614587ecd0adbebd89142347caf138732b0cf6"
     },
     {
       "mode": "0755",
