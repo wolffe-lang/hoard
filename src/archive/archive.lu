@@ -979,7 +979,14 @@ fn dump(
         for i in 0..listed.len {
             if r.fatal { return }
             let at = if order.len == 0 then i else order[i]
-            dump(mut r, mut w, join(path, listed[at].name), join(member, listed[at].name), prefix, false)
+            dump(
+                mut r,
+                mut w,
+                join(path, listed[at].name),
+                join(member, listed[at].name),
+                prefix,
+                false,
+            )
         }
         r.local = first_patterns(r.local, mark)
         return
@@ -1110,7 +1117,11 @@ fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[int]
                 if left < mid && right < hi {
                     let a = order[left]
                     let b = order[right]
-                    from_right = if inode then keys[b] < keys[a] else before(entries[b].name, entries[a].name)
+                    from_right = if inode {
+                        keys[b] < keys[a]
+                    } else {
+                        before(entries[b].name, entries[a].name)
+                    }
                 }
                 if from_right {
                     scratch[out] = order[right]
