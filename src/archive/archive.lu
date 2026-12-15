@@ -941,8 +941,8 @@ fn dump(
             return
         }
         restore_atime(r, path, info)
-        let entries = sorted_entries(r, path, listed)
-        let tag = dir_tag(r, path, entries)
+        let order = sorted_entries(r, path, listed)
+        let tag = dir_tag(r, path, listed)
         if tag >= 0 && r.o.tag_modes[tag] == 3 {
             name_err(
                 r,
@@ -975,10 +975,11 @@ fn dump(
         // build reads it, but nothing in it is archived.
         if !r.walk_recurse { return }
         let mark = r.local.len
-        read_ignore_files(mut r, path, entries)
-        for e in entries {
+        read_ignore_files(mut r, path, listed)
+        for i in 0..listed.len {
             if r.fatal { return }
-            dump(mut r, mut w, join(path, e.name), join(member, e.name), prefix, false)
+            let at = if order.len == 0 then i else order[i]
+            dump(mut r, mut w, join(path, listed[at].name), join(member, listed[at].name), prefix, false)
         }
         r.local = first_patterns(r.local, mark)
         return
@@ -1072,44 +1073,60 @@ fn before(a: List[byte], b: List[byte]) -> bool {
     a.len < b.len
 }
 
-// --sort: a directory's entries as read, by name, or by inode number.
-fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[fs.Entry] {
-    if r.o.sort == 0 { return copy entries }
+// --sort: order entry indices, never move or copy an entry's name. An
+// empty order means the directory can be walked in enumeration order.
+fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[int] {
+    let n = entries.len
+    if r.o.sort == 0 || n < 2 { return [] }
+    let inode = r.o.sort == 2
     var keys: List[int] = []
-    for e in entries {
-        var k = 0
-        if r.o.sort == 2 {
+    if inode {
+        for e in entries {
             let info = fs.lstat(path_text(join(dir, e.name))) else |_| {
                 (mut keys).push(0)
                 continue
             }
-            k = info.ino
+            (mut keys).push(info.ino)
         }
-        (mut keys).push(k)
     }
-    var out = copy entries
-    var i = 1
-    while i < out.len {
-        var j = i
-        while j > 0 &&
-            (
-                if r.o.sort == 2 {
-                    keys[j] < keys[j - 1]
-                } else {
-                    before(out[j].name, out[j - 1].name)
+    var order: List[int] = []
+    var scratch: List[int] = []
+    for i in 0..n {
+        (mut order).push(i)
+        (mut scratch).push(0)
+    }
+    // Merge adjacent sorted runs. Equal keys always take the left run
+    // first, preserving directory order for entries with the same inode.
+    var width = 1
+    while width < n {
+        var lo = 0
+        while lo < n {
+            let mid = lo + (if width < n - lo then width else n - lo)
+            let hi = mid + (if width < n - mid then width else n - mid)
+            var left = lo
+            var right = mid
+            for out in lo..hi {
+                var from_right = left == mid
+                if left < mid && right < hi {
+                    let a = order[left]
+                    let b = order[right]
+                    from_right = if inode then keys[b] < keys[a] else before(entries[b].name, entries[a].name)
                 }
-            ) {
-            let t = copy out[j]
-            out[j] = copy out[j - 1]
-            out[j - 1] = t
-            let kt = keys[j]
-            keys[j] = keys[j - 1]
-            keys[j - 1] = kt
-            j -= 1
+                if from_right {
+                    scratch[out] = order[right]
+                    right += 1
+                } else {
+                    scratch[out] = order[left]
+                    left += 1
+                }
+            }
+            lo = hi
         }
-        i += 1
+        for i in 0..n { order[i] = scratch[i] }
+        if width >= n - width { break }
+        width += width
     }
-    out
+    order
 }
 
 // The first of --exclude-tag's or --exclude-caches' tags the directory
