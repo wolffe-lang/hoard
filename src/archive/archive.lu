@@ -877,6 +877,19 @@ fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
     report_prefix(mut r, prefix, true)
 }
 
+// The stat shim's temporary storage does not need to outlive the lookup.
+// Only the scalar snapshot or the saved errno leaves the region.
+fn create_info(path: str, follow: bool, mut errno: int) -> fs.Info ! {failed} {
+    region stat_buffer {
+        let found = if follow then fs.stat(path) else fs.lstat(path)
+        let info = found else |_| {
+            errno = os_error()
+            return failed
+        }
+        return info
+    }
+}
+
 fn dump(
     mut r: Run,
     mut w: Writer,
@@ -888,9 +901,9 @@ fn dump(
     if walk_excluded(r, path) { return }
     // -h archives what a symbolic link points to.
     let fs_path = path_text(path)
-    let found = if r.o.dereference then fs.stat(fs_path) else fs.lstat(fs_path)
+    var code = 0
+    let found = create_info(fs_path, r.o.dereference, mut code)
     let info = found else |_| {
-        let code = os_error()
         if !top && code == 2 {
             // Named by its directory, gone when read: the run ends with 1.
             name_err(r, path, "File removed before we read it")
