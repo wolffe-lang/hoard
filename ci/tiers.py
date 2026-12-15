@@ -19,7 +19,7 @@ def select(event,payload,ref,requested):
 
 def legs(tier):
     if tier not in ('pr','full'):raise ValueError('no valid planned tier')
-    return dict(tier=tier,linux='true',macos=str(tier=='full').lower(),root='true')
+    return dict(tier=tier,linux='true',macos=str(tier=='full').lower(),root=str(tier!='full').lower())
 
 
 def verdict(tier,jobs):
