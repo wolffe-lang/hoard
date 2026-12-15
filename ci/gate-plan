@@ -61,6 +61,8 @@ TOOLS = {
     'header-oracle': 'python3',
     'compression-oracle': 'python3,tar,sh,gzip,bzip2,xz,lzma,zstd',
     'command-build': 'sh,python3,wolf,cc,dirname,mkdir',
+    'create-order': 'python3',
+    'many-create-memory': 'python3,wolf,cc',
     'small-create-native': 'python3,cc',
     'small-create-release': 'python3,cc',
     'list-payload-native': 'python3,cc',
