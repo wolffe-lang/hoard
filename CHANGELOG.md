@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased — 0.1.0
+## 0.1.0
+
+- First release. Create, list and extract GNU, ustar and pax archives. See
+  the initial archive contract, the Linux comparisons against GNU tar 1.35
+  and the published differences for the limits of compatibility.
+- Skip payloads when listing regular seekable archives. Read payloads
+  directly into chunks, batch record work, and encode ordinary headers
+  directly in the archive record without a temporary block. Extended
+  headers still stage the sequence before writing. The measured Linux
+  release build passed all 12 speed rows and four uncompressed streaming
+  memory rows; the 10,240-file create cases took 1.87 to 1.88 times GNU
+  tar's child CPU, with matching output on the measured fixtures.
+- Sort directory entries by index during creation instead of copying
+  entries and names. Sort order and archive bytes are unchanged. In the
+  40,960-file Linux test, peak RSS fell from 530,992 KiB to 66,764 KiB;
+  all 154 measured archive comparisons matched GNU tar.
 
 - Stream gzip and `-I` filters through outside programs with bounded buffers.
   Creation uses `/bin/sh -c PROG`; reading splits arguments and appends `-d`
