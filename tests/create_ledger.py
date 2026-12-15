@@ -21,6 +21,8 @@ def overlay(source):
     enumeration: int,
     sorting: int,
     joins: int,
+    stat_bytes: int,
+    stats: int,
     enumerated: int,
     directories: int,
 ''')
@@ -28,6 +30,8 @@ def overlay(source):
         enumeration: 0,
         sorting: 0,
         joins: 0,
+        stat_bytes: 0,
+        stats: 0,
         enumerated: 0,
         directories: 0,
 ''')
@@ -36,6 +40,14 @@ def overlay(source):
     text, n = re.subn(r'(?<!fn )\bdump\((\s*)mut r,', r'dump(\1ledger, mut r,', text)
     if n != 3:
         raise ValueError('expected top, tag and ordinary recursive dumps')
+    # Measure what survives in the enclosing region, not cumulative scratch.
+    text = replace_one(text, '    let fs_path = path_text(path)\n',
+                       '    let fs_path = path_text(path)\n'
+                       '    let stat_start = region_bytes(ledger)\n')
+    text = replace_one(text, '    if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {',
+                       '    r.stat_bytes += region_bytes(ledger) - stat_start\n'
+                       '    r.stats += 1\n'
+                       '    if info.dev == r.archive_dev && info.ino == r.archive_ino && info.kind == 0 {')
     text = replace_one(text, '        let listed = fs.entries(fs_path) else |_| {',
                        '        let enumeration_start = region_bytes(ledger)\n'
                        '        let listed = fs.entries(fs_path) else |_| {')
@@ -63,7 +75,7 @@ def overlay(source):
 /// Report retained arena charges; read the total before formatting this line.
 pub fn create_ledger(r: Run, ledger: region) {
     let total = region_bytes(ledger)
-    eprint("CREATE-LEDGER {r.enumerated} {r.directories} {r.enumeration} {r.sorting} {r.joins} {total}")
+    eprint("CREATE-LEDGER {r.enumerated} {r.directories} {r.enumeration} {r.sorting} {r.joins} {r.stats} {r.stat_bytes} {total}")
 }
 '''
     archive.write_text(text)
