@@ -880,14 +880,12 @@ fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
 // The stat shim's temporary storage does not need to outlive the lookup.
 // Only the scalar snapshot or the saved errno leaves the region.
 fn create_info(path: str, follow: bool, mut errno: int) -> fs.Info ! {failed} {
-    region stat_buffer {
-        let found = if follow then fs.stat(path) else fs.lstat(path)
-        let info = found else |_| {
-            errno = os_error()
-            return failed
-        }
-        return info
+    let found = if follow then fs.stat(path) else fs.lstat(path)
+    let info = found else |_| {
+        errno = os_error()
+        return failed
     }
+    return info
 }
 
 fn dump(
