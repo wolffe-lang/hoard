@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate create's retained sort charge independently of host memory or runtime."""
+"""Gate create's retained sort and stat charges independently of host RSS."""
 import argparse
 from dataclasses import dataclass
 import hashlib
@@ -17,9 +17,11 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 EPOCH = 1_700_000_000
 PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
-LEDGER = re.compile(rb'CREATE-LEDGER (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)\n')
+LEDGER = re.compile(rb'CREATE-LEDGER' + rb' (\d+)' * 8 + rb'\n')
 SORT_FIXED = 4096
 SORT_PER_ENTRY = 384
+STAT_FIXED = 4096
+STAT_PER_MEMBER = 64
 
 
 @dataclass(frozen=True)
@@ -118,18 +120,23 @@ def row(probe, hoard, oracle, shape, work):
     for binary, name in ((hoard, 'hoard.tar'), (oracle, 'gnu.tar')):
         if binary:
             need(sha(create(binary, shape, work, name)) == digest, f'{shape.name}: {name} byte mismatch')
-    entries, dirs, enumeration, sort, joins, total = ledger
-    need(entries == len(expected) - 1 and dirs == shape.dirs + 1, f'{shape.name}: incomplete ledger')
-    need(enumeration > 0 and sort > 0 and joins > 0 and total >= enumeration + sort + joins,
+    entries, dirs, enumeration, sort, joins, stats, stat_bytes, total = ledger
+    need(entries == len(expected) - 1 and dirs == shape.dirs + 1 and stats == len(expected),
+         f'{shape.name}: incomplete ledger')
+    need(enumeration > 0 and sort > 0 and joins > 0 and total >= enumeration + sort + joins + stat_bytes,
          f'{shape.name}: invalid exclusive ledger {ledger}')
-    limit = SORT_FIXED + SORT_PER_ENTRY * entries
+    sort_limit = SORT_FIXED + SORT_PER_ENTRY * entries
+    stat_limit = STAT_FIXED + STAT_PER_MEMBER * stats
     result = dict(row=shape.name, entries=entries, directories=dirs, enumeration_bytes=enumeration,
-                  sort_bytes=sort, child_join_bytes=joins, total_bytes=total, sort_limit=limit,
+                  sort_bytes=sort, child_join_bytes=joins, total_bytes=total, sort_limit=sort_limit,
+                  stats=stats, stat_bytes=stat_bytes, stat_limit=stat_limit,
                   archive_sha256=digest, archive_bytes=output.stat().st_size, oracle=bool(oracle))
     print('CREATE-MEMORY ' + json.dumps(result, sort_keys=True), flush=True)
-    ok = sort <= limit
-    print(f'{"PASS" if ok else "FAIL"} many-create-{shape.name} sort {sort} limit {limit}', flush=True)
-    return result, ok
+    sort_ok = sort <= sort_limit
+    stat_ok = stat_bytes <= stat_limit
+    print(f'{"PASS" if sort_ok else "FAIL"} many-create-{shape.name} sort {sort} limit {sort_limit}', flush=True)
+    print(f'{"PASS" if stat_ok else "FAIL"} create-stat-{shape.name} stat {stat_bytes} limit {stat_limit}', flush=True)
+    return result, sort_ok and stat_ok
 
 
 def main():
