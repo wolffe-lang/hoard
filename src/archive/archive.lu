@@ -1097,45 +1097,28 @@ fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[int]
         }
     }
     var order: List[int] = []
-    var scratch: List[int] = []
-    for i in 0..n {
-        (mut order).push(i)
-        (mut scratch).push(0)
-    }
-    // Merge adjacent sorted runs. Equal keys always take the left run
-    // first, preserving directory order for entries with the same inode.
-    var width = 1
-    while width < n {
-        var lo = 0
-        while lo < n {
-            let mid = lo + (if width < n - lo then width else n - lo)
-            let hi = mid + (if width < n - mid then width else n - mid)
-            var left = lo
-            var right = mid
-            for out in lo..hi {
-                var from_right = left == mid
-                if left < mid && right < hi {
-                    let a = order[left]
-                    let b = order[right]
-                    from_right = if inode {
-                        keys[b] < keys[a]
-                    } else {
-                        before(entries[b].name, entries[a].name)
-                    }
-                }
-                if from_right {
-                    scratch[out] = order[right]
-                    right += 1
+    for i in 0..n { (mut order).push(i) }
+    var out = copy entries
+    var i = 1
+    while i < out.len {
+        var j = i
+        while j > 0 &&
+            (
+                if inode {
+                    keys[order[j]] < keys[order[j - 1]]
                 } else {
-                    scratch[out] = order[left]
-                    left += 1
+                    before(out[j].name, out[j - 1].name)
                 }
-            }
-            lo = hi
+            ) {
+            let t = copy out[j]
+            out[j] = copy out[j - 1]
+            out[j - 1] = t
+            let at = order[j]
+            order[j] = order[j - 1]
+            order[j - 1] = at
+            j -= 1
         }
-        for i in 0..n { order[i] = scratch[i] }
-        if width >= n - width { break }
-        width += width
+        i += 1
     }
     order
 }
