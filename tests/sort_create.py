@@ -54,6 +54,38 @@ def run(binary, work):
         print(f'PASS create-sort-{mode}', flush=True)
 
 
+def stat_errors(binary, work):
+    """An ENOENT after enumeration is distinct from an absent operand."""
+    (work / 'absent-link').symlink_to('nowhere')
+    (work / 'body').write_bytes(b'hello')
+    (work / 'live-link').symlink_to('body')
+    (work / 'walk').mkdir()
+    (work / 'walk/dangling').symlink_to('nowhere')
+    env = dict(PATH='/usr/bin:/bin', LC_ALL='C', TZ='UTC', SHELL='/bin/sh', HOME=str(work), TMPDIR=str(work))
+    failure = b'tar: Exiting with failure status due to previous errors\n'
+    missing = b': Cannot stat: No such file or directory\n'
+    cases = (
+        ('absent', ['absent'], 2, b'tar: absent' + missing + failure, []),
+        ('dangling-link', ['absent-link'], 0, b'', [('absent-link', tarfile.SYMTYPE, 'nowhere')]),
+        ('dangling-follow', ['-h', 'absent-link'], 2, b'tar: absent-link' + missing + failure, []),
+        ('live-follow', ['-h', 'live-link'], 0, b'', [('live-link', tarfile.REGTYPE, '')]),
+        ('vanished-child', ['-h', 'walk'], 1, b'tar: walk/dangling: File removed before we read it\n',
+         [('walk', tarfile.DIRTYPE, '')]),
+    )
+    for label, argv, status, stderr, members in cases:
+        output = work / f'{label}.tar'
+        p = subprocess.run(['tar', '-cf', output, '--numeric-owner', '--sort=name', *argv], executable=binary,
+                           cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        if (p.returncode, p.stdout, p.stderr) != (status, b'', stderr):
+            raise ValueError(f'{label}: exit={p.returncode}, stdout={p.stdout!r}, stderr={p.stderr!r}')
+        with tarfile.open(output, 'r:') as f:
+            if [(m.name, m.type, m.linkname) for m in f] != members:
+                raise ValueError(f'{label}: wrong archive membership')
+            if label == 'live-follow' and f.extractfile('live-link').read() != b'hello':
+                raise ValueError(f'{label}: followed member lost its payload')
+        print(f'PASS create-stat-{label}', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', type=Path, default=ROOT / 'target/release/hoard')
@@ -62,6 +94,7 @@ def main():
     evidence.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='create-order-', dir=evidence) as path:
         run(args.bin.resolve(), Path(path))
+        stat_errors(args.bin.resolve(), Path(path))
 
 
 if __name__ == '__main__':
