@@ -150,16 +150,54 @@ def row(probe, hoard, oracle, shape, work):
     return result, sort_ok and stat_ok and header_ok
 
 
+def header_scope_parity(hoard, oracle, work):
+    """Exercise run-owned text and link state across many header scopes."""
+    source = work / 'tree'
+    source.mkdir(parents=True)
+    long = 'a' * 110
+    (source / long).write_bytes(b'one')
+    (source / 'z-symlink').symlink_to(long)
+    os.link(source / long, source / 'z-hardlink')
+    for index in range(768):
+        (source / f'b{index:04d}-{long[:80]}').touch()
+    for item in (*source.iterdir(), source):
+        os.utime(item, (EPOCH, EPOCH), follow_symlinks=False)
+    rows = (
+        ('gnu-index', '-cvvf', 'gnu', 1, ['--owner=wolf:1234', '--group=pack:4321'], True),
+        ('pax-stdout', '-cvvf', 'pax', 128, ['--owner=0', '--group=0', PAX], False),
+    )
+    all_ok = True
+    for row, cli, fmt, blocking, owners, index_file in rows:
+        sides = []
+        for n, binary in enumerate((oracle, hoard)):
+            archive = work / f'{row}-{n}.tar'
+            index = work / f'{row}-{n}.txt'
+            opts = [f'--index-file={index}'] if index_file else []
+            result = invoke(binary, [cli, str(archive), f'-b{blocking}', f'--format={fmt}',
+                                     '--sort=name', *owners, *opts, 'tree'], work)
+            need(result.returncode == 0, f'{row}: {binary.name} failed: {result.stderr!r}')
+            text = index.read_bytes() if index_file else result.stdout
+            need(len(text) > 65536 and long.encode() in text and b'z-hardlink' in text and b'z-symlink' in text,
+                 f'{row}: did not exercise a text flush and both link kinds')
+            sides.append((sha(archive), result.stdout, result.stderr, text))
+        ok = sides[0] == sides[1]
+        print(f'{"PASS" if ok else "FAIL"} create-header-scope-{row}', flush=True)
+        all_ok &= ok
+    return all_ok
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', type=Path, default=ROOT / 'target/release/hoard')
     parser.add_argument('--oracle', type=Path, default=ROOT / '.oracle/tar')
     parser.add_argument('--probe', type=Path, help='use an already built ledger probe')
     parser.add_argument('--ledger-only', action='store_true', help='local diagnosis without the Linux oracle')
+    parser.add_argument('--parity-only', action='store_true', help='only run the header scope command rows')
     parser.add_argument('--only', choices=[s.name for s in SHAPES], action='append')
     args = parser.parse_args()
     oracle = None if args.ledger_only else args.oracle.resolve()
     hoard = None if args.ledger_only else args.bin.resolve()
+    need(not args.parity_only or oracle, 'parity requires the pinned oracle')
     if oracle:
         cfg = tomllib.loads((ROOT / 'hoard-oracle.toml').read_text())['tar']
         need(sha(oracle) == cfg['binary_sha256'], 'oracle binary identity mismatch')
@@ -168,6 +206,8 @@ def main():
     all_ok = True
     with tempfile.TemporaryDirectory(prefix='create-ledger-', dir=evidence) as path:
         work = Path(path)
+        if args.parity_only:
+            return 0 if header_scope_parity(hoard, oracle, work / 'parity') else 1
         if args.probe:
             probe = args.probe.resolve()
         else:
@@ -184,6 +224,8 @@ def main():
                 result, ok = row(probe, hoard, oracle, shape, case)
                 results.append(result)
                 all_ok &= ok
+        if oracle and not args.only:
+            all_ok &= header_scope_parity(hoard, oracle, work / 'parity')
         (evidence / 'many-create.json').write_text(json.dumps(results, indent=2) + '\n')
     return 0 if all_ok else 1
 
