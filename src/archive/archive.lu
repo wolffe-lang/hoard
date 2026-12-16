@@ -887,7 +887,7 @@ fn write_member(
         load_ids(mut r)
     }
     var written = false
-    region member_header {
+    if true {
         var h = header.regular(copy name)
         stamp(r, mut h, info)
         h.kind = kind
