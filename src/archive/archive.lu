@@ -338,12 +338,12 @@ fn put_text(mut r: Run, part: List[byte], newline: bool) {
 pub fn flush_text(mut r: Run) {
     if r.itext.len > 0 {
         fs.write_chunk(mut r.index, r.itext) else |_| {}
-        r.itext = []
+        (mut r.itext).reset()
     }
     if r.text.len == 0 { return }
     var o = fs.stdout()
     fs.write_chunk(mut o, r.text) else |_| {}
-    r.text = []
+    (mut r.text).reset()
 }
 
 /// `--index-file`: open it before anything is read or written, as the
@@ -762,7 +762,7 @@ fn older(r: Run, h: header.Header) -> bool {
     r.o.newer_set && earlier(r, h.mtime as int, h.mtime_ns)
 }
 
-fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
+fn stamp(r: Run, mut h: header.Header, info: fs.Info) {
     h.mode = info.mode & 0o7777
     if r.o.mode_set { h.mode = opts.mode_apply(r.o.mode, h.mode, info.kind == 1, r.umask) }
     h.uid = info.uid as i64
@@ -781,12 +781,12 @@ fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
         let u = if r.o.owner_set && r.o.owner_name.len > 0 {
             copy r.o.owner_name
         } else {
-            user_name(mut r, h.uid as int)
+            name_of(r.users, h.uid as int)
         }
         let g = if r.o.group_set && r.o.group_name.len > 0 {
             copy r.o.group_name
         } else {
-            group_name(mut r, h.gid as int)
+            name_of(r.groups, h.gid as int)
         }
         h.uname = copy u
         h.gname = copy g
@@ -800,9 +800,9 @@ fn stamp(mut r: Run, mut h: header.Header, info: fs.Info) {
     }
 }
 
-fn long_names_owner(mut r: Run) -> (List[byte], List[byte]) {
+fn long_names_owner(r: Run) -> (List[byte], List[byte]) {
     if r.o.numeric { return ([], []) }
-    (user_name(mut r, 0), group_name(mut r, 0))
+    (name_of(r.users, 0), name_of(r.groups, 0))
 }
 
 /// Encode one member's metadata, announce it, and write it; a refusal is
@@ -820,7 +820,7 @@ fn write_header(
         return false
     }
     let owners = if r.o.format == header.GNU && (h.name.len > 100 || h.linkname.len > 100) {
-        long_names_owner(mut r)
+        long_names_owner(r)
     } else {
         (List[byte](), List[byte]())
     }
@@ -866,6 +866,45 @@ fn write_header(
         if w.fill == w.record { emit(mut w) }
     }
     true
+}
+
+/// The record, filter tail, and verbose buffers already belong to the run.
+/// Only a scalar result leaves this member's metadata and encoding scope.
+fn write_member(
+    mut r: Run,
+    mut w: Writer,
+    info: fs.Info,
+    kind: int,
+    name: List[byte],
+    link: List[byte],
+    link_index: int,
+    shown: List[byte],
+) -> bool {
+    // GNU's extension headers can query id zero even if both names were set
+    // explicitly. Keep the identity table outside the member scope as well.
+    let link_len = if kind == 49 then r.links_name[link_index].len else link.len
+    if !r.o.numeric && r.o.format == header.GNU && (name.len > 100 || link_len > 100) {
+        load_ids(mut r)
+    }
+    var written = false
+    region member_header {
+        var h = header.regular(copy name)
+        stamp(r, mut h, info)
+        h.kind = kind
+        if kind == 48 { h.size = info.size as i64 }
+        if kind == 49 {
+            h.linkname = copy r.links_name[link_index]
+        } else if link.len > 0 {
+            h.linkname = copy link
+        }
+        if kind == 51 || kind == 52 {
+            let parts = split_device(info.rdev)
+            h.major = parts.0 as i64
+            h.minor = parts.1 as i64
+        }
+        written = write_header(mut r, mut w, h, name, shown)
+    }
+    written
 }
 
 fn remember(mut r: Run, info: fs.Info, member: List[byte], prefix: List[byte]) {
@@ -930,20 +969,21 @@ fn dump(
         name_err(r, path, "file is unchanged; not dumped")
         return
     }
-    var h = header.regular(copy member)
-    stamp(mut r, mut h, info)
+    // Stamping can lazily cache the system name tables. Load them at the
+    // original lookup point, outside any member's header region.
+    if !r.o.numeric &&
+        (!(r.o.owner_set && r.o.owner_name.len > 0) || !(r.o.group_set && r.o.group_name.len > 0)) {
+        load_ids(mut r)
+    }
     if info.kind == 1 {
         var dir_name = copy member
         if dir_name.len == 0 || dir_name[dir_name.len - 1] != 47 as byte {
             (mut dir_name).push(47 as byte)
         }
-        h.name = copy dir_name
-        h.kind = 53
-        h.size = 0
         if top { r.walk_dev = info.dev }
         if r.o.one_file_system && !top && info.dev != r.walk_dev {
             // A directory on another file system is archived empty.
-            if write_header(mut r, mut w, h, dir_name, path_shown(path, true)) {
+            if write_member(mut r, mut w, info, 53, dir_name, [], 0, path_shown(path, true)) {
                 name_err(r, path_shown(path, true), "file is on a different filesystem; not dumped")
             }
             return
@@ -964,7 +1004,7 @@ fn dump(
             )
             return
         }
-        if !write_header(mut r, mut w, h, dir_name, path_shown(path, true)) { return }
+        if !write_member(mut r, mut w, info, 53, dir_name, [], 0, path_shown(path, true)) { return }
         if tag >= 0 {
             let tag_name = r.o.tag_names[tag]
             name_err(
@@ -1015,36 +1055,25 @@ fn dump(
         while i < r.links_ino.len {
             if r.links_ino[i] == info.ino && r.links_dev[i] == info.dev {
                 r.links_seen[i] += 1
-                h.kind = 49
-                h.size = 0
-                h.linkname = copy r.links_name[i]
-                write_header(mut r, mut w, h, member, path)
+                write_member(mut r, mut w, info, 49, member, [], i, path)
                 return
             }
             i += 1
         }
     }
     if info.kind == 3 {
-        h.kind = 50
-        h.size = 0
-        h.linkname = fs.read_link(fs_path) else |_| {
+        let target = fs.read_link(fs_path) else |_| {
             fail(mut r, path, "Cannot readlink", os_error())
             return
         }
-        if write_header(mut r, mut w, h, member, path) && track {
+        if write_member(mut r, mut w, info, 50, member, target, 0, path) && track {
             remember(mut r, info, member, prefix)
         }
         return
     }
     if info.kind == 4 || info.kind == 6 || info.kind == 7 {
-        h.kind = if info.kind == 4 then 54 else if info.kind == 6 then 51 else 52
-        h.size = 0
-        if info.kind != 4 {
-            let parts = split_device(info.rdev)
-            h.major = parts.0 as i64
-            h.minor = parts.1 as i64
-        }
-        if write_header(mut r, mut w, h, member, path) && track {
+        let kind = if info.kind == 4 then 54 else if info.kind == 6 then 51 else 52
+        if write_member(mut r, mut w, info, kind, member, [], 0, path) && track {
             remember(mut r, info, member, prefix)
         }
         return
@@ -1057,8 +1086,7 @@ fn dump(
     if r.null_archive {
         // As the pinned build does for /dev/null: the file is not opened,
         // its blocks only counted.
-        h.size = info.size as i64
-        if !write_header(mut r, mut w, h, member, path) { return }
+        if !write_member(mut r, mut w, info, 48, member, [], 0, path) { return }
         discard(mut w, info.size + (512 - info.size % 512) % 512)
         if track { remember(mut r, info, member, prefix) }
         return
@@ -1067,8 +1095,7 @@ fn dump(
         read_fail(mut r, path, "Cannot open", os_error())
         return
     }
-    h.size = info.size as i64
-    if !write_header(mut r, mut w, h, member, path) {
+    if !write_member(mut r, mut w, info, 48, member, [], 0, path) {
         fs.close(take src) else |_| {}
         return
     }
