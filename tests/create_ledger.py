@@ -22,6 +22,8 @@ def overlay(source):
     sorting: int,
     joins: int,
     stat_bytes: int,
+    header_bytes: int,
+    headers: int,
     stats: int,
     enumerated: int,
     directories: int,
@@ -31,6 +33,8 @@ def overlay(source):
         sorting: 0,
         joins: 0,
         stat_bytes: 0,
+        header_bytes: 0,
+        headers: 0,
         stats: 0,
         enumerated: 0,
         directories: 0,
@@ -40,6 +44,36 @@ def overlay(source):
     text, n = re.subn(r'(?<!fn )\bdump\((\s*)mut r,', r'dump(\1ledger, mut r,', text)
     if n != 3:
         raise ValueError('expected top, tag and ordinary recursive dumps')
+    # On the old path, layout and encoding are separate sites. On the scoped
+    # path, take one delta across the entire member writer, outside its region.
+    if 'fn write_member(' in text:
+        text, count = re.subn(r'(?<!fn )\bwrite_member\(', 'write_member(ledger, ', text)
+        if count == 0:
+            raise ValueError('missing member writer calls')
+        text = replace_one(text, 'fn write_member(\n', 'fn write_member(\n    ledger: region,\n')
+        text = replace_one(text, '    var written = false\n',
+                           '    let header_start = region_bytes(ledger)\n    var written = false\n')
+        text = replace_one(text, '    written\n}\n', '''    r.header_bytes += region_bytes(ledger) - header_start
+    r.headers += 1
+    written
+}
+''')
+    else:
+        text, count = re.subn(r'(?<!fn )\bwrite_header\(', 'write_header(ledger, ', text)
+        if count == 0:
+            raise ValueError('missing header writer calls')
+        text = replace_one(text, 'fn write_header(\n', 'fn write_header(\n    ledger: region,\n')
+        text = replace_one(text, '    var h = header.regular(copy member)\n', '''    let header_start = region_bytes(ledger)
+    var h = header.regular(copy member)
+    r.header_bytes += region_bytes(ledger) - header_start
+''')
+        text = replace_one(text, '    let bytes = header.member_in_record(\n',
+                           '    let header_start = region_bytes(ledger)\n    let bytes = header.member_in_record(\n')
+        text = replace_one(text, '    // --show-stored-names lists the name as stored, its prefix removed.\n', '''    r.header_bytes += region_bytes(ledger) - header_start
+    r.headers += 1
+    // --show-stored-names lists the name as stored, its prefix removed.
+''')
+
     # Measure what survives in the enclosing region, not cumulative scratch.
     text = replace_one(text, '    let fs_path = path_text(path)\n',
                        '    let fs_path = path_text(path)\n'
@@ -75,7 +109,7 @@ def overlay(source):
 /// Report retained arena charges; read the total before formatting this line.
 pub fn create_ledger(r: Run, ledger: region) {
     let total = region_bytes(ledger)
-    eprint("CREATE-LEDGER {r.enumerated} {r.directories} {r.enumeration} {r.sorting} {r.joins} {r.stats} {r.stat_bytes} {total}")
+    eprint("CREATE-LEDGER {r.enumerated} {r.directories} {r.enumeration} {r.sorting} {r.joins} {r.stats} {r.stat_bytes} {r.headers} {r.header_bytes} {total}")
 }
 '''
     archive.write_text(text)

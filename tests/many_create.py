@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate create's retained sort and stat charges independently of host RSS."""
+"""Gate create's retained sort, stat and header charges independently of host RSS."""
 import argparse
 from dataclasses import dataclass
 import hashlib
@@ -17,11 +17,13 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 EPOCH = 1_700_000_000
 PAX = '--pax-option=delete=atime,delete=ctime,exthdr.name=PaxHeaders/entry'
-LEDGER = re.compile(rb'CREATE-LEDGER' + rb' (\d+)' * 8 + rb'\n')
+LEDGER = re.compile(rb'CREATE-LEDGER' + rb' (\d+)' * 10 + rb'\n')
 SORT_FIXED = 4096
 SORT_PER_ENTRY = 384
 STAT_FIXED = 4096
 STAT_PER_MEMBER = 64
+HEADER_FIXED = 4096
+HEADER_PER_MEMBER = 64
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,7 @@ class Shape:
     size: int
     blocking: int = 20
     historical: bool = False
+    fixed_payload: bool = False
 
 
 SHAPES = (
@@ -40,6 +43,7 @@ SHAPES = (
     Shape('fanout-256', 2048, 128, 8, 512),
     Shape('historical-b20', 10240, 128, 128, 4096, historical=True),
     Shape('historical-b128', 10240, 128, 128, 4096, blocking=128, historical=True),
+    Shape('fixed-40960', 40960, 128, 128, 512, fixed_payload=True),
 )
 
 
@@ -71,11 +75,13 @@ def fixture(shape, work):
         expected.append(str(directory.relative_to(work)))
         if d < shape.populated:
             paths = []
-            order = range(width) if shape.historical else reversed(range(width))
+            order = range(width) if shape.historical or shape.fixed_payload else reversed(range(width))
             for j in order:
                 i = d * width + j
                 if shape.historical:
                     name = 'file-' + 'n' * 100 if i % 80 == 79 else f'f{j:03d}'
+                elif shape.fixed_payload:
+                    name = f'file-{"n" * 96}{j:04d}' if i % 80 == 79 else f'f{j:03d}'
                 else:
                     name = f'f{i:05d}'
                 rot = i % 256
@@ -120,23 +126,28 @@ def row(probe, hoard, oracle, shape, work):
     for binary, name in ((hoard, 'hoard.tar'), (oracle, 'gnu.tar')):
         if binary:
             need(sha(create(binary, shape, work, name)) == digest, f'{shape.name}: {name} byte mismatch')
-    entries, dirs, enumeration, sort, joins, stats, stat_bytes, total = ledger
-    need(entries == len(expected) - 1 and dirs == shape.dirs + 1 and stats == len(expected),
+    entries, dirs, enumeration, sort, joins, stats, stat_bytes, headers, header_bytes, total = ledger
+    need(entries == len(expected) - 1 and dirs == shape.dirs + 1 and stats == headers == len(expected),
          f'{shape.name}: incomplete ledger')
-    need(enumeration > 0 and sort > 0 and joins > 0 and total >= enumeration + sort + joins + stat_bytes,
+    need(enumeration > 0 and sort > 0 and joins > 0 and total >= enumeration + sort + joins + stat_bytes + header_bytes,
          f'{shape.name}: invalid exclusive ledger {ledger}')
     sort_limit = SORT_FIXED + SORT_PER_ENTRY * entries
     stat_limit = STAT_FIXED + STAT_PER_MEMBER * stats
+    header_limit = HEADER_FIXED + HEADER_PER_MEMBER * headers
     result = dict(row=shape.name, entries=entries, directories=dirs, enumeration_bytes=enumeration,
                   sort_bytes=sort, child_join_bytes=joins, total_bytes=total, sort_limit=sort_limit,
                   stats=stats, stat_bytes=stat_bytes, stat_limit=stat_limit,
+                  headers=headers, header_bytes=header_bytes, header_limit=header_limit,
                   archive_sha256=digest, archive_bytes=output.stat().st_size, oracle=bool(oracle))
     print('CREATE-MEMORY ' + json.dumps(result, sort_keys=True), flush=True)
     sort_ok = sort <= sort_limit
     stat_ok = stat_bytes <= stat_limit
     print(f'{"PASS" if sort_ok else "FAIL"} many-create-{shape.name} sort {sort} limit {sort_limit}', flush=True)
     print(f'{"PASS" if stat_ok else "FAIL"} create-stat-{shape.name} stat {stat_bytes} limit {stat_limit}', flush=True)
-    return result, sort_ok and stat_ok
+    header_ok = header_bytes <= header_limit
+    print(f'{"PASS" if header_ok else "FAIL"} create-header-retained-{shape.name} header {header_bytes} limit {header_limit}',
+          flush=True)
+    return result, sort_ok and stat_ok and header_ok
 
 
 def main():
