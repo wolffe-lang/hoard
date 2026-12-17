@@ -16,6 +16,12 @@
   entries and names. Sort order and archive bytes are unchanged. In the
   40,960-file Linux test, peak RSS fell from 530,992 KiB to 66,764 KiB;
   all 154 measured archive comparisons matched GNU tar.
+- Release each member's stat lookup and header scratch once the member is
+  written, so the memory kept during create no longer grows with the
+  number of members. In the same 40,960-file test peak RSS fell further, from
+  66,776 KiB to 25,604 KiB, measured in two steps; the 10,240-file case
+  fell from 19,052 KiB to 8,696 KiB. Archive bytes still matched GNU tar
+  on every measured fixture.
 
 - Stream gzip and `-I` filters through outside programs with bounded buffers.
   Creation uses `/bin/sh -c PROG`; reading splits arguments and appends `-d`
