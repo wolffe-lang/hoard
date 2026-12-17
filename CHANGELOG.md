@@ -12,6 +12,12 @@
   release build passed all 12 speed rows and four uncompressed streaming
   memory rows; the 10,240-file create cases took 1.87 to 1.88 times GNU
   tar's child CPU, with matching output on the measured fixtures.
+- Listing a 128 MiB archive by seeking past its payload takes 0.89 times
+  GNU tar's CPU for ustar and 0.87 times for pax on Linux, with identical
+  listings. A seek never hides a short archive: all 60 read checks for
+  ustar, pax and GNU archives, with seeking and with `--no-seek`, report an
+  archive cut inside a member's contents, its padding or the next header
+  with status 2, and accept none.
 - Sort directory entries by index during creation instead of copying
   entries and names. Sort order and archive bytes are unchanged. In the
   40,960-file Linux test, peak RSS fell from 530,992 KiB to 66,764 KiB;
