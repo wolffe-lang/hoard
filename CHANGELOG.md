@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 — 2026-12-18
 
 - First release. Create, list and extract GNU, ustar and pax archives. See
   the initial archive contract, the Linux comparisons against GNU tar 1.35
