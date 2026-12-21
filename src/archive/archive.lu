@@ -1978,14 +1978,14 @@ fn selected(mut r: Run, name: List[byte], dir: bool) -> bool {
         // The empty name: every member from here on, and no names left to
         // report; under --occurrence only this one.
         r.match_all = true
-        r.wanted = []
+        (mut r.wanted).reset()
         if n > 0 { r.done = true }
         return true
     }
     if how == 1 {
         r.wanted[at].count += 1
         r.wanted[at].file = !dir
-        if dir { (mut r.exact_dirs).push(member) }
+        if dir { (mut r.exact_dirs).push(copy member) }
         sel = n == 0 || r.wanted[at].count == n
     } else if how == 2 {
         if r.wanted[at].count == 0 {
@@ -2152,35 +2152,37 @@ pub fn list(mut r: Run) {
     prepare_operands(mut r)
     if r.fatal { return }
     loop {
-        if r.done { break }
-        let next = next_member(mut r, mut rd)
-        if next.end { break }
-        let h = next.h
-        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+        region list_member {
             if r.done { break }
-            omitted(r, h)
-        } else {
-            if !r.o.absolute {
-                // A listed member reports the prefix extraction would remove;
-                // its name is listed as stored.
-                report_prefix(mut r, names.strip_unsafe(h.name).prefix, false)
-                if h.kind == 49 {
-                    report_prefix(mut r, names.strip_unsafe(h.linkname).prefix, true)
-                }
-            }
-            var line: List[byte] = []
-            if r.o.block_number { names.add(mut line, "block {fmt.to_str(next.at)}: ") }
-            if r.o.verbose >= 1 {
-                names.add_bytes(mut line, long_line(mut r, h, h.name))
+            let next = next_member(mut r, mut rd)
+            if next.end { break }
+            let h = next.h
+            if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+                if r.done { break }
+                omitted(r, h)
             } else {
-                names.quote_as(mut line, r.o.quoting, h.name, false)
+                if !r.o.absolute {
+                    // A listed member reports the prefix extraction would remove;
+                    // its name is listed as stored.
+                    report_prefix(mut r, names.strip_unsafe(h.name).prefix, false)
+                    if h.kind == 49 {
+                        report_prefix(mut r, names.strip_unsafe(h.linkname).prefix, true)
+                    }
+                }
+                var line: List[byte] = []
+                if r.o.block_number { names.add(mut line, "block {fmt.to_str(next.at)}: ") }
+                if r.o.verbose >= 1 {
+                    names.add_bytes(mut line, long_line(mut r, h, h.name))
+                } else {
+                    names.quote_as(mut line, r.o.quoting, h.name, false)
+                }
+                say(mut r, line)
             }
-            say(mut r, line)
-        }
-        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if data > 0 && !skip_data(mut r, mut rd, data) {
-            cut_short(mut r)
-            return
+            let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                return
+            }
         }
     }
     if r.fatal { return }
