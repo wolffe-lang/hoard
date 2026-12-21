@@ -63,8 +63,6 @@ pub struct Run {
     /// How many of each remembered file's links were archived, of how many.
     links_seen: List[int],
     links_count: List[int],
-    /// Patterns read from ignore files in the directories being walked.
-    local: List[globs.Pattern],
     /// How many exclusion patterns, ignore files and tags apply: on a
     /// create those given before the operand being walked, else all.
     excl_n: int,
@@ -169,7 +167,6 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         links_name: [],
         links_seen: [],
         links_count: [],
-        local: [],
         excl_n: 1000000000,
         ign_n: 1000000000,
         tag_n: 1000000000,
@@ -938,9 +935,10 @@ fn dump(
     path: List[byte],
     member: List[byte],
     prefix: List[byte],
+    inherited: List[globs.Pattern],
     top: bool,
 ) {
-    if walk_excluded(r, path) { return }
+    if walk_excluded(r, path, inherited) { return }
     // -h archives what a symbolic link points to.
     let fs_path = path_text(path)
     var code = 0
@@ -1022,6 +1020,7 @@ fn dump(
                     join(path, tag_name.bytes()),
                     join(member, tag_name.bytes()),
                     prefix,
+                    inherited,
                     false,
                 )
             }
@@ -1030,21 +1029,24 @@ fn dump(
         // Under --no-recursion the directory is still read, as the pinned
         // build reads it, but nothing in it is archived.
         if !r.walk_recurse { return }
-        let mark = r.local.len
-        read_ignore_files(mut r, path, listed)
+        // Inherited patterns apply only to this branch of the traversal.
+        let local = read_ignore_files(r, path, listed)
+        var branch: List[globs.Pattern] = []
+        if local.len > 0 {
+            branch = copy inherited
+            for p in local { (mut branch).push(copy p) }
+        }
         for i in 0..listed.len {
             if r.fatal { return }
             let at = if order.len == 0 then i else order[i]
-            dump(
-                mut r,
-                mut w,
-                join(path, listed[at].name),
-                join(member, listed[at].name),
-                prefix,
-                false,
-            )
+            let child_path = join(path, listed[at].name)
+            let child_member = join(member, listed[at].name)
+            if local.len == 0 {
+                dump(mut r, mut w, child_path, child_member, prefix, inherited, false)
+            } else {
+                dump(mut r, mut w, child_path, child_member, prefix, branch, false)
+            }
         }
-        r.local = first_patterns(r.local, mark)
         return
     }
     // GNU remembers files that may be reached twice: those with more than
@@ -1207,7 +1209,8 @@ fn cache_signed(path: List[byte]) -> bool {
 }
 
 // Patterns from the ignore files a directory holds, in force below it.
-fn read_ignore_files(mut r: Run, dir: List[byte], entries: List[fs.Entry]) {
+fn read_ignore_files(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[globs.Pattern] {
+    var patterns: List[globs.Pattern] = []
     var k = 0
     while k < r.o.ignore_files.len && k < r.ign_n {
         let want = r.o.ignore_files[k].bytes()
@@ -1216,21 +1219,12 @@ fn read_ignore_files(mut r: Run, dir: List[byte], entries: List[fs.Entry]) {
             if names.same(e.name, want) {
                 let body = fs.read_bytes(path_text(join(dir, want))) else |_| { continue }
                 for line in opts.pattern_lines(body) {
-                    (mut r.local).push(opts.ignore_pattern(line))
+                    (mut patterns).push(opts.ignore_pattern(line))
                 }
             }
         }
     }
-}
-
-fn first_patterns(all: List[globs.Pattern], n: int) -> List[globs.Pattern] {
-    var out: List[globs.Pattern] = []
-    var i = 0
-    while i < n {
-        (mut out).push(copy all[i])
-        i += 1
-    }
-    out
+    patterns
 }
 
 fn path_shown(path: List[byte], dir: bool) -> List[byte] {
@@ -1472,7 +1466,7 @@ pub fn create(mut r: Run) {
             r.excl_n = it.excludes
             r.ign_n = it.ignores
             r.tag_n = it.tags
-            dump(mut r, mut w, it.value, member.name, member.prefix, true)
+            dump(mut r, mut w, it.value, member.name, member.prefix, [], true)
             // A name read from a -T list is also stripped as a link target.
             if it.listed { report_prefix(mut r, member.prefix, true) }
         }
@@ -2100,9 +2094,9 @@ fn excluded_member(r: Run, name: List[byte]) -> bool {
 
 // A file a create leaves out: by an exclusion, or by a pattern read from an
 // ignore file of a directory above it.
-fn walk_excluded(r: Run, path: List[byte]) -> bool {
+fn walk_excluded(r: Run, path: List[byte], inherited: List[globs.Pattern]) -> bool {
     if excluded_member(r, path) { return true }
-    for p in r.local {
+    for p in inherited {
         if globs.excludes(p, path) { return true }
     }
     false
