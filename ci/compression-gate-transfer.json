@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "05838ba3341e454e8d9b3311f9923ce017de2d75477c3037197774b00ee6a52f"
+      "sha256": "11d4f138f9f05d38005bf56e157c5b8fdb5c79d1e6b0c08cf0a41a092834b0a4"
     },
     {
       "mode": "0644",
@@ -284,6 +284,11 @@
       "mode": "0644",
       "path": "tests/create_ledger.py",
       "sha256": "e3e8b0ae3ab3995b8b2ec0386cf6bfc99525a390da3bb6840c366068ecc405e0"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/create_write_errors.py",
+      "sha256": "069f4d8a2b38271979c96d8297139c3c968c551c5bea05e1a7478dcdfdbfd851"
     },
     {
       "mode": "0644",
