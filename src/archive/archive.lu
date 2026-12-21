@@ -32,9 +32,7 @@ pub struct Run {
     reported: List[List[byte]],
     reported_links: List[List[byte]],
     width: int,
-    users: str,
-    groups: str,
-    loaded: bool,
+    identities: List[IdentityTables],
     umask: int,
     root: bool,
     scratch: List[byte],
@@ -76,6 +74,7 @@ pub struct Run {
     archive_ino: int,
     multi: bool,
     dirs: List[Pending],
+    open_dirs: int,
     symlinks: List[Pending],
     /// `--index-file`: verbose lines go here instead.
     index: fs.File,
@@ -115,10 +114,15 @@ pub struct Wanted {
     warn: bool,
 }
 
+struct IdentityTables {
+    users: str,
+    groups: str,
+}
+
 /// Metadata applied after the members: a directory's mode, owner and
 /// times, or a symbolic link that waited behind a placeholder.
 pub struct Pending {
-    path: str,
+    path: List[byte],
     target: List[byte],
     mode: int,
     uid: int,
@@ -145,9 +149,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         reported: [],
         reported_links: [],
         width: 19,
-        users: "",
-        groups: "",
-        loaded: false,
+        identities: [],
         umask: old,
         root: euid == 0,
         scratch: [],
@@ -175,6 +177,7 @@ pub fn start(prog: str, o: opts.Options) -> Run {
         archive_ino: 0 - 1,
         multi: false,
         dirs: [],
+        open_dirs: 0,
         symlinks: [],
         index: fs.stdout(),
         index_open: false,
@@ -412,10 +415,10 @@ fn report_prefix(mut r: Run, prefix: List[byte], links: bool) {
 // ------------------------------------------------------------ identities
 
 fn load_ids(mut r: Run) {
-    if r.loaded { return }
-    r.loaded = true
-    r.users = fs.read_text("/etc/passwd") else ""
-    r.groups = fs.read_text("/etc/group") else ""
+    if r.identities.len > 0 { return }
+    let users = fs.read_text("/etc/passwd") else ""
+    let groups = fs.read_text("/etc/group") else ""
+    (mut r.identities).push(copy IdentityTables { users: users, groups: groups })
 }
 
 fn name_of(table: str, id: int) -> List[byte] {
@@ -441,12 +444,12 @@ fn id_of(table: str, name: List[byte]) -> int {
 /// The user name for `uid` from the password file, or empty.
 fn user_name(mut r: Run, uid: int) -> List[byte] {
     load_ids(mut r)
-    name_of(r.users, uid)
+    name_of(r.identities[0].users, uid)
 }
 
 fn group_name(mut r: Run, gid: int) -> List[byte] {
     load_ids(mut r)
-    name_of(r.groups, gid)
+    name_of(r.identities[0].groups, gid)
 }
 
 // ------------------------------------------------------------ listing
@@ -781,12 +784,12 @@ fn stamp(r: Run, mut h: header.Header, info: fs.Info) {
         let u = if r.o.owner_set && r.o.owner_name.len > 0 {
             copy r.o.owner_name
         } else {
-            name_of(r.users, h.uid as int)
+            name_of(r.identities[0].users, h.uid as int)
         }
         let g = if r.o.group_set && r.o.group_name.len > 0 {
             copy r.o.group_name
         } else {
-            name_of(r.groups, h.gid as int)
+            name_of(r.identities[0].groups, h.gid as int)
         }
         h.uname = copy u
         h.gname = copy g
@@ -802,7 +805,7 @@ fn stamp(r: Run, mut h: header.Header, info: fs.Info) {
 
 fn long_names_owner(r: Run) -> (List[byte], List[byte]) {
     if r.o.numeric { return ([], []) }
-    (name_of(r.users, 0), name_of(r.groups, 0))
+    (name_of(r.identities[0].users, 0), name_of(r.identities[0].groups, 0))
 }
 
 /// Encode one member's metadata, announce it, and write it; a refusal is
@@ -2204,11 +2207,11 @@ fn owners(mut r: Run, h: header.Header) -> (int, int) {
     if !r.o.numeric {
         load_ids(mut r)
         if h.uname.len > 0 {
-            let u = id_of(r.users, h.uname)
+            let u = id_of(r.identities[0].users, h.uname)
             if u >= 0 { uid = u }
         }
         if h.gname.len > 0 {
-            let g = id_of(r.groups, h.gname)
+            let g = id_of(r.identities[0].groups, h.gname)
             if g >= 0 { gid = g }
         }
     }
@@ -2391,6 +2394,14 @@ fn strip_components(name: List[byte], n: int) -> List[byte] {
     names.part(name, at, name.len)
 }
 
+// The decoder returns a header through a mutating reader call. Rebind a
+// fresh header for a stripped hard-link target instead of changing its place.
+fn with_linkname(h: header.Header, take target: List[byte]) -> header.Header {
+    var changed = copy h
+    changed.linkname = target
+    changed
+}
+
 fn hard_target(mut r: Run, linkname: List[byte]) -> List[byte] {
     if r.o.absolute { return copy linkname }
     let s = names.strip_unsafe(linkname)
@@ -2445,8 +2456,8 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
             }
         }
         let info = fs.lstat(path) else |_| { return true }
-        (mut r.dirs).push(Pending {
-            path: path,
+        let pending = Pending {
+            path: [],
             target: [],
             mode: final_mode(r, h.mode),
             uid: ids.0,
@@ -2455,7 +2466,8 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
             mtime_ns: h.mtime_ns,
             ino: info.ino,
             dev: info.dev,
-        })
+        }
+        defer_dir(mut r, path, pending)
         return true
     }
     if h.kind == 50 {
@@ -2463,17 +2475,19 @@ fn extract_one(mut r: Run, mut rd: Reader, h: header.Header, name: List[byte]) -
             var f = open_new(mut r, path, name) else |_| { return true }
             fs.close(take f) else |_| {}
             let info = fs.lstat(path) else |_| { return true }
-            (mut r.symlinks).push(Pending {
-                path: path,
-                target: copy h.linkname,
-                mode: 0,
-                uid: ids.0,
-                gid: ids.1,
-                mtime: h.mtime as int,
-                mtime_ns: h.mtime_ns,
-                ino: info.ino,
-                dev: info.dev,
-            })
+            (mut r.symlinks).push(
+                copy Pending {
+                    path: path.bytes(),
+                    target: h.linkname,
+                    mode: 0,
+                    uid: ids.0,
+                    gid: ids.1,
+                    mtime: h.mtime as int,
+                    mtime_ns: h.mtime_ns,
+                    ino: info.ino,
+                    dev: info.dev,
+                },
+            )
             return true
         }
         make_symlink(mut r, path, name, h.linkname, ids, h.mtime as int, h.mtime_ns)
@@ -2583,44 +2597,67 @@ fn is_ancestor(dir: List[byte], name: List[byte]) -> bool {
     names.same(names.part(name, 0, dir.len), dir)
 }
 
+// Reuse one path buffer per simultaneous pending directory, not one per
+// directory ever visited. The path and the slot both belong to the run.
+fn defer_dir(mut r: Run, path: str, p: Pending) {
+    let at = r.open_dirs
+    if at == r.dirs.len { (mut r.dirs).push(copy p) }
+    (mut r.dirs[at].path).reset()
+    names.add_bytes(mut r.dirs[at].path, path.bytes())
+    r.dirs[at].mode = p.mode
+    r.dirs[at].uid = p.uid
+    r.dirs[at].gid = p.gid
+    r.dirs[at].mtime = p.mtime
+    r.dirs[at].mtime_ns = p.mtime_ns
+    r.open_dirs += 1
+}
+
 fn apply_dir(mut r: Run, p: Pending) {
-    let info = fs.lstat(p.path) else |_| { return }
+    let path = path_text(p.path)
+    let info = fs.lstat(path) else |_| { return }
     if info.kind != 1 { return }
     if chown_wanted(r) {
-        fs.set_owner(p.path, p.uid, p.gid) else |_| {
+        fs.set_owner(path, p.uid, p.gid) else |_| {
             fail(
                 mut r,
-                p.path.bytes(),
+                p.path,
                 "Cannot change ownership to uid {fmt.to_str(p.uid)}, gid {fmt.to_str(p.gid)}",
                 os_error(),
             )
         }
     }
-    fs.set_mode(p.path, p.mode) else |_| {}
-    fs.set_times(p.path, fs.time_now(), fs.time(p.mtime, p.mtime_ns)) else |_| {}
+    fs.set_mode(path, p.mode) else |_| {}
+    fs.set_times(path, fs.time_now(), fs.time(p.mtime, p.mtime_ns)) else |_| {}
+}
+
+fn settle_dir(mut r: Run) {
+    r.open_dirs -= 1
+    let top = copy r.dirs[r.open_dirs]
+    apply_dir(mut r, top)
 }
 
 /// GNU settles a directory's metadata as soon as a member outside it
 /// arrives, newest first; the rest wait for the end.
 fn apply_nonancestors(mut r: Run, name: List[byte]) {
-    while r.dirs.len > 0 {
-        if is_ancestor(r.dirs[r.dirs.len - 1].path.bytes(), name) { return }
-        let top = (mut r.dirs).pop() else |_| { return }
-        apply_dir(mut r, top)
+    while r.open_dirs > 0 {
+        if is_ancestor(r.dirs[r.open_dirs - 1].path, name) { return }
+        settle_dir(mut r)
     }
 }
 
 fn finish_extract(mut r: Run) {
-    let links = copy r.symlinks
-    for p in links {
-        let info = fs.lstat(p.path) else |_| { continue }
-        if info.ino != p.ino || info.dev != p.dev || info.kind != 0 { continue }
-        fs.remove(p.path) else |_| { continue }
-        make_symlink(mut r, p.path, p.path.bytes(), p.target, (p.uid, p.gid), p.mtime, p.mtime_ns)
+    for i in 0..r.symlinks.len {
+        region deferred_link {
+            let p = copy r.symlinks[i]
+            let path = path_text(p.path)
+            let info = fs.lstat(path) else |_| { continue }
+            if info.ino != p.ino || info.dev != p.dev || info.kind != 0 { continue }
+            fs.remove(path) else |_| { continue }
+            make_symlink(mut r, path, p.path, p.target, (p.uid, p.gid), p.mtime, p.mtime_ns)
+        }
     }
-    while r.dirs.len > 0 {
-        let top = (mut r.dirs).pop() else |_| { return }
-        apply_dir(mut r, top)
+    while r.open_dirs > 0 {
+        region deferred_dir { settle_dir(mut r) }
     }
 }
 
@@ -2633,72 +2670,79 @@ pub fn extract(mut r: Run) {
     prepare_operands(mut r)
     if r.fatal { return }
     loop {
-        if r.done { break }
-        let next = next_member(mut r, mut rd)
-        if next.end { break }
-        var h = next.h
-        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+        region extract_member {
             if r.done { break }
-            omitted(r, h)
-            if data > 0 && !skip_data(mut r, mut rd, data) {
-                cut_short(mut r)
-                break
-            }
-            continue
-        }
-        var name = copy h.name
-        var refused = false
-        if !r.o.absolute {
-            let s = names.strip_unsafe(h.name)
-            report_prefix(mut r, s.prefix, false)
-            if names.has_dotdot(h.name) {
-                name_err(r, h.name, "Member name contains '..'")
-                r.failed = true
-                refused = true
-            }
-            name = s.name
-        }
-        if !refused && r.o.strip_components > 0 {
-            name = strip_components(name, r.o.strip_components)
-            refused = name.len == 0
-            if !refused && h.kind == 49 {
-                let target = hard_target(mut r, h.linkname)
-                h.linkname = strip_components(target, r.o.strip_components)
-            }
-        }
-        if refused {
-            if data > 0 && !skip_data(mut r, mut rd, data) {
-                cut_short(mut r)
-                break
-            }
-            continue
-        }
-        let shown = if r.o.strip_components > 0 && r.o.show_stored then copy name else copy h.name
-        announce(mut r, h, shown, rd.blocks)
-        if r.o.to_stdout {
-            if data > 0 {
-                var out = fs.stdout()
-                if !write_data(mut rd, mut out, data) {
+            let next = next_member(mut r, mut rd)
+            if next.end { break }
+            var h = next.h
+            let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+            if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
+                if r.done { break }
+                omitted(r, h)
+                if data > 0 && !skip_data(mut r, mut rd, data) {
                     cut_short(mut r)
                     break
                 }
+                continue
             }
-            continue
-        }
-        name = trimmed(name)
-        apply_nonancestors(mut r, name)
-        if name.len == 0 {
-            if data > 0 && !skip_data(mut r, mut rd, data) {
+            var name = copy h.name
+            var refused = false
+            if !r.o.absolute {
+                let s = names.strip_unsafe(h.name)
+                report_prefix(mut r, s.prefix, false)
+                if names.has_dotdot(h.name) {
+                    name_err(r, h.name, "Member name contains '..'")
+                    r.failed = true
+                    refused = true
+                }
+                name = s.name
+            }
+            if !refused && r.o.strip_components > 0 {
+                name = strip_components(name, r.o.strip_components)
+                refused = name.len == 0
+                if !refused && h.kind == 49 {
+                    let target = hard_target(mut r, h.linkname)
+                    let stripped = strip_components(target, r.o.strip_components)
+                    h = with_linkname(h, take stripped)
+                }
+            }
+            if refused {
+                if data > 0 && !skip_data(mut r, mut rd, data) {
+                    cut_short(mut r)
+                    break
+                }
+                continue
+            }
+            let shown = if r.o.strip_components > 0 && r.o.show_stored {
+                copy name
+            } else {
+                copy h.name
+            }
+            announce(mut r, h, shown, rd.blocks)
+            if r.o.to_stdout {
+                if data > 0 {
+                    var out = fs.stdout()
+                    if !write_data(mut rd, mut out, data) {
+                        cut_short(mut r)
+                        break
+                    }
+                }
+                continue
+            }
+            name = trimmed(name)
+            apply_nonancestors(mut r, name)
+            if name.len == 0 {
+                if data > 0 && !skip_data(mut r, mut rd, data) {
+                    cut_short(mut r)
+                    break
+                }
+                continue
+            }
+            check_time(r, h, name)
+            if !extract_one(mut r, mut rd, h, name) {
                 cut_short(mut r)
                 break
             }
-            continue
-        }
-        check_time(r, h, name)
-        if !extract_one(mut r, mut rd, h, name) {
-            cut_short(mut r)
-            break
         }
     }
     // Directories and deferred links are settled even after a cut.
