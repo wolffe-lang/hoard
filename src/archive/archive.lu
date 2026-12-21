@@ -1132,57 +1132,63 @@ fn before(a: List[byte], b: List[byte]) -> bool {
 fn sorted_entries(r: Run, dir: List[byte], entries: List[fs.Entry]) -> List[int] {
     let n = entries.len
     if r.o.sort == 0 || n < 2 { return [] }
-    let inode = r.o.sort == 2
-    var keys: List[int] = []
-    if inode {
-        for e in entries {
-            let info = fs.lstat(path_text(join(dir, e.name))) else |_| {
-                (mut keys).push(0)
-                continue
-            }
-            (mut keys).push(info.ino)
-        }
-    }
     var order: List[int] = []
-    var scratch: List[int] = []
-    for i in 0..n {
-        (mut order).push(i)
-        (mut scratch).push(0)
-    }
-    // Merge adjacent sorted runs. Equal keys always take the left run
-    // first, preserving directory order for entries with the same inode.
-    var width = 1
-    while width < n {
-        var lo = 0
-        while lo < n {
-            let mid = lo + (if width < n - lo then width else n - lo)
-            let hi = mid + (if width < n - mid then width else n - mid)
-            var left = lo
-            var right = mid
-            for out in lo..hi {
-                var from_right = left == mid
-                if left < mid && right < hi {
-                    let a = order[left]
-                    let b = order[right]
-                    from_right = if inode {
-                        keys[b] < keys[a]
+    (mut order).reserve(n)
+    // Keep only the traversal order once sorting is complete.
+    region merge_work {
+        let inode = r.o.sort == 2
+        var keys: List[int] = []
+        if inode {
+            (mut keys).reserve(n)
+            for e in entries {
+                let info = fs.lstat(path_text(join(dir, e.name))) else |_| {
+                    (mut keys).push(0)
+                    continue
+                }
+                (mut keys).push(info.ino)
+            }
+        }
+        var scratch: List[int] = []
+        (mut scratch).reserve(n)
+        for i in 0..n {
+            (mut order).push(i)
+            (mut scratch).push(0)
+        }
+        // Merge adjacent sorted runs. Equal keys always take the left run
+        // first, preserving directory order for entries with the same inode.
+        var width = 1
+        while width < n {
+            var lo = 0
+            while lo < n {
+                let mid = lo + (if width < n - lo then width else n - lo)
+                let hi = mid + (if width < n - mid then width else n - mid)
+                var left = lo
+                var right = mid
+                for out in lo..hi {
+                    var from_right = left == mid
+                    if left < mid && right < hi {
+                        let a = order[left]
+                        let b = order[right]
+                        from_right = if inode {
+                            keys[b] < keys[a]
+                        } else {
+                            before(entries[b].name, entries[a].name)
+                        }
+                    }
+                    if from_right {
+                        scratch[out] = order[right]
+                        right += 1
                     } else {
-                        before(entries[b].name, entries[a].name)
+                        scratch[out] = order[left]
+                        left += 1
                     }
                 }
-                if from_right {
-                    scratch[out] = order[right]
-                    right += 1
-                } else {
-                    scratch[out] = order[left]
-                    left += 1
-                }
+                lo = hi
             }
-            lo = hi
+            for i in 0..n { order[i] = scratch[i] }
+            if width >= n - width { break }
+            width += width
         }
-        for i in 0..n { order[i] = scratch[i] }
-        if width >= n - width { break }
-        width += width
     }
     order
 }
