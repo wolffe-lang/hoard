@@ -305,6 +305,7 @@ pub fn report_short_write(mut r: Run, remainder: int, record: int) {
 // GNU distinguishes an errno on an empty record from a partial record.
 // A filter pipe keeps its established count and child-diagnostic order.
 fn report_write_failure(mut r: Run, w: Writer) {
+    if !w.filtered { return }
     if w.filtered || w.short_write > 0 || w.write_errno == 0 {
         report_short_write(mut r, w.short_write, w.record)
         return
