@@ -302,6 +302,18 @@ pub fn report_short_write(mut r: Run, remainder: int, record: int) {
     r.filter_tail_needed = true
 }
 
+// GNU distinguishes an errno on an empty record from a partial record.
+// A filter pipe keeps its established count and child-diagnostic order.
+fn report_write_failure(mut r: Run, w: Writer) {
+    if w.filtered || w.short_write > 0 || w.write_errno == 0 {
+        report_short_write(mut r, w.short_write, w.record)
+        return
+    }
+    name_err(r, r.o.archive, "Cannot write: {os_error_text(w.write_errno)}")
+    r.fatal = true
+    r.filter_tail_needed = true
+}
+
 /// Close/reap an external filter on every operation exit, including fatal
 /// archive paths. Plain operations have an inactive filter and are unchanged.
 pub fn finish_filter(mut r: Run) {
@@ -648,7 +660,7 @@ fn fill_span(mut rec: List[byte], start: int, b: List[byte], from: int, count: i
 fn put(mut w: Writer, b: List[byte]) {
     var from = 0
     while from < b.len {
-        if w.filtered && w.failed { return }
+        if w.failed { return }
         let room = w.record - w.fill
         let left = b.len - from
         let count = if left < room then left else room
@@ -662,7 +674,7 @@ fn put(mut w: Writer, b: List[byte]) {
 fn put_zeros(mut w: Writer, n: int) {
     var left = n
     while left > 0 {
-        if w.filtered && w.failed { return }
+        if w.failed { return }
         w.rec[w.fill] = 0 as byte
         w.fill += 1
         left -= 1
@@ -675,10 +687,11 @@ fn put_zeros(mut w: Writer, n: int) {
 // without being written, the rest go through the record as zeros.
 fn discard(mut w: Writer, n: int) {
     var left = n
-    while left > 0 && w.fill > 0 {
+    while left > 0 && w.fill > 0 && !w.failed {
         put_zeros(mut w, 1)
         left -= 1
     }
+    if w.failed { return }
     let whole = left - left % w.record
     w.total += whole
     put_zeros(mut w, left - whole)
@@ -702,7 +715,7 @@ fn copy_in(mut w: Writer, mut src: fs.File, size: int) -> int {
     let small = !w.filtered && size < w.record && size <= CHUNK
     var whole = CHUNK - CHUNK % w.record
     if whole < w.record { whole = w.record }
-    while left > 0 && !ended && !(w.filtered && w.failed) {
+    while left > 0 && !ended && !w.failed {
         var want = w.record - w.fill
         if small {
             want = left
@@ -729,7 +742,7 @@ fn copy_in(mut w: Writer, mut src: fs.File, size: int) -> int {
             }
         }
     }
-    if w.filtered && w.failed { return got }
+    if w.failed { return got }
     if left > 0 { put_zeros(mut w, left) }
     put_zeros(mut w, (512 - size % 512) % 512)
     got
@@ -869,7 +882,7 @@ fn write_header(
     }
     if bytes.len > 0 {
         put(mut w, bytes)
-    } else if !(w.filtered && w.failed) {
+    } else if !w.failed {
         w.fill += 512
         if w.fill == w.record { emit(mut w) }
     }
@@ -1045,7 +1058,7 @@ fn dump(
             for p in local { (mut branch).push(copy p) }
         }
         for i in 0..listed.len {
-            if r.fatal { return }
+            if r.fatal || !w.filtered && w.failed { return }
             let at = if order.len == 0 then i else order[i]
             region child {
                 let child_path = join(path, listed[at].name)
@@ -1118,7 +1131,7 @@ fn dump(
     fs.close(take src) else |_| {}
     if info.size > 0 { restore_atime(r, path, info) }
     if track { remember(mut r, info, member, prefix) }
-    if got < info.size && !(w.filtered && w.failed) {
+    if got < info.size && !w.failed {
         let short = info.size - got
         name_err(r, path, "File shrank by {fmt.to_str(short)} bytes; padding with zeros")
         r.failed = true
@@ -1488,18 +1501,18 @@ pub fn create(mut r: Run) {
                 if it.listed { report_prefix(mut r, member.prefix, true) }
             }
         }
-        if w.filtered && w.failed { break }
+        if w.failed { break }
     }
     if r.fatal { return }
-    if w.filtered && w.failed {
-        report_short_write(mut r, w.short_write, w.record)
+    if w.failed {
+        report_write_failure(mut r, w)
         return
     }
     trailing_options(mut r)
     missing_links(r)
     finish(mut w)
-    if w.filtered && w.failed {
-        report_short_write(mut r, w.short_write, w.record)
+    if w.failed {
+        report_write_failure(mut r, w)
         return
     }
     totals(r, "written", w.total)
