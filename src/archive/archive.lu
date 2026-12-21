@@ -527,6 +527,7 @@ pub struct Writer {
     failed: bool,
     filtered: bool,
     short_write: int,
+    write_errno: int,
     tail: List[byte],
     pax: header.PaxSpec,
     /// Bytes written so far, in whole records.
@@ -542,6 +543,7 @@ fn writer(file: fs.File, record: int, filtered: bool, take pax: header.PaxSpec) 
         failed: false,
         filtered: filtered,
         short_write: 0,
+        write_errno: 0,
         tail: [],
         pax: pax,
         total: 0,
@@ -550,16 +552,22 @@ fn writer(file: fs.File, record: int, filtered: bool, take pax: header.PaxSpec) 
 
 // One bounded slab, acknowledging only bytes the host actually accepts.
 // A partial write reuses tail storage; no fresh per-record copy accumulates.
-fn pipe_bytes(mut file: fs.File, bytes: List[byte], mut tail: List[byte]) -> int {
+fn write_bytes(mut file: fs.File, bytes: List[byte], mut tail: List[byte], mut code: int) -> int {
     var offset = 0
     while offset < bytes.len {
         var count = 0
         if offset == 0 {
-            count = fs.write_some(mut file, bytes) else |_| { 0 }
+            count = fs.write_some(mut file, bytes) else |_| {
+                code = os_error()
+                0
+            }
         } else {
             (mut tail).reset()
             for at in offset..bytes.len { (mut tail).push(bytes[at]) }
-            count = fs.write_some(mut file, tail) else |_| { 0 }
+            count = fs.write_some(mut file, tail) else |_| {
+                code = os_error()
+                0
+            }
         }
         if count == 0 { return offset }
         offset += count
@@ -587,7 +595,8 @@ pub fn write_filter_records(
     if record <= 0 || bytes.len % record != 0 {
         return FilterProgress { complete: 0, remainder: 0, failed: true }
     }
-    let count = pipe_bytes(mut file, bytes, mut tail)
+    var code = 0
+    let count = write_bytes(mut file, bytes, mut tail, mut code)
     FilterProgress {
         complete: count - count % record,
         remainder: count % record,
@@ -595,18 +604,27 @@ pub fn write_filter_records(
     }
 }
 
-fn emit(mut w: Writer) {
-    if w.filtered {
-        let progress = write_filter_records(mut w.file, w.rec, mut w.tail, w.record)
-        w.total += progress.complete
-        if progress.failed {
-            w.failed = true
-            w.short_write = progress.remainder
-        }
-    } else {
-        fs.write_chunk(mut w.file, w.rec) else |_| { w.failed = true }
-        w.total += w.record
+fn acknowledge(mut w: Writer, count: int, requested: int, code: int) {
+    w.total += count - count % w.record
+    if count < requested {
+        w.failed = true
+        w.short_write = count % w.record
+        w.write_errno = code
     }
+}
+
+fn write_records(mut w: Writer, bytes: List[byte]) {
+    if w.failed { return }
+    var code = 0
+    let count = write_bytes(mut w.file, bytes, mut w.tail, mut code)
+    acknowledge(mut w, count, bytes.len, code)
+}
+
+fn emit(mut w: Writer) {
+    if w.failed { return }
+    var code = 0
+    let count = write_bytes(mut w.file, w.rec, mut w.tail, mut code)
+    acknowledge(mut w, count, w.record, code)
     w.fill = 0
 }
 
@@ -702,17 +720,7 @@ fn copy_in(mut w: Writer, mut src: fs.File, size: int) -> int {
                 ended = true
             } else {
                 if w.fill == 0 && n % w.record == 0 {
-                    if w.filtered {
-                        let progress = write_filter_records(mut w.file, bytes, mut w.tail, w.record)
-                        w.total += progress.complete
-                        if progress.failed {
-                            w.failed = true
-                            w.short_write = progress.remainder
-                        }
-                    } else {
-                        fs.write_chunk(mut w.file, bytes) else |_| { w.failed = true }
-                        w.total += n
-                    }
+                    write_records(mut w, bytes)
                 } else {
                     put(mut w, bytes)
                 }
