@@ -2155,37 +2155,35 @@ pub fn list(mut r: Run) {
     prepare_operands(mut r)
     if r.fatal { return }
     loop {
-        region list_member {
+        if r.done { break }
+        let next = next_member(mut r, mut rd)
+        if next.end { break }
+        let h = next.h
+        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
-            let next = next_member(mut r, mut rd)
-            if next.end { break }
-            let h = next.h
-            if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
-                if r.done { break }
-                omitted(r, h)
+            omitted(r, h)
+        } else {
+            if !r.o.absolute {
+                // A listed member reports the prefix extraction would remove;
+                // its name is listed as stored.
+                report_prefix(mut r, names.strip_unsafe(h.name).prefix, false)
+                if h.kind == 49 {
+                    report_prefix(mut r, names.strip_unsafe(h.linkname).prefix, true)
+                }
+            }
+            var line: List[byte] = []
+            if r.o.block_number { names.add(mut line, "block {fmt.to_str(next.at)}: ") }
+            if r.o.verbose >= 1 {
+                names.add_bytes(mut line, long_line(mut r, h, h.name))
             } else {
-                if !r.o.absolute {
-                    // A listed member reports the prefix extraction would remove;
-                    // its name is listed as stored.
-                    report_prefix(mut r, names.strip_unsafe(h.name).prefix, false)
-                    if h.kind == 49 {
-                        report_prefix(mut r, names.strip_unsafe(h.linkname).prefix, true)
-                    }
-                }
-                var line: List[byte] = []
-                if r.o.block_number { names.add(mut line, "block {fmt.to_str(next.at)}: ") }
-                if r.o.verbose >= 1 {
-                    names.add_bytes(mut line, long_line(mut r, h, h.name))
-                } else {
-                    names.quote_as(mut line, r.o.quoting, h.name, false)
-                }
-                say(mut r, line)
+                names.quote_as(mut line, r.o.quoting, h.name, false)
             }
-            let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-            if data > 0 && !skip_data(mut r, mut rd, data) {
-                cut_short(mut r)
-                return
-            }
+            say(mut r, line)
+        }
+        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+        if data > 0 && !skip_data(mut r, mut rd, data) {
+            cut_short(mut r)
+            return
         }
     }
     if r.fatal { return }
@@ -2670,79 +2668,77 @@ pub fn extract(mut r: Run) {
     prepare_operands(mut r)
     if r.fatal { return }
     loop {
-        region extract_member {
+        if r.done { break }
+        let next = next_member(mut r, mut rd)
+        if next.end { break }
+        var h = next.h
+        let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
+        if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
             if r.done { break }
-            let next = next_member(mut r, mut rd)
-            if next.end { break }
-            var h = next.h
-            let data = if h.kind == 48 || h.kind == 0 || h.kind == 55 then h.size as int else 0
-            if excluded_member(r, h.name) || !selected(mut r, h.name, h.kind == 53) || older(r, h) {
-                if r.done { break }
-                omitted(r, h)
-                if data > 0 && !skip_data(mut r, mut rd, data) {
-                    cut_short(mut r)
-                    break
-                }
-                continue
-            }
-            var name = copy h.name
-            var refused = false
-            if !r.o.absolute {
-                let s = names.strip_unsafe(h.name)
-                report_prefix(mut r, s.prefix, false)
-                if names.has_dotdot(h.name) {
-                    name_err(r, h.name, "Member name contains '..'")
-                    r.failed = true
-                    refused = true
-                }
-                name = s.name
-            }
-            if !refused && r.o.strip_components > 0 {
-                name = strip_components(name, r.o.strip_components)
-                refused = name.len == 0
-                if !refused && h.kind == 49 {
-                    let target = hard_target(mut r, h.linkname)
-                    let stripped = strip_components(target, r.o.strip_components)
-                    h = with_linkname(h, take stripped)
-                }
-            }
-            if refused {
-                if data > 0 && !skip_data(mut r, mut rd, data) {
-                    cut_short(mut r)
-                    break
-                }
-                continue
-            }
-            let shown = if r.o.strip_components > 0 && r.o.show_stored {
-                copy name
-            } else {
-                copy h.name
-            }
-            announce(mut r, h, shown, rd.blocks)
-            if r.o.to_stdout {
-                if data > 0 {
-                    var out = fs.stdout()
-                    if !write_data(mut rd, mut out, data) {
-                        cut_short(mut r)
-                        break
-                    }
-                }
-                continue
-            }
-            name = trimmed(name)
-            apply_nonancestors(mut r, name)
-            if name.len == 0 {
-                if data > 0 && !skip_data(mut r, mut rd, data) {
-                    cut_short(mut r)
-                    break
-                }
-                continue
-            }
-            check_time(r, h, name)
-            if !extract_one(mut r, mut rd, h, name) {
+            omitted(r, h)
+            if data > 0 && !skip_data(mut r, mut rd, data) {
                 cut_short(mut r)
                 break
             }
+            continue
+        }
+        var name = copy h.name
+        var refused = false
+        if !r.o.absolute {
+            let s = names.strip_unsafe(h.name)
+            report_prefix(mut r, s.prefix, false)
+            if names.has_dotdot(h.name) {
+                name_err(r, h.name, "Member name contains '..'")
+                r.failed = true
+                refused = true
+            }
+            name = s.name
+        }
+        if !refused && r.o.strip_components > 0 {
+            name = strip_components(name, r.o.strip_components)
+            refused = name.len == 0
+            if !refused && h.kind == 49 {
+                let target = hard_target(mut r, h.linkname)
+                let stripped = strip_components(target, r.o.strip_components)
+                h = with_linkname(h, take stripped)
+            }
+        }
+        if refused {
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                break
+            }
+            continue
+        }
+        let shown = if r.o.strip_components > 0 && r.o.show_stored {
+            copy name
+        } else {
+            copy h.name
+        }
+        announce(mut r, h, shown, rd.blocks)
+        if r.o.to_stdout {
+            if data > 0 {
+                var out = fs.stdout()
+                if !write_data(mut rd, mut out, data) {
+                    cut_short(mut r)
+                    break
+                }
+            }
+            continue
+        }
+        name = trimmed(name)
+        apply_nonancestors(mut r, name)
+        if name.len == 0 {
+            if data > 0 && !skip_data(mut r, mut rd, data) {
+                cut_short(mut r)
+                break
+            }
+            continue
+        }
+        check_time(r, h, name)
+        if !extract_one(mut r, mut rd, h, name) {
+            cut_short(mut r)
+            break
         }
     }
     // Directories and deferred links are settled even after a cut.
