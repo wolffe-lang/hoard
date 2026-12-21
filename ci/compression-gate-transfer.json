@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "e234437cb6a25856a1c34c322bf855bbcbecd0dcf1c690bd84618b9bb082200a"
+      "sha256": "05838ba3341e454e8d9b3311f9923ce017de2d75477c3037197774b00ee6a52f"
     },
     {
       "mode": "0644",
@@ -272,13 +272,18 @@
     },
     {
       "mode": "0644",
+      "path": "tests/create_frame_memory.py",
+      "sha256": "fc8b28d847f210d9ef7b081ddaaa19e6fe9ab13e683865217a977b012dadcc0d"
+    },
+    {
+      "mode": "0644",
       "path": "tests/create_header_block_copy.py",
       "sha256": "a5396cf2b897a93aa24aaeed389785e207372fb0fa5d718cdf444663de51743d"
     },
     {
       "mode": "0644",
       "path": "tests/create_ledger.py",
-      "sha256": "b0dd214437cebd38bccaea2d3ad64bc61097cc87833b3357545725545705b2a2"
+      "sha256": "e3e8b0ae3ab3995b8b2ec0386cf6bfc99525a390da3bb6840c366068ecc405e0"
     },
     {
       "mode": "0644",
@@ -358,7 +363,7 @@
     {
       "mode": "0644",
       "path": "tests/many_create.py",
-      "sha256": "5eb9c00016ec258da05bfbda586bf7958102adae191e10f062dd294f92cf8286"
+      "sha256": "6960164abf0f492420add55d863348d73a6a314a5e68e3ae614af8c70c2740ee"
     },
     {
       "mode": "0644",
