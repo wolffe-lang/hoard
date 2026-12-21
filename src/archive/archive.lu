@@ -1039,12 +1039,14 @@ fn dump(
         for i in 0..listed.len {
             if r.fatal { return }
             let at = if order.len == 0 then i else order[i]
-            let child_path = join(path, listed[at].name)
-            let child_member = join(member, listed[at].name)
-            if local.len == 0 {
-                dump(mut r, mut w, child_path, child_member, prefix, inherited, false)
-            } else {
-                dump(mut r, mut w, child_path, child_member, prefix, branch, false)
+            region child {
+                let child_path = join(path, listed[at].name)
+                let child_member = join(member, listed[at].name)
+                if local.len == 0 {
+                    dump(mut r, mut w, child_path, child_member, prefix, inherited, false)
+                } else {
+                    dump(mut r, mut w, child_path, child_member, prefix, branch, false)
+                }
             }
         }
         return
@@ -1461,14 +1463,16 @@ pub fn create(mut r: Run) {
                 return
             }
         } else {
-            let member = member_for(mut r, it.value)
-            r.walk_recurse = it.recurse
-            r.excl_n = it.excludes
-            r.ign_n = it.ignores
-            r.tag_n = it.tags
-            dump(mut r, mut w, it.value, member.name, member.prefix, [], true)
-            // A name read from a -T list is also stripped as a link target.
-            if it.listed { report_prefix(mut r, member.prefix, true) }
+            region operand {
+                let member = member_for(mut r, it.value)
+                r.walk_recurse = it.recurse
+                r.excl_n = it.excludes
+                r.ign_n = it.ignores
+                r.tag_n = it.tags
+                dump(mut r, mut w, it.value, member.name, member.prefix, [], true)
+                // A name read from a -T list is also stripped as a link target.
+                if it.listed { report_prefix(mut r, member.prefix, true) }
+            }
         }
         if w.filtered && w.failed { break }
     }

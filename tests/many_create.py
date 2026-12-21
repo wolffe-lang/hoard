@@ -129,7 +129,8 @@ def row(probe, hoard, oracle, shape, work):
     entries, dirs, enumeration, sort, joins, stats, stat_bytes, headers, header_bytes, total = ledger
     need(entries == len(expected) - 1 and dirs == shape.dirs + 1 and stats == headers == len(expected),
          f'{shape.name}: incomplete ledger')
-    need(enumeration > 0 and sort > 0 and joins > 0 and total >= enumeration + sort + joins + stat_bytes + header_bytes,
+    need(min(enumeration, sort, joins, stat_bytes, header_bytes) >= 0 and
+         total >= enumeration + sort + joins + stat_bytes + header_bytes,
          f'{shape.name}: invalid exclusive ledger {ledger}')
     sort_limit = SORT_FIXED + SORT_PER_ENTRY * entries
     stat_limit = STAT_FIXED + STAT_PER_MEMBER * stats

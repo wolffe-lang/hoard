@@ -42,7 +42,7 @@ def overlay(source):
     text = replace_one(text, 'pub fn create(mut r: Run)', 'pub fn create(ledger: region, mut r: Run)')
     text = replace_one(text, 'fn dump(\n', 'fn dump(\n    ledger: region,\n')
     text, n = re.subn(r'(?<!fn )\bdump\((\s*)mut r,', r'dump(\1ledger, mut r,', text)
-    if n != 3:
+    if n not in (3, 4):
         raise ValueError('expected top, tag and ordinary recursive dumps')
     # On the old path, layout and encoding are separate sites. On the scoped
     # path, take one delta across the entire member writer, outside its region.
@@ -97,12 +97,19 @@ def overlay(source):
         raise ValueError('expected one sort site')
     # These are the two joins immediately before normal child recursion.
     # Sorting (including its inode keys) remains a separate exclusive bucket.
-    text, n = re.subn(
-        r'^( +)dump\(\s*ledger,\s*mut r,\s*mut w,\s*join\(path, ([^\n,()]+)\),'
-        r'\s*join\(member, \2\),\s*prefix,\s*false,?\s*\)$',
-        r'\1let joins_start = region_bytes(ledger)\n\1let child_path = join(path, \2)\n'
-        r'\1let child_member = join(member, \2)\n\1r.joins += region_bytes(ledger) - joins_start\n'
-        r'\1dump(ledger, mut r, mut w, child_path, child_member, prefix, false)', text, flags=re.M)
+    if 'let child_path = join(path, listed[at].name)' in text:
+        text, n = re.subn(
+            r'^( +)(let child_path = join\(path, listed\[at\]\.name\)\n'
+            r' +let child_member = join\(member, listed\[at\]\.name\)\n)',
+            r'\1let joins_start = region_bytes(ledger)\n\1\2'
+            r'\1r.joins += region_bytes(ledger) - joins_start\n', text, flags=re.M)
+    else:
+        text, n = re.subn(
+            r'^( +)dump\(\s*ledger,\s*mut r,\s*mut w,\s*join\(path, ([^\n,()]+)\),'
+            r'\s*join\(member, \2\),\s*prefix,\s*false,?\s*\)$',
+            r'\1let joins_start = region_bytes(ledger)\n\1let child_path = join(path, \2)\n'
+            r'\1let child_member = join(member, \2)\n\1r.joins += region_bytes(ledger) - joins_start\n'
+            r'\1dump(ledger, mut r, mut w, child_path, child_member, prefix, false)', text, flags=re.M)
     if n != 1:
         raise ValueError('expected one ordinary child join pair')
     text += '''
