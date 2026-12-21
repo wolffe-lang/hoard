@@ -18,8 +18,8 @@ class GatePlan(unittest.TestCase):
 
     def test_all_gate_leaves(self):
         rows = self.module().gate_commands(ROOT)
-        self.assertEqual(len(rows), 52)
-        self.assertEqual(len({name for name, _ in rows}), 52)
+        self.assertEqual(len(rows), 53)
+        self.assertEqual(len({name for name, _ in rows}), 53)
         names = {name for name, _ in rows}
         self.assertTrue({'compression-runtime-test', 'filter-concat-test', 'filter-short-write-test',
                          'spawn-probe-test', 'filtered-bulk-native', 'compression-runtime-native',
@@ -30,8 +30,8 @@ class GatePlan(unittest.TestCase):
                          'list-payload-release', 'direct-chunk-reads'} <= names)
         order = [name for name, _ in rows]
         build = order.index('command-build')
-        self.assertEqual(order[build + 1:build + 10],
-                         ['create-order', 'many-create-memory', 'small-create-native', 'small-create-release',
+        self.assertEqual(order[build + 1:build + 11],
+                         ['create-order', 'many-create-memory', 'retained-read-memory', 'small-create-native', 'small-create-release',
                           'list-payload-native', 'list-payload-release',
                           'direct-chunk-reads', 'span-copy-arithmetic', 'create-header-block-copy'])
         self.assertIn(('compression-oracle', ['python3', '-I', 'tools/compression-oracle']), rows)

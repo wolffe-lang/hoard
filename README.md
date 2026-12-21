@@ -91,6 +91,9 @@ extension record, with an end marker or without, nothing about the loss
 Member data is never held whole. The uncompressed 4 GiB create/extract pipe
 row peaks near 2.3 MiB resident (`tools/memory`, gated at 32 MiB). Compressed
 large-stream memory has not yet been measured; no equivalent claim is made.
+Listing and extraction release scratch after each member. The Linux gate
+checks retained memory for many small files in both ustar and pax and
+checks the listing and extracted tree (`tests/read_memory_ledger.py`).
 
 ## Building
 

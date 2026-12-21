@@ -28,7 +28,7 @@
     {
       "mode": "0644",
       "path": "README.md",
-      "sha256": "6027bc5f8469f7d3253ca2411a303904601269120d2b612d8663e2eed5b50a9a"
+      "sha256": "898b0e1f45afaf247045f3b522b03f02e2699e451f0ce91a5bac1e8b5afc3e38"
     },
     {
       "mode": "0644",
@@ -73,12 +73,12 @@
     {
       "mode": "0644",
       "path": "ci/gate-plan",
-      "sha256": "db1bf35774d843e931f262e530c29bfd91520504f376ffbc905d594cca46f1d7"
+      "sha256": "a90182586ed3c46d8b3649ff629b86231e38d19fc82897179ae923fe959fa226"
     },
     {
       "mode": "0644",
       "path": "ci/gate-plan-test.py",
-      "sha256": "ac8de6a631371cb3fb60f442edab2fead339bd109d533b0d325590c9068fa95f"
+      "sha256": "fe7890fbe6f23f62a052ec478d97bcfc88aa403497c5ec3eb3c5a7ada5d84c70"
     },
     {
       "mode": "0755",
@@ -163,7 +163,7 @@
     {
       "mode": "0644",
       "path": "src/archive/archive.lu",
-      "sha256": "e2e4f95eebd2359e8815a6968920b6e67a99c64a7e1d4ecfbdc32049849b561d"
+      "sha256": "e234437cb6a25856a1c34c322bf855bbcbecd0dcf1c690bd84618b9bb082200a"
     },
     {
       "mode": "0644",
@@ -372,6 +372,16 @@
     },
     {
       "mode": "0644",
+      "path": "tests/read_memory.py",
+      "sha256": "ee070198a5c7698e39f2e6bc9603bef51078f3aa5ad8f27a918d13fd585157af"
+    },
+    {
+      "mode": "0644",
+      "path": "tests/read_memory_ledger.py",
+      "sha256": "78fbf08bd346685c67c269cf9de1afd7c176c30e3ee83953713756cc98b9ea77"
+    },
+    {
+      "mode": "0644",
       "path": "tests/root_devices.py",
       "sha256": "74262b94492ce5333a88d66579112804b758f40081fb049ff2b2f1691d75145d"
     },
@@ -528,7 +538,7 @@
     {
       "mode": "0755",
       "path": "tools/gate",
-      "sha256": "e454896996788b10b54a31c049069d51964548f9e3ef1bf0fc114f3163570a96"
+      "sha256": "442cd130e5b1ca3e6f02a8de00318bbcc8670ee65d69a2305f1cdb6b2292d917"
     },
     {
       "mode": "0755",
