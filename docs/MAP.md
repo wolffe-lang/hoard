@@ -108,6 +108,9 @@ that exit decision, including archive-error paths.
 - `tests/vv_mtime.py`: the long listing of a create with `--mtime` or
   `--clamp-mtime`; pins the oracle's listing of each file's own time and
   holds hoard's listing of the stored time (divergence 6).
+- `tests/create_write_errors.py`: creates whose archive stops accepting
+  bytes, through a file size limit or a closed pipe; holds the native and
+  release builds to the oracle's status, message and accepted bytes.
 - `tools/memory`: peak resident size creating and extracting a 4 GiB member
   through a pipe.
 - `tools/compression-env`, `tools/compression-oracle`: the fixed compressor

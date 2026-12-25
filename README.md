@@ -95,6 +95,11 @@ Listing and extraction release scratch after each member. The Linux gate
 checks retained memory for many small files in both ustar and pax and
 checks the listing and extracted tree (`tests/read_memory_ledger.py`).
 
+A create whose archive cannot be written exits 2 with GNU tar's message.
+The Linux gate caps the archive's size and closes its pipe on the native and
+release builds, and compares status, message and bytes with the oracle
+(`tests/create_write_errors.py`).
+
 ## Building
 
     tools/fetch-toolchain        # the pinned wolf compiler, std and lupin
