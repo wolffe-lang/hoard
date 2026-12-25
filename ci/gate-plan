@@ -71,6 +71,7 @@ TOOLS = {
     'direct-chunk-reads': 'python3,wolf',
     'span-copy-arithmetic': 'python3,wolf,clang',
     'create-header-block-copy': 'python3,wolf',
+    'create-write-errors': 'python3,sh,cat',
     'command-oracle-native': 'python3,cc,rm',
     'command-oracle': 'python3,cc,rm',
     'overflow-divergence': 'python3',
